@@ -1,23 +1,57 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------
+   Theme tokens — the single source of truth for all colors.
+   Components use the semantic utilities below (bg-background,
+   bg-surface, text-foreground, text-muted, bg-accent, border-border…)
+   and never hardcode color values.
+------------------------------------------------------------------- */
 :root {
-  --background: #07070b;
-  --foreground: #f4f4f5;
+  color-scheme: light;
+  --background: #ffffff;
+  --surface: #f6f8fa;
+  --foreground: #101828;
+  --muted: #667085;
+  --accent: #1a73e8;
+  --accent-secondary: #0b57d0;
+  --on-accent: #ffffff;
+  --border: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0b0f19;
+  --surface: #151b26;
+  --foreground: #f0f4f8;
+  --muted: #8f9cae;
+  --accent: #3b82f6;
+  --accent-secondary: #1d4ed8;
+  --on-accent: #ffffff;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
-  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-secondary: var(--accent-secondary);
+  --color-on-accent: var(--on-accent);
+  --color-border: var(--border);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 html {
-  color-scheme: dark;
+  height: 100%;
 }
 
 body {
+  height: 100%;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }

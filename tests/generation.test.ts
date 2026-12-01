@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isActiveStatus, isBusyState, stateFromMessages } from "../lib/generation.ts";
+import { GENERATION_STATUS_LABELS, isActiveStatus, isBusyState, stateFromMessages } from "../lib/generation.ts";
 import type { ChatMessage } from "../types/index.ts";
 
 const user: ChatMessage = { id: "u1", role: "user", content: "hi", createdAt: "2026-01-01T00:00:00Z" };
@@ -38,5 +38,11 @@ describe("generation state helpers", () => {
     assert.equal(stateFromMessages([user, assistant("streaming")]), "streaming");
     assert.equal(stateFromMessages([user, assistant("stopped")]), "stopped");
     assert.equal(stateFromMessages([user, assistant("error")]), "error");
+  });
+
+  it("provides clear labels for all seven generation states", () => {
+    for (const state of ["idle", "thinking", "generating", "streaming", "completed", "error", "stopped"] as const) {
+      assert.ok(GENERATION_STATUS_LABELS[state].length > 0, state);
+    }
   });
 });

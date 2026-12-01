@@ -6,10 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
+    "marked": "18.0.10",
     "next": "16.4.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

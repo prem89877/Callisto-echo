@@ -1,0 +1,113 @@
+# CALLISTO ECHO Backend — Deployment & Runtime (Phase 11.5)
+
+This guide prepares the existing FastAPI service for deployment. It does not deploy the service or assume a hosting vendor.
+
+## Runtime architecture
+
+A single FastAPI application is served by Uvicorn. `run.py` reads listener, worker, logging and proxy settings from the environment. The existing async SQLAlchemy engine and Supabase Auth HTTP client are created in the FastAPI lifespan and closed during graceful shutdown. PostgreSQL remains the only application database. The container runs as an unprivileged user and exposes port 8000 by default.
+
+## Environment variables
+
+Set secrets in your hosting platform's secret manager; do not bake `.env` files into images.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `APP_ENV` | `development` | `development`, `test`, or `production`; selects `.env.<APP_ENV>` overlay |
+| `HOST` | `0.0.0.0` | Uvicorn bind address; use `0.0.0.0` in containers |
+| `PORT` | `8000` | Uvicorn listening port (1–65535) |
+| `UVICORN_WORKERS` | `1` | Worker processes (1–64); scale only after sizing DB pool capacity |
+| `UVICORN_RELOAD` | `false` | Development-only reload; incompatible with multiple workers |
+| `UVICORN_PROXY_HEADERS` | `true` | Honor forwarded scheme/client headers |
+| `UVICORN_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Trusted proxy IPs/CIDRs; set to the actual proxy addresses, not `*` by default |
+| `UVICORN_GRACEFUL_SHUTDOWN_SECONDS` | `30` | Graceful shutdown timeout (1–600 seconds) |
+| `LOG_LEVEL` | `info` | `critical`, `error`, `warning`, `info`, `debug`, `trace`; production debug is capped at info |
+| `CORS_ORIGINS` | localhost origins | Comma-separated or JSON list of exact browser origins; no wildcard |
+| `FRONTEND_URL` | `http://localhost:3000` | Additional allowed origin |
+| `CORS_ALLOW_CREDENTIALS` | `false` | Enable only for cookie/credentialed browser requests; Bearer JWT does not require it |
+| `API_DOCS_ENABLED` | unset | Docs default enabled outside production and disabled in production; explicit true/false overrides |
+| `DATABASE_URL` | unset | PostgreSQL async URL; required in production, TLS required by existing validation |
+| `DB_POOL_SIZE` | `5` | Per-worker SQLAlchemy pool size |
+| `DB_MAX_OVERFLOW` | `10` | Per-worker overflow connections |
+| `DB_POOL_TIMEOUT` | `30` | Pool checkout timeout in seconds |
+| `DB_CONNECT_TIMEOUT` | `10` | Database connection timeout in seconds |
+| `DB_ECHO` | `false` | SQL echo; forbidden in production |
+| `SUPABASE_URL` | unset | Supabase project URL |
+| `SUPABASE_ANON_KEY` | unset | Supabase anon/publishable key for Auth API operations; never use service-role key |
+| `SUPABASE_JWT_MODE` | `jwks` | `jwks` or `legacy_secret`, matching project signing configuration |
+| `SUPABASE_JWT_SECRET` | unset | Legacy HS256 secret only |
+| `SUPABASE_JWT_ISSUER` | derived | Expected JWT issuer override |
+| `SUPABASE_JWT_AUDIENCE` | `authenticated` | Expected JWT audience |
+| `SUPABASE_JWKS_URL` | derived | Optional JWKS endpoint override |
+| `SUPABASE_JWKS_CACHE_SECONDS` | `600` | JWKS cache duration |
+| `SUPABASE_HTTP_TIMEOUT` | `10` | Supabase HTTP timeout |
+| `AUTH_JWT_LEEWAY_SECONDS` | `10` | JWT clock skew tolerance |
+| `AUTH_VERIFY_SESSION_REMOTE` | `false` | Ask Supabase to validate active session on protected requests |
+
+`APP_ENV` should be set in the process environment so the matching `.env.<APP_ENV>` file is selected. Process environment variables take precedence over `.env.<APP_ENV>`, which takes precedence over `.env`. Only example env files are committed. Production requires a valid PostgreSQL URL with SSL and explicit HTTPS frontend origins. Never commit real credentials.
+
+## Local development
+
+```bash
+cd backend
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+python -m pip install -r requirements-dev.txt
+cp .env.example .env  # Windows: Copy-Item .env.example .env
+APP_ENV=development UVICORN_RELOAD=true python run.py
+```
+
+PowerShell equivalent: `$env:APP_ENV="development"; $env:UVICORN_RELOAD="true"; python run.py`.
+
+Liveness: `GET http://localhost:8000/api/v1/health` (no DB dependency). Readiness: `GET http://localhost:8000/api/v1/health/ready` (checks DB and returns 503 if unavailable). Interactive docs are enabled by default in development.
+
+## Production process (without Docker)
+
+Provide production environment variables through the process manager/hosting platform. Set `APP_ENV=production`, `DATABASE_URL`, exact `CORS_ORIGINS`, `FRONTEND_URL`, and the Supabase settings needed by your auth mode. Then:
+
+```bash
+cd backend
+python -m pip install -r requirements.txt
+APP_ENV=production python run.py
+```
+
+Set `UVICORN_WORKERS` according to CPU and database connection limits. Total possible DB connections are approximately `workers * (DB_POOL_SIZE + DB_MAX_OVERFLOW)` per service instance. If behind a reverse proxy, set `UVICORN_FORWARDED_ALLOW_IPS` to its trusted IP/CIDR range. Do not use `*` unless the proxy trust boundary is intentionally unrestricted and understood.
+
+## Docker build and run
+
+From the repository root:
+
+```bash
+docker build -f backend/Dockerfile -t callisto-echo-backend:phase-11.5 backend
+docker run --rm -p 8000:8000 \
+  -e APP_ENV=production \
+  -e DATABASE_URL="$DATABASE_URL" \
+  -e FRONTEND_URL="https://your-frontend.example" \
+  -e CORS_ORIGINS="https://your-frontend.example" \
+  -e SUPABASE_URL="$SUPABASE_URL" \
+  -e SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+  callisto-echo-backend:phase-11.5
+```
+
+Supply the real `DATABASE_URL` and Supabase values from a secure environment; the command above intentionally reads them from shell variables. The Docker health check calls the liveness endpoint, not readiness, so a temporary database outage does not cause the process to be treated as dead. Container port can be changed with `PORT` and the published host mapping must match it.
+
+## Validation and troubleshooting
+
+```bash
+cd backend
+pytest
+ruff check .
+python -m compileall -q app run.py
+```
+
+- Startup exits early for invalid settings; inspect the variable names and safe validation message, not secret values.
+- `/api/v1/health` is process liveness; `/api/v1/health/ready` is database readiness.
+- A 503 readiness response usually means the DB URL/network/TLS/credentials need checking. Never paste connection strings into logs or tickets.
+- CORS errors mean the browser origin is not an exact member of `CORS_ORIGINS` or `FRONTEND_URL` (scheme and port matter).
+- Production docs are disabled by default. Set `API_DOCS_ENABLED=true` only if public API schema exposure is approved.
+- If requests report the wrong scheme/client address behind a proxy, verify proxy header forwarding and narrow `UVICORN_FORWARDED_ALLOW_IPS` to trusted proxies.
+- Graceful shutdown allows in-flight work to finish up to `UVICORN_GRACEFUL_SHUTDOWN_SECONDS`; the app lifespan closes Supabase HTTP and SQLAlchemy resources.
+
+## Deployment status
+
+No deployment is performed by this phase. A successful image build or local runtime check is not evidence of deployment to a hosting provider.

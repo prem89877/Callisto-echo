@@ -2,6 +2,12 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Responsive helpers.
+   coarse          -> touch screens (fingers need bigger targets)
+   phone-landscape -> short touch screens, where every pixel of height counts */
+@custom-variant coarse (@media (pointer: coarse));
+@custom-variant phone-landscape (@media (max-height: 480px) and (pointer: coarse));
+
 /* ------------------------------------------------------------------
    Theme tokens — the single source of truth for all colors.
    Components use the semantic utilities below (bg-background,
@@ -17,6 +23,8 @@
   --accent: #1a73e8;
   --accent-secondary: #0b57d0;
   --on-accent: #ffffff;
+  --on-accent-secondary: #ffffff;
+  --danger: #b42318;
   --border: color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 
@@ -28,7 +36,10 @@
   --muted: #8f9cae;
   --accent: #3b82f6;
   --accent-secondary: #1d4ed8;
-  --on-accent: #ffffff;
+  /* White on #3B82F6 is only 3.7:1; the dark background color gives 5.2:1. */
+  --on-accent: #0b0f19;
+  --on-accent-secondary: #ffffff;
+  --danger: #f97066;
 }
 
 @theme inline {
@@ -39,8 +50,70 @@
   --color-accent: var(--accent);
   --color-accent-secondary: var(--accent-secondary);
   --color-on-accent: var(--on-accent);
+  --color-on-accent-secondary: var(--on-accent-secondary);
+  --color-danger: var(--danger);
   --color-border: var(--border);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@theme {
+  --animate-voice-bar: voice-bar 1.1s ease-in-out infinite;
+  --animate-toast-in: toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-overlay-fade: overlay-fade 160ms ease-out;
+  --animate-overlay-panel-in: overlay-panel-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-message-in: message-in 160ms ease-out;
+
+  @keyframes voice-bar {
+    0%,
+    100% {
+      transform: scaleY(0.3);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes overlay-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes overlay-panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes message-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
 
 html {
@@ -54,4 +127,69 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  overflow-x: clip;
+  overscroll-behavior: none;
+}
+
+/* No double-tap-zoom delay on controls. */
+button,
+a,
+summary,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+   App height. 100dvh follows the browser toolbars. While the on-screen
+   keyboard is open (data-keyboard, set by useVisualViewport) the shell
+   uses the visible height instead, so the input is never hidden behind it.
+------------------------------------------------------------------- */
+.app-shell {
+  height: 100dvh;
+}
+
+html[data-keyboard="open"] .app-shell {
+  height: var(--app-height, 100dvh);
+  transform: translateY(var(--app-offset-top, 0px));
+}
+
+/* Space under the message input: clears the home indicator, and shrinks while the keyboard is open. */
+.composer-pad {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 640px) {
+  .composer-pad {
+    padding-bottom: 1rem;
+  }
+}
+
+html[data-keyboard="open"] .composer-pad {
+  padding-bottom: 0.5rem;
+}
+
+/* A landscape phone with the keyboard open has only ~200px of visible height. Secondary chrome
+   steps aside so the conversation and the input keep the room. */
+@media (max-height: 420px) {
+  html[data-keyboard="open"] .hide-on-short-keyboard {
+    display: none;
+  }
 }

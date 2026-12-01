@@ -12,7 +12,7 @@ export function NavItem({ icon: Icon, label, className, ...props }: NavItemProps
     <button
       type="button"
       className={cn(
-        "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-foreground transition-colors hover:bg-foreground/5",
+        "flex h-9 w-full coarse:h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm text-foreground transition-colors hover:bg-foreground/5",
         "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
         className,
       )}

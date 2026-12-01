@@ -42,9 +42,9 @@ export function SegmentedControl<T extends string>({
             title={iconOnly ? label : undefined}
             onClick={() => onChange(optionValue)}
             className={cn(
-              "inline-flex h-7 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors",
+              "inline-flex h-7 coarse:h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-xs font-medium transition-colors",
               "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent",
-              iconOnly ? "w-8" : "px-3",
+              iconOnly ? "w-8 coarse:w-9" : "px-3",
               selected ? "bg-background text-foreground shadow-sm" : "text-muted hover:text-foreground",
             )}
           >

@@ -1,0 +1,78 @@
+"""Application entry point.
+
+Run with:  uvicorn app.main:app --reload --port 8000
+"""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.api.v1.router import api_router
+from app.auth.service import build_token_verifier
+from app.core.config import Settings, load_settings
+from app.core.exceptions import register_exception_handlers
+from app.core.lifespan import lifespan
+from app.core.logging_config import configure_logging
+from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.schemas.common import ErrorResponse
+from app.services.system import API_DESCRIPTION
+
+OPENAPI_TAGS = [
+    {"name": "info", "description": "API metadata."},
+    {"name": "health", "description": "Service health."},
+    {"name": "auth", "description": "Supabase Auth: signup, login, logout and current user."},
+]
+
+CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+CORS_HEADERS = ["Accept", "Authorization", "Content-Type", REQUEST_ID_HEADER]
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Application factory. Pass ``settings`` explicitly in tests."""
+    settings = settings or load_settings()
+    configure_logging(settings)
+
+    # NOTE: ``debug`` is deliberately not passed to FastAPI; Starlette's debug mode
+    # renders tracebacks to clients.
+    app = FastAPI(
+        title=settings.app_name,
+        description=API_DESCRIPTION,
+        version=__version__,
+        openapi_tags=OPENAPI_TAGS,
+        openapi_url=settings.openapi_url,
+        docs_url=settings.docs_url,
+        redoc_url=settings.redoc_url,
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+    app.state.db_engine = None  # set by the lifespan when DATABASE_URL is configured
+    app.state.db_session_factory = None
+    # Verifier is built eagerly (it does no I/O); the Supabase Auth HTTP client is created
+    # by the lifespan because it needs an event loop to be closed cleanly.
+    app.state.token_verifier = build_token_verifier(settings)
+    app.state.supabase_auth = None
+
+    register_exception_handlers(app)
+
+    # Middleware added last is outermost: CORS wraps RequestContext so that even
+    # generated 500 responses carry CORS headers.
+    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=settings.cors_allow_credentials,
+        allow_methods=CORS_METHODS,
+        allow_headers=CORS_HEADERS,
+        expose_headers=[REQUEST_ID_HEADER],
+        max_age=600,
+    )
+
+    app.include_router(
+        api_router,
+        prefix=settings.api_v1_prefix,
+        responses={500: {"model": ErrorResponse, "description": "Unexpected server error."}},
+    )
+    return app
+
+
+app = create_app()

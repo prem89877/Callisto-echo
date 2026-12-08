@@ -4,7 +4,25 @@ Part 1–6 ke repo documents aur code ke aadhar par · 8 December 2026 · Part 9
 
 ## Abhi ki sthiti
 
-Ab tak koi manual step nahi hua hai. Backend ka zyada hissa asli dependencies, database ya Supabase par kabhi chala hi nahi, isliye pehli baar chalane par errors aa sakte hain.
+**Evidence note (8 December 2026):** The 510 passed / 6 skipped result comes from a local Termux run (Android arm64, Python 3.13), run in `backend/` with `pytest -q`. The 6 skips are `tests/test_rls_postgres.py` (`TEST_POSTGRES_URL` not set). No code was changed. Release decision remains **B — NOT READY FOR PILOT**.
+
+**Evidence note 2 (8 December 2026):** A second local Termux run used a throw-away local PostgreSQL 18.2 (`TEST_POSTGRES_URL` set to a local `rls_test` database): `tests/test_rls_postgres.py` gave 6 passed, and the full backend suite gave 516 passed, 0 skipped, 2 warnings. This is local PostgreSQL only, not Supabase. `mypy app` (mypy 1.20.2; 2.x crashes on Termux) reports 63 type errors in 13 files, typing-only with no functional errors confirmed, so it stays pending.
+
+**Evidence note 3 (8 December 2026):** Migration chain `0001` to `0009` was applied to a staging Supabase project via `alembic upgrade head` (`alembic current` = `0009 (head)`, JWKS mode). In the SQL Editor: RLS is enabled on all 29 `public` tables (only `alembic_version` is off); `SET LOCAL ROLE authenticated` works; an INSERT into `aasf_authorization_grants` as `authenticated` without the `app.aasf_internal_write` marker was denied (42501), and with the marker it passed RLS (stopped only at the foreign key, 23503, for a fake user ID). This is SQL-level evidence; a real REST call with a real user JWT is still pending.
+
+**Evidence note 4 (8 December 2026):** REST write-denial check on staging Supabase with a real user JWT (test user, password login): `POST /rest/v1/aasf_authorization_grants` returned HTTP 403 with `proxy-status: PostgREST; error=42501` (denied), while `GET /rest/v1/aasf_authorization_grants?select=id` returned HTTP 200 with an empty list (own-row read allowed). Only `aasf_authorization_grants` was tested over REST; the other marker-protected tables (`aasf_action_intents`, `aasf_approval_records`, `aasf_standing_approvals`, `action_intent_ledger`, `aasf_human_approvals`) were not individually tested over REST. Source: local Termux `curl` run.
+
+**Evidence note 5 (8 December 2026):** The REST write-denial check was repeated on staging Supabase with the same real user JWT for the five remaining marker-protected tables (`aasf_action_intents`, `aasf_approval_records`, `aasf_standing_approvals`, `action_intent_ledger`, `aasf_human_approvals`). Each direct POST returned HTTP 403 with code 42501 (new row violates row-level security policy). Together with Evidence note 4, REST write-denial is verified on all six tables changed by migration `0009`. Source: local Termux run.
+
+**Evidence note 6 (8 December 2026):** A one-off concurrency script (not part of the repository) was run in Termux against the throw-away local PostgreSQL 18.2 (`rls_test`, migrations to `0009`, sessions running as the `authenticated` role under RLS, 10 parallel sessions per case): (1) the same action recorded concurrently produced 1 ledger row and 9 `DuplicateAction`; (2) the same `INTENDED` to `SENT` transition had exactly 1 winner and 9 stale refusals; (3) `claim_execution` on one authorized intent succeeded exactly once. All three passed. Not covered: concurrent approval consumption, standing-approval `max_uses` under concurrency, crash/restart recovery and provider-timeout cases.
+
+**Evidence note 7 (8 December 2026):** A second one-off script (not part of the repository) ran in Termux against the throw-away local PostgreSQL 18.2 (`rls_test`, migrations to `0009`, sessions as `authenticated` under RLS, 10 parallel sessions): (A) concurrent consumption of one single-use approval had exactly 1 winner, final status `CONSUMED`, no reuse afterwards; (B) a standing approval with `max_uses=3` was consumed exactly 3 times with `used_count=3`; (C) two real child processes were killed with `os._exit(137)`, one right after `INTENDED` and one right after `SENT`; after restart the `SENT` row was verified once and moved to `CONFIRMED` without resending, the `INTENDED` row blocked a blind retry, and a `CONFIRMED` action could not be recorded again; (D) a provider timeout moved a `SENT` row to `UNKNOWN` (twice), a retry was blocked, and a later successful verification moved it to `CONFIRMED`. All 8 checks passed. Scope: ledger and approval store only, not the full gateway or any real provider; standing-approval account/amount/currency/expiry/revocation under concurrency were not tested.
+
+**Evidence note 8 (8 December 2026):** (a) Migration downgrade/upgrade on the throw-away local PostgreSQL 18.2 (`rls_test`, with `DATABASE_URL` explicitly overridden after confirming the override reached the local server): the first `alembic downgrade base` FAILED because migration `0007` dropped function `deny_security_audit_events_mutation()` before the dependent trigger `security_audit_events_append_only` (the transaction rolled back; database stayed at `0009`). Fixed by adding a `DROP TRIGGER IF EXISTS security_audit_events_append_only ON security_audit_events` line before the function drop in the `0007` `downgrade()` only (upgrade path and the staging database are unaffected). After the fix, `downgrade base` to the baseline and `upgrade head` back to `0009 (head)` both succeeded. (b) On staging Supabase the notification type registry contains exactly five rows, all `enabled` with `maximum_priority = P0`: `ACCOUNT_SECURITY_CHANGE`, `APPROVAL_REQUIRED`, `REAUTH_REQUIRED`, `SECURITY_CRITICAL`, `STANDING_APPROVAL_REQUIRED`. Source: local Termux run and Supabase SQL Editor.
+
+**Evidence note 9 (8 December 2026):** (a) `ruff check . --fix --select I001,UP017,E401,E701,E702` applied 71 auto-fixes in `backend/`; 360 findings remain (E501 343, F401 6, B023 5 tests-only, E701 2, E702 2, B905 1, F811 1; none in production logic confirmed); the full backend suite afterwards: 516 passed, 1 warning. (b) Frontend in Termux: `npm install` OK; `next build` with Turbopack fails on android/arm64 (WASM bindings only), `npx next build --webpack` succeeds (compile, TypeScript, static pages); `npm test` and `npm run lint` not run in Termux (planned in GitHub CI). `grep service_role` over `.next/`, `app/`, `components/` found nothing; `tests/test_no_service_role_in_frontend.py` and `tests/test_config_service_role.py`: 6 passed. (c) Staging API smoke test (`staging_smoke.sh`, local `python run.py` against staging Supabase, test user with TOTP enrolled via REST, real AAL2 token): 18 passed, 0 failed. Covered: `/health` and `/health/ready` 200; AAL1 token denied for grant (403); grant created (201); approval requested (201, PENDING); approve without Origin denied (403); wrong fingerprint (409); approve (200 APPROVED); second approve (409); reject (200) then approve after reject (409); approve then revoke (200 REVOKED); own-UI target (403); standing approval for `final_booking` (422); standing approval for `budget_check` (201), revoke (200), revoke again (404). Scope: API level only, one test user, no frontend approval screen, no real provider; `INTENDED` to `CONFIRMED` on staging and cross-user checks not run.
+
+Backend tests, local PostgreSQL, staging Supabase aur staging API smoke test ho chuke hain (Evidence notes 1–9). Frontend tests/lint, external integrations aur 5 E2E flows abhi baaki hain.
 
 **Salah:** Step 1–3 abhi kar lein. Part 9 tak rukne par errors ek ke upar ek jud sakte hain aur fix karna mushkil hoga.
 
@@ -12,11 +30,11 @@ Neeche ke steps isi order mein karein.
 
 ## 1. Files aur backup
 
-- [ ] Poore project ka backup lein ya Git commit karein.
+- [x] Poore project ka backup lein ya Git commit karein. (git commit "checkpoint" kiya)
 - [ ] Har part ki zip order mein project root par extract karein.
 - [ ] Part 5 ki main zip ke baad `callisto-echo-prompt5-fix.zip` extract karein (migration aur test ke do bug fix).
 - [ ] Uske baad `callisto-echo-prompt6-updated.zip` extract karein.
-- [ ] Confirm karein ki `.env` files Git mein commit nahi ho rahi.
+- [x] Confirm karein ki `.env` files Git mein commit nahi ho rahi. (`git check-ignore` rule mila, `git ls-files` mein koi `.env` nahi)
 
 ## 2. Install
 
@@ -37,19 +55,19 @@ npm install
 
 ## 3. Tests aur checks
 
-- [ ] `backend` mein: `pytest -q`
+- [x] `backend` mein: `pytest -q` (516 passed)
 - [ ] `backend` mein: `ruff check .` aur `mypy app`
-- [ ] Root mein: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`
+- [ ] Root mein: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` (Termux: `next build --webpack` aur typecheck pass; `npm test` aur `npm run lint` baaki, CI mein)
 - [ ] Jo bhi fail ho, uska poora error save karke fix karwayein.
 
 ## 4. Supabase setup
 
-- [ ] Pehle ek alag test/staging project banayein.
-- [ ] Project URL, anon/publishable key aur database connection string copy karein.
-- [ ] JWT Keys dekh kar `SUPABASE_JWT_MODE` set karein (`jwks` ya `legacy_secret`).
-- [ ] MFA (TOTP) enable karein. Grant aur approval ke liye AAL2 chahiye.
+- [x] Pehle ek alag test/staging project banayein.
+- [x] Project URL, anon/publishable key aur database connection string copy karein.
+- [x] JWT Keys dekh kar `SUPABASE_JWT_MODE` set karein (`jwks` ya `legacy_secret`). (jwks)
+- [x] MFA (TOTP) enable karein. Grant aur approval ke liye AAL2 chahiye. (test user par TOTP enroll aur verify hua, AAL2 token mila)
 - [ ] Email confirmation setting check karein.
-- [ ] `service_role` key project mein kahin bhi na daalein.
+- [x] `service_role` key project mein kahin bhi na daalein. (sirf publishable key use hui; frontend bundle mein `service_role` nahi mila)
 
 ## 5. backend/.env
 
@@ -73,10 +91,10 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 ## 6. Database migration aur RLS test
 
-- [ ] Staging par `backend` folder mein `alembic upgrade head` chalayein (Prompt 9 ke baad current head `0009` hai; Prompt 8 migrations `0007` → `0008`, phir Prompt 9 migration `0009`).
-- [ ] Supabase mein check karein ki nayi tables par RLS on hai.
-- [ ] Confirm karein ki database role `SET ROLE authenticated` kar sakta hai.
-- [ ] RLS test sirf ek **throw-away local PostgreSQL** par chalayein. Ye `public` aur `auth` schema **delete** kar deta hai. Supabase ya asli data wale database ka URL kabhi na dein.
+- [x] Staging par `backend` folder mein `alembic upgrade head` chalayein (Prompt 9 ke baad current head `0009` hai; Prompt 8 migrations `0007` → `0008`, phir Prompt 9 migration `0009`).
+- [x] Supabase mein check karein ki nayi tables par RLS on hai.
+- [x] Confirm karein ki database role `SET ROLE authenticated` kar sakta hai.
+- [x] RLS test sirf ek **throw-away local PostgreSQL** par chalayein. (6 passed) Ye `public` aur `auth` schema **delete** kar deta hai. Supabase ya asli data wale database ka URL kabhi na dein.
 
 ```bash
 # Mac/Linux
@@ -91,10 +109,10 @@ pytest tests/test_rls_postgres.py
 
 ## 7. Run aur verify
 
-- [ ] `python run.py` se backend start karein.
-- [ ] `/api/v1/health` aur `/api/v1/health/ready` check karein.
-- [ ] Staging par ek grant, approval request, approve, reject aur revoke try karein.
-- [ ] Staging par check karein: ledger row ko seedha `INTENDED` se `CONFIRMED` karne par database error de, aur same action do baar insert na ho.
+- [x] `python run.py` se backend start karein.
+- [x] `/api/v1/health` aur `/api/v1/health/ready` check karein. (dono 200)
+- [x] Staging par ek grant, approval request, approve, reject aur revoke try karein. (Evidence note 9, 18/18 pass)
+- [ ] (local PostgreSQL par ho chuka, staging par baaki) Staging par check karein: ledger row ko seedha `INTENDED` se `CONFIRMED` karne par database error de, aur same action do baar insert na ho.
 - [ ] Docker use karna ho to image build aur run karke health check dekhein.
 
 ## 8. Aapke decisions (Part 1 review se)
@@ -158,7 +176,7 @@ Detailed manual verification is in `docs/PROMPT_8_MANUAL_CHECKLIST.md`. Complete
 - [ ] Verify backup manifest/restore contract (`backend/app/security/backup_security.py`); actual KMS/HSM integration and restore drills remain external gates.
 - [ ] Verify fail-closed recovery/privacy contracts (`backend/app/security/privacy_lifecycle.py`) and append-only consent event service (`backend/app/security/consent.py`); actual identity/UMCS/storage propagation and DPDP legal review remain external gates.
 - [ ] Keep every `[VALIDATE WITH AASF]` item unresolved until explicit owner sign-off; do not guess endpoint or status contracts.
-- [ ] Run `cd backend && pytest -q tests/test_prompt8_notifications.py tests/test_prompt8_admin_privacy_backup.py`; then run the full backend suite and Ruff in the configured project environment. This editing environment verified 18 focused tests plus 3 migration-history/metadata/offline smoke tests; full DB tests require `aiosqlite`, `asyncpg` and disposable PostgreSQL.
+- [x] (full suite 516 passed; Ruff 360 findings, Section L dekhein) Run `cd backend && pytest -q tests/test_prompt8_notifications.py tests/test_prompt8_admin_privacy_backup.py`; then run the full backend suite and Ruff in the configured project environment. This editing environment verified 18 focused tests plus 3 migration-history/metadata/offline smoke tests; full DB tests require `aiosqlite`, `asyncpg` and disposable PostgreSQL.
 - [x] Prompt 9 repository-level hardening implemented; external integrations and live validation remain pending.
 
 ### Prompt 8 hardening addendum (migration 0008)
@@ -183,10 +201,10 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 ## A. Before running validation
 
 - [ ] Use a disposable staging environment; never run destructive tests against production accounts.
-- [ ] Install `backend/requirements-dev.txt` including `aiosqlite`, `asyncpg`, `pytest`, `ruff`, and `mypy`.
-- [ ] Provision isolated PostgreSQL and set `TEST_POSTGRES_URL` to a dedicated test database.
-- [ ] Apply all Alembic migrations through revision `0009` to an empty test database and verify upgrade/downgrade.
-- [ ] Configure test Supabase project and test-only credentials.
+- [x] Install `backend/requirements-dev.txt` including `aiosqlite`, `asyncpg`, `pytest`, `ruff`, and `mypy` (done in Termux; mypy pinned to 1.20.2 locally because 2.x crashes on Termux).
+- [x] Provision isolated PostgreSQL and set `TEST_POSTGRES_URL` to a dedicated test database (local throw-away PostgreSQL 18.2, database `rls_test`).
+- [x] Apply all Alembic migrations through revision `0009` to an empty test database and verify upgrade/downgrade (local PostgreSQL 18.2; downgrade needed a fix in migration `0007`, see Evidence note 8).
+- [x] Configure test Supabase project and test-only credentials (staging project, publishable key only, JWKS mode; `service_role` key not used).
 - [ ] Configure native browser test devices/OS keychain without real user sessions.
 - [ ] Configure AISL, NEIA, WORE, SREM, CIMS, UMCS/KMS and provider sandboxes using test credentials only.
 - [ ] Do not configure a production INR high-value threshold until formally supplied/versioned by the product owner.
@@ -202,9 +220,12 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Add migration `0009` backend-marker-only RLS writes for AASF grants/approvals/standing approvals/action ledgers.
 - [x] Add final security readiness architecture/report with all requested diagrams/matrices.
 - [x] Add Prompt 9 manual checklist.
-- [ ] Re-run complete suite with missing database drivers installed; current full suite is blocked by missing `aiosqlite`/`asyncpg`.
-- [ ] Apply migration `0009` and run live PostgreSQL/Supabase RLS and concurrency tests, including direct REST write-denial checks.
-- [ ] Run frontend tests, typecheck, lint and production build.
+- [x] Re-run complete suite with missing database drivers installed (done: 510 passed, 6 skipped).
+- [x] Live PostgreSQL concurrency: ledger create/move and intent claim, 10 parallel sessions each, all single-winner (local PostgreSQL 18.2, see Evidence note 6).
+- [x] Concurrent approval consumption (1 winner) and standing-approval `max_uses` under concurrency (exactly 3 uses): local PostgreSQL 18.2 (see Evidence note 7).
+- [x] Crash/restart recovery and provider-timeout behaviour at ledger level: local PostgreSQL 18.2 (see Evidence note 7).
+- [ ] Full-gateway crash/timeout tests with a real provider and WORE durable checkpoints: not run.
+- [ ] Run frontend tests, typecheck, lint and production build. (build `--webpack` aur typecheck Termux par pass; tests/lint baaki)
 
 ## C. Authentication and user isolation
 
@@ -214,7 +235,7 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [ ] Test two distinct users against every user-owned table in live PostgreSQL.
 - [ ] Test direct REST/API attempts with forged IDs and foreign resource IDs.
 - [ ] Verify RLS under actual authenticated role and service-role constraints.
-- [ ] Verify service-role secrets never enter frontend bundle, logs or LLM context.
+- [ ] Verify service-role secrets never enter frontend bundle, logs or LLM context. (frontend bundle: nahi mila; logs/LLM context baaki)
 - [ ] Verify memory, audit, browser profile and Sensitive Vault cross-user isolation.
 
 ## D. Local Browser and session security
@@ -243,7 +264,7 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [ ] Verify browser agent cannot access/click/forge trusted approval UI in native runtime.
 - [ ] Verify UI displays canonical action, target, amount, currency, beneficiary, parameters and expiry.
 - [ ] Verify fresh user interaction and server-side signing in staging.
-- [ ] Verify standing approval cannot cover mandatory, HIGH or CRITICAL actions.
+- [ ] Verify standing approval cannot cover mandatory, HIGH or CRITICAL actions. (staging: `final_booking` 422; CRITICAL action alag se test nahi hua)
 - [ ] Verify standing approval exact account/target/action/amount/currency, expiry, max uses and revocation under concurrency.
 - [ ] Verify every tool/executor path requires AASF permit.
 
@@ -253,9 +274,9 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Intent is recorded before external action.
 - [x] SENT/UNKNOWN outcomes reconcile through a verifier; no blind retry.
 - [x] WORE run/step linkage fields exist.
-- [ ] Verify concurrent claims and unique indexes on live PostgreSQL.
-- [ ] Crash process after INTENDED, after SENT and before confirmation; restart and reconcile.
-- [ ] Simulate provider timeout after submission and confirm UNKNOWN blocks retry.
+- [x] Verify concurrent claims and unique indexes on live PostgreSQL (local PostgreSQL 18.2 only; see Evidence note 6).
+- [x] Crash process after INTENDED, after SENT and before confirmation; restart and reconcile (real process kill on local PostgreSQL 18.2; ledger level only, see Evidence note 7).
+- [x] Simulate provider timeout after submission and confirm UNKNOWN blocks retry (ledger level on local PostgreSQL 18.2, see Evidence note 7).
 - [ ] Verify no action repeats after user cancellation or partial execution.
 - [ ] Integrate WORE durable checkpoints and prove safe resume only for pending steps.
 
@@ -286,7 +307,7 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 
 - [x] Backend challenge/verification logic is user/session-bound and absolute 30 minutes.
 - [x] Sensitive Vault interface specifies KMS encryption, owner scope, audit and deletion controls.
-- [ ] Re-run database-backed OTP tests after installing `aiosqlite`.
+- [x] Re-run database-backed OTP tests after installing `aiosqlite`. (full suite 516 passed)
 - [ ] Test invalid, expired, replayed OTP and five-attempt lockout.
 - [ ] Test multiple reads do not extend 30-minute window.
 - [ ] Test logout/session revocation invalidates verification.
@@ -301,7 +322,7 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [ ] Integrate SREM and test no duplicate approval/reauth requests across WORE/BREM states.
 - [ ] Test notification click, forged/replayed reference, expired/superseded approval and cancellation semantics.
 - [ ] Verify D44 channel-disable and denied OS permission in actual push integration.
-- [ ] Verify D49 registry contains exactly five separately registered P0 types in deployed DB.
+- [x] Verify D49 registry contains exactly five separately registered P0 types in deployed DB (staging Supabase, see Evidence note 8).
 - [ ] Verify P0 FAILED_FINAL appears in audit without granting authority.
 - [ ] Verify append-only audit semantics, access logging, retention, RLS and backend authorization in PostgreSQL.
 - [ ] Integrate admin IdP/MFA, least privilege, separation of duties and emergency access.
@@ -348,11 +369,18 @@ npm run build
 
 - [x] Filtered backend suite after Prompt 9 hardening: 419 passed, 1 deselected.
 - [x] Focused Prompt 9/security regression set: 54 passed.
-- [ ] Full backend suite: 450 passed; 44 failures and 16 errors due missing `aiosqlite`/`asyncpg`; install drivers and rerun.
+- [x] Full backend suite: 510 passed, 6 skipped (RLS tests need real PostgreSQL), after installing aiosqlite/asyncpg.
+- [x] Full backend suite with local PostgreSQL: 516 passed, 0 skipped, 2 warnings (local Termux run, throw-away PostgreSQL 18.2, not Supabase).
+- [x] Full backend suite after Ruff auto-fix: 516 passed, 1 warning (Termux, 8 December 2026).
+- [x] Staging API smoke test with real AAL2 token: 18 passed, 0 failed (see Evidence note 9).
 - [x] Python compileall: passed.
-- [ ] Full backend suite: not validated in this environment (missing `aiosqlite`/`asyncpg`).
-- [ ] Live PostgreSQL RLS: not validated (`TEST_POSTGRES_URL` absent).
-- [ ] Frontend tests/typecheck/lint/build: not run (`node_modules` absent).
+- [ ] `ruff check .`: 360 findings after safe auto-fix (E501 343, F401 6, B023 5, E701 2, E702 2, B905 1, F811 1); earlier 429, none in production code and no functional errors confirmed (E501 348, I001 47, UP017 20, B023 5 tests-only, E401 3, E701 2, E702 2, B905 1 migration, F811 1 tests-only). Not clean, so not ticked.
+- [ ] `mypy app`: pending. mypy 1.20.2 shows 63 type errors in 13 files (typing-only, no functional errors confirmed; mypy 2.x crashes on Termux).
+- [x] Migration 0009 applied on staging Supabase (`0009 (head)`); RLS on for all tables; SQL-level write-denial verified (see Evidence note 3).
+- [x] REST write-denial check with a real user JWT on `aasf_authorization_grants`: POST denied (403, 42501), own read allowed (200) (see Evidence note 4).
+- [x] REST write-denial check on the other five marker-protected tables (`aasf_action_intents`, `aasf_approval_records`, `aasf_standing_approvals`, `action_intent_ledger`, `aasf_human_approvals`): all POST denied (403, 42501) (see Evidence note 5).
+- [x] Live PostgreSQL RLS (`tests/test_rls_postgres.py`): 6 passed on a throw-away local PostgreSQL 18.2 (Termux). Not validated on Supabase; migration 0009 staging apply + REST write-denial check remain pending.
+- [ ] Frontend tests/typecheck/lint/build: Termux par `npm install`, typecheck aur `next build --webpack` pass; `npm test` aur `npm run lint` abhi nahi chale (CI mein).
 - [ ] External integration and five-flow E2E: not run (services/runtimes absent).
 
 ## M. Release decision

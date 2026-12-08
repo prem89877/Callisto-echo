@@ -110,6 +110,7 @@ def downgrade() -> None:
     if op.get_context().dialect.name == "postgresql":
         op.execute("DROP TRIGGER IF EXISTS aasf_notification_delivery_feedback_append_only ON aasf_notification_delivery_feedback")
         op.execute("DROP FUNCTION IF EXISTS deny_aasf_notification_delivery_feedback_mutation()")
+        op.execute("DROP TRIGGER IF EXISTS security_audit_events_append_only ON security_audit_events")
         op.execute("DROP FUNCTION IF EXISTS deny_security_audit_events_mutation()")
     op.drop_table("security_audit_events")
     op.drop_table("aasf_notification_type_registry")

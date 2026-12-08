@@ -21,6 +21,10 @@ OPENAPI_TAGS = [
     {"name": "info", "description": "API metadata."},
     {"name": "health", "description": "Service health."},
     {"name": "auth", "description": "Supabase Auth: signup, login, logout and current user."},
+    {
+        "name": "browser-profiles",
+        "description": "Local Browser profile metadata and lifecycle (never cookies).",
+    },
 ]
 
 CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
@@ -51,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # by the lifespan because it needs an event loop to be closed cleanly.
     app.state.token_verifier = build_token_verifier(settings)
     app.state.supabase_auth = None
+    app.state.aasf_aisl_provider = None  # Inject a trusted AISL adapter during deployment; fail closed otherwise.
 
     register_exception_handlers(app)
 

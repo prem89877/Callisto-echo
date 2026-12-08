@@ -1,0 +1,30 @@
+CALLISTO ECHO — PROMPT 8/9 — NOTIFICATION SECURITY, AUDIT LOGGING & PLATFORM PRIVACY
+Delivery contains only Prompt 8 files modified or added; no unrelated project files.
+
+UPDATED
+- backend/app/aasf/notifications.py
+- backend/app/db/models/__init__.py
+- backend/app/db/models/notification_security.py
+- backend/app/db/rls.py
+- backend/app/security/audit.py
+- backend/tests/test_prompt8_notifications.py
+- backend/tests/test_migrations.py
+- backend/tests/test_migration_user_data.py
+- CALLISTO_ECHO_Manual_Steps_Checklist.md
+- docs/PROMPT_8_NOTIFICATION_SECURITY_REPORT.md
+- docs/PROMPT_8_MANUAL_CHECKLIST.md
+
+NEW
+- backend/app/aasf/notification_outbox.py
+- backend/app/security/admin_access.py
+- backend/app/security/backup_security.py
+- backend/app/security/consent.py
+- backend/app/security/privacy_lifecycle.py
+- backend/migrations/versions/20261208_0007_prompt8_notification_privacy.py
+- backend/migrations/versions/20261208_0008_prompt8_hardening.py
+- backend/tests/test_prompt8_admin_privacy_backup.py
+- FILES-CHANGED-PROMPT8.txt
+
+BOUNDARY
+- No SREM delivery service, CIMS provider adapter, WORE/BREM runtime, Shared Job Runner, production admin identity provider, KMS/HSM, UMCS/storage lifecycle adapter or legal review was supplied.
+- Those integrations remain explicitly documented as release gates; no duplicate notification service/worker was created and no Prompt 9 scope was implemented.

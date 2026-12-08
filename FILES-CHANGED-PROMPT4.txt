@@ -1,0 +1,27 @@
+CHANGED / NEW FILES IN THIS ZIP
+
+backend/app/aasf/__init__.py
+backend/app/aasf/approvals.py
+backend/app/aasf/contracts.py
+backend/app/aasf/flows.py
+backend/app/aasf/integrations.py
+backend/app/aasf/pdp.py
+backend/app/aasf/persistence.py
+backend/app/aasf/risk.py
+backend/app/aasf/README.md
+backend/app/api/v1/endpoints/aasf.py
+backend/app/api/v1/router.py
+backend/app/db/models/__init__.py
+backend/app/db/models/aasf.py
+backend/app/main.py
+backend/app/schemas/aasf.py
+backend/migrations/versions/20261207_0003_aasf_authorization.py
+backend/tests/test_aasf_integrations.py
+backend/tests/test_aasf_pdp.py
+backend/tests/test_migrations.py
+CHANGELOG.md
+FILES-CHANGED-PROMPT4.txt
+docs/aasf/P4_IMPLEMENTATION_REPORT.md
+
+Review-fix additions:
+backend/tests/test_migration_user_data.py

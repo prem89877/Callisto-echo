@@ -20,6 +20,7 @@ from app.auth.supabase_client import SupabaseAuthClient, SupabaseAuthError
 from app.auth.verifier import SupabaseJwtVerifier
 from app.core.config import Settings
 from app.core.exceptions import AppError
+from app.db.rls import attach_user_context
 
 logger = logging.getLogger("callisto.auth")
 
@@ -135,3 +136,74 @@ async def get_current_user(
 
 
 CurrentUserDep = Annotated[AuthenticatedUser, Depends(get_current_user)]
+
+
+async def get_sensitive_user(
+    token: AccessTokenDep,
+    user: CurrentUserDep,
+    auth_client: SupabaseAuthDep,
+) -> AuthenticatedUser:
+    """Like ``CurrentUserDep`` but ALWAYS confirms with Supabase that the session is alive.
+
+    Use it for destructive or sensitive operations, so a revoked session cannot act until its
+    JWT expires, whatever ``AUTH_VERIFY_SESSION_REMOTE`` says. Fails closed when the Supabase
+    Auth client is unavailable.
+    """
+    if auth_client is None:
+        raise http_errors.auth_not_configured()
+    try:
+        active = await auth_client.is_session_active(token)
+    except SupabaseAuthError:
+        raise http_errors.auth_unavailable() from None
+    if not active:
+        logger.info("Rejected sensitive operation: session no longer active")
+        raise http_errors.invalid_token()
+    return user
+
+
+SensitiveUserDep = Annotated[AuthenticatedUser, Depends(get_sensitive_user)]
+
+
+# --- User-scoped database session (AASF Prompt 2) -----------------------------------------
+
+
+async def get_user_db_session(
+    request: Request, user: CurrentUserDep
+) -> AsyncIterator[AsyncSession]:
+    """A session whose transactions run as the authenticated user, so PostgreSQL RLS applies.
+
+    The user is authenticated first (``CurrentUserDep``), then bound to the session before
+    anything is executed. Nothing is committed automatically.
+    """
+    factory = request.app.state.db_session_factory
+    if factory is None:
+        raise AppError(
+            "The database is not configured.",
+            status_code=503,
+            code="database_not_configured",
+        )
+    async with factory() as session:
+        attach_user_context(session, user.id)
+        yield session
+
+
+UserDbSessionDep = Annotated[AsyncSession, Depends(get_user_db_session)]
+
+
+async def get_optional_user_db_session(
+    request: Request, user: CurrentUserDep
+) -> AsyncIterator[AsyncSession | None]:
+    """Optional RLS-bound session for operations (logout) that must remain available
+    when the application database is not configured. A revoked upstream session still
+    makes any remaining verification window unusable.
+    """
+    factory = request.app.state.db_session_factory
+    if factory is None:
+        yield None
+        return
+    async with factory() as session:
+        attach_user_context(session, user.id)
+        yield session
+
+
+OptionalUserDbSessionDep = Annotated[AsyncSession | None, Depends(get_optional_user_db_session)]

@@ -21,6 +21,7 @@ class AuthenticatedUser(BaseModel):
 
     id: UUID = Field(description="Supabase user ID (verified 'sub' claim).")
     email: str | None = Field(default=None, description="Email from the verified token, if any.")
+    email_verified: bool = Field(default=False, description="Email confirmation claim from the verified token.")
     role: str = Field(description="Supabase role claim; always 'authenticated' here.")
     is_anonymous: bool = Field(default=False, description="True for Supabase anonymous sign-ins.")
     session_id: UUID | None = Field(default=None, description="Supabase session ID, if present.")

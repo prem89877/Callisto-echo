@@ -16,6 +16,7 @@ def configure_logging(settings: Settings) -> None:
         {
             "version": 1,
             "disable_existing_loggers": False,
+            "filters": {"redact": {"()": "app.security.redaction.RedactingFilter"}},
             "formatters": {
                 "default": {"format": "%(asctime)s %(levelname)s [%(name)s] %(message)s"},
             },
@@ -23,6 +24,7 @@ def configure_logging(settings: Settings) -> None:
                 "console": {
                     "class": "logging.StreamHandler",
                     "formatter": "default",
+                    "filters": ["redact"],
                     "stream": "ext://sys.stdout",
                 },
             },

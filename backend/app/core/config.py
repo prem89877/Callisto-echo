@@ -12,6 +12,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
+from app.security.secrets_guard import looks_like_service_role_key
+
 # backend/ directory (app/core/config.py -> parents[2]).
 BASE_DIR: Final = Path(__file__).resolve().parents[2]
 
@@ -103,6 +105,11 @@ class Settings(BaseSettings):
     db_connect_timeout: float = Field(default=10.0, gt=0, le=60)
     db_echo: bool = False
 
+    # --- AASF approvals: server-only HMAC key; unset means approvals cannot be granted ---
+    approval_signing_key: SecretStr | None = Field(default=None, min_length=32)
+    # HMAC key for one-time email verification code digests; never shared with clients.
+    sensitive_verification_hmac_key: SecretStr | None = None
+
     # --- Supabase Auth (Phase 2.3) ---
     # Project URL, e.g. https://<project-ref>.supabase.co (http://127.0.0.1:54321 locally).
     supabase_url: str | None = None
@@ -162,12 +169,33 @@ class Settings(BaseSettings):
             raise ValueError("SUPABASE_URL still contains <placeholder> values.")
         return normalize_origin(str(value))
 
+    @field_validator("sensitive_verification_hmac_key", mode="before")
+    @classmethod
+    def _validate_sensitive_verification_key(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
+        if len(raw.strip()) < 32:
+            raise ValueError("SENSITIVE_VERIFICATION_HMAC_KEY must contain at least 32 characters.")
+        return SecretStr(raw.strip())
+
     @field_validator("supabase_anon_key", "supabase_jwt_secret", mode="after")
     @classmethod
     def _blank_secret_is_unset(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None or not value.get_secret_value().strip():
             return None
         return SecretStr(value.get_secret_value().strip())
+
+    @field_validator("supabase_anon_key", mode="after")
+    @classmethod
+    def _reject_service_role_key(cls, value: SecretStr | None) -> SecretStr | None:
+        # The backend must never hold a key that bypasses Row Level Security.
+        if value is not None and looks_like_service_role_key(value.get_secret_value()):
+            raise ValueError(
+                "SUPABASE_ANON_KEY looks like a service-role/secret key. Use the anon/"
+                "publishable key; the service-role key must never be configured here."
+            )
+        return value
 
     @field_validator("supabase_jwt_issuer", "supabase_jwks_url", mode="before")
     @classmethod

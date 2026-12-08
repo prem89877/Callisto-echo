@@ -1,10 +1,13 @@
 """Authentication endpoints. Supabase Auth is the identity provider."""
 
+from datetime import UTC, datetime
 from typing import Annotated, Final
 
 from fastapi import APIRouter, Query, Response, status
+from sqlalchemy import text, update
 
-from app.api.deps import AccessTokenDep, CurrentUserDep, SupabaseAuthDep
+from app.aasf.verification import revoke_session_verification, revoke_user_verifications
+from app.api.deps import AccessTokenDep, CurrentUserDep, OptionalUserDbSessionDep, SupabaseAuthDep
 from app.auth import http_errors
 from app.auth.models import AuthenticatedUser
 from app.auth.supabase_client import (
@@ -15,6 +18,7 @@ from app.auth.supabase_client import (
     SupabaseSession,
 )
 from app.core.exceptions import AppError
+from app.db.models.security import SensitiveVerification
 from app.schemas.auth import (
     LoginRequest,
     RefreshRequest,
@@ -188,6 +192,7 @@ async def logout(
     _user: CurrentUserDep,
     token: AccessTokenDep,
     auth_client: SupabaseAuthDep,
+    session: OptionalUserDbSessionDep,
     scope: Annotated[LogoutScope, Query()] = "local",
 ) -> Response:
     client = _require_client(auth_client)
@@ -197,6 +202,23 @@ async def logout(
         if exc.is_unavailable:
             raise http_errors.auth_unavailable() from None
         # 401/403/404 from Supabase: the session is already gone, which is the goal.
+    if session is not None:
+        if scope == "global":
+            await revoke_user_verifications(session, user_id=_user.id)
+        elif _user.session_id is not None and scope == "local":
+            await revoke_session_verification(session, user_id=_user.id, session_id=_user.session_id)
+        elif scope == "others" and _user.session_id is not None:
+            # Keep the current session's window; revoke every other session's window.
+            await session.execute(text("SELECT set_config('app.callisto_internal', 'true', true)"))
+            await session.execute(update(SensitiveVerification).where(
+                SensitiveVerification.user_id == _user.id,
+                SensitiveVerification.session_id != _user.session_id,
+                SensitiveVerification.status == "ACTIVE").values(
+                    status="REVOKED", expires_at=datetime.now(UTC)))
+        elif scope == "others":
+            # Current session unknown: fail closed and revoke all windows.
+            await revoke_user_verifications(session, user_id=_user.id)
+        await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE)
 
 

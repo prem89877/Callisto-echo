@@ -1,0 +1,73 @@
+CALLISTO ECHO — PROBLEM 4 — PROMPT 9/9
+UPDATED FILES + MANUAL CHECKLIST
+
+MODIFIED
+- backend/app/aasf/integrations.py
+  - Execution intent is claimed before consuming a single-use approval.
+  - Failed approval consumption fails closed; no external executor call is made.
+- backend/app/aasf/approval_store.py
+  - Approval request/decision/standing-approval lifecycle writes require the trusted
+    transaction-local AASF write marker.
+- backend/app/aasf/persistence.py
+  - Authorization-grant and Action Intent Ledger writes require the trusted marker.
+- backend/app/cims/razorpay_contract.py
+  - Hardened raw-body HMAC, event-envelope, event-ID, state and exact typed snapshot checks.
+  - Remains a future contract only; no payment route or payment execution was enabled.
+- backend/app/db/rls.py
+  - Trusted AASF write marker starts/uses a transaction after verified user-context binding.
+- backend/app/ledger/store.py
+  - Shared action-ledger insert/update operations require the trusted marker.
+- backend/app/security/data_protection.py
+  - Expanded deterministic prompt-injection indicators and Unicode/zero-width normalization.
+- backend/tests/test_migrations.py
+  - Updated migration head expectation from 0008 to 0009.
+- backend/app/aasf/verification.py
+  - Session/user revocation no longer rewrites expires_at (violated the expires_at > verified_at
+    CHECK); sets status=REVOKED only. Fixes P9-BUG-03.
+- backend/tests/conftest.py
+  - captured_logs re-attaches its handler after each dictConfig call (Python 3.12 clears child
+    handlers). Fixes P9-BUG-04 (test_production_does_not_log_sql).
+- docs/PROMPT9_FINAL_SECURITY_READINESS.md
+  - Updated architecture/security findings, added write-boundary and AISL/Razorpay hardening,
+    updated evidence, test counts, migration instructions and remaining integration gates.
+- docs/PROMPT_9_MANUAL_CHECKLIST.md
+  - Updated repository-complete items, migration 0009 checks and manual deployment gates.
+- CALLISTO_ECHO_Manual_Steps_Checklist.md
+  - Updated master checklist and current migration head.
+
+ADDED
+- backend/migrations/versions/20261208_0009_aasf_write_boundary.py
+  - Direct authenticated REST INSERT/UPDATE on AASF grants, approvals, standing approvals,
+    AASF intents and shared action ledger requires backend-only transaction-local marker.
+  - Legacy human-approval insert is also protected.
+- backend/tests/test_prompt9_security_contracts.py
+  - AISL heuristic corpus, Unicode obfuscation, Razorpay contract, threshold, classification,
+    amount arithmetic and migration write-boundary regression tests.
+- backend/tests/test_prompt9_execution_race.py
+  - Concurrent claim loser cannot consume approval; failed approval consumption cannot send.
+- FILES-CHANGED-PROMPT9.txt
+  - This change inventory and validation record.
+
+VALIDATION EVIDENCE
+- Full backend suite (aiosqlite + asyncpg installed, Python 3.12.3): 510 passed, 6 skipped, 0 failed.
+  Skips are live PostgreSQL RLS tests (TEST_POSTGRES_URL not set).
+- Before final fixes: 2 failures (test_session_revocation_invalidates_verification_window,
+  test_production_does_not_log_sql); both fixed and re-verified.
+- Alembic PostgreSQL offline SQL generation through revision 0009: passed (not a live migration test).
+- Frontend tests/typecheck/lint/build not run (node_modules absent).
+
+STILL PENDING — NOT CLAIMED COMPLETE
+- Apply migration 0009 to real Supabase/PostgreSQL and verify direct authenticated REST
+  INSERT/UPDATE is denied while backend AAL2/API writes work.
+- Run migration upgrade/downgrade on real PostgreSQL.
+- Run live PostgreSQL RLS, concurrency, crash/restart and two-user isolation tests.
+- Run frontend npm test/typecheck/lint/build.
+- Integrate and validate native browser secure storage/runtime, WORE checkpoint worker,
+  AISL service/pipeline, SREM, CIMS provider adapters, UMCS/KMS/HSM and Razorpay sandbox.
+- Obtain product-owner-approved INR high-value threshold and policy version.
+- Validate approval UI integrity, admin IdP/MFA, backups, privacy deletion propagation and
+  all five MVP flows end-to-end in isolated staging/sandbox environments.
+
+FINAL SECURITY DECISION: B — NOT READY FOR PILOT.
+Side-effecting agentic flows, sensitive vault operations and payment execution must remain
+blocked until the listed mandatory gates pass with evidence.

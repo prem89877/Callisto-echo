@@ -1,4 +1,5 @@
 import logging
+import logging.config
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ ENV_VARS = (
     "SUPABASE_HTTP_TIMEOUT",
     "AUTH_JWT_LEEWAY_SECONDS",
     "AUTH_VERIFY_SESSION_REMOTE",
+    "SENSITIVE_VERIFICATION_HMAC_KEY",
 )
 
 
@@ -56,7 +58,7 @@ def sqlite_url(tmp_path: Path) -> str:
     return f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
 
 
-LOGGER_NAMES = ("db", "errors", "request", "lifecycle", "auth", "auth.supabase")
+LOGGER_NAMES = ("db", "errors", "request", "lifecycle", "auth", "auth.supabase", "audit")
 
 
 class _ListHandler(logging.Handler):
@@ -75,13 +77,28 @@ def captured_logs() -> Iterator[list[str]]:
     parent = logging.getLogger("callisto")
     previous_level = parent.level
     parent.setLevel(logging.DEBUG)
-    # Attached to children: create_app() re-runs dictConfig, which strips the parent's handlers.
     children = [logging.getLogger(f"callisto.{name}") for name in LOGGER_NAMES]
-    for child in children:
-        child.addHandler(handler)
+
+    def attach() -> None:
+        for child in children:
+            if handler not in child.handlers:
+                child.addHandler(handler)
+
+    attach()
+    # create_app() re-runs dictConfig, which clears handlers on child loggers of every
+    # configured logger (Python 3.12+). Re-attach right after each dictConfig call.
+    original_dict_config = logging.config.dictConfig
+
+    def dict_config_then_attach(config: dict) -> None:  # type: ignore[type-arg]
+        original_dict_config(config)
+        parent.setLevel(logging.DEBUG)
+        attach()
+
+    logging.config.dictConfig = dict_config_then_attach  # type: ignore[assignment]
     try:
         yield handler.lines
     finally:
+        logging.config.dictConfig = original_dict_config  # type: ignore[assignment]
         for child in children:
             child.removeHandler(handler)
         parent.setLevel(previous_level)

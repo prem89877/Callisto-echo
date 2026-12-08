@@ -40,7 +40,7 @@ def current_versions(db_path: Path) -> list[str]:
 
 def test_upgrade_then_downgrade(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0001"]
+    assert current_versions(migration_db) == ["0009"]
 
     command.downgrade(make_config(), "base")
     assert current_versions(migration_db) == []
@@ -50,13 +50,13 @@ def test_upgrade_is_idempotent(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
     command.upgrade(make_config(), "head")
 
-    assert current_versions(migration_db) == ["0001"]
+    assert current_versions(migration_db) == ["0009"]
 
 
 def test_migration_history_has_a_single_head() -> None:
     script = ScriptDirectory.from_config(make_config())
 
-    assert script.get_heads() == ["0001"]
+    assert script.get_heads() == ["0009"]
 
 
 def test_offline_mode_emits_sql(migration_db: Path) -> None:

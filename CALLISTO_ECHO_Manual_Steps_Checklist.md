@@ -22,7 +22,15 @@ Part 1–6 ke repo documents aur code ke aadhar par · 8 December 2026 · Part 9
 
 **Evidence note 9 (8 December 2026):** (a) `ruff check . --fix --select I001,UP017,E401,E701,E702` applied 71 auto-fixes in `backend/`; 360 findings remain (E501 343, F401 6, B023 5 tests-only, E701 2, E702 2, B905 1, F811 1; none in production logic confirmed); the full backend suite afterwards: 516 passed, 1 warning. (b) Frontend in Termux: `npm install` OK; `next build` with Turbopack fails on android/arm64 (WASM bindings only), `npx next build --webpack` succeeds (compile, TypeScript, static pages); `npm test` and `npm run lint` not run in Termux (planned in GitHub CI). `grep service_role` over `.next/`, `app/`, `components/` found nothing; `tests/test_no_service_role_in_frontend.py` and `tests/test_config_service_role.py`: 6 passed. (c) Staging API smoke test (`staging_smoke.sh`, local `python run.py` against staging Supabase, test user with TOTP enrolled via REST, real AAL2 token): 18 passed, 0 failed. Covered: `/health` and `/health/ready` 200; AAL1 token denied for grant (403); grant created (201); approval requested (201, PENDING); approve without Origin denied (403); wrong fingerprint (409); approve (200 APPROVED); second approve (409); reject (200) then approve after reject (409); approve then revoke (200 REVOKED); own-UI target (403); standing approval for `final_booking` (422); standing approval for `budget_check` (201), revoke (200), revoke again (404). Scope: API level only, one test user, no frontend approval screen, no real provider; `INTENDED` to `CONFIRMED` on staging and cross-user checks not run.
 
-Backend tests, local PostgreSQL, staging Supabase aur staging API smoke test ho chuke hain (Evidence notes 1–9). Frontend tests/lint, external integrations aur 5 E2E flows abhi baaki hain.
+**Evidence note 10 (8 December 2026):** (a) Ledger guard on staging Supabase (SQL Editor, `DO` block run as the `authenticated` role with the `app.aasf_internal_write` marker, always rolled back): 9 of 9 checks passed. Direct insert as `CONFIRMED` refused (rows start as `INTENDED`); duplicate action blocked by the unique index; `INTENDED` to `CONFIRMED` refused (`illegal ledger change`); `INTENDED` to `SENT` to `CONFIRMED` allowed; `CONFIRMED` to `SENT` refused; changing `parameter_hash` or `user_id` refused; without the marker an update changed 0 rows (RLS). (b) Two-user isolation and forged-ID test on staging (`staging_isolation.sh`, two test users, both with TOTP and real AAL2 tokens, local backend against staging Supabase): 54 passed, 0 failed. User B got 404 for user A's approval (read, approve, revoke) and standing approval (delete); B's ledger list had no A data; B's approval on A's run/step was refused (403, no grant); `user_id` in a request body was refused (422); missing or garbage token gave 401. Over PostgREST, B read 28 user-owned tables with no trace of A's user id (`administrative_access_events` returned 403); B's POST with `user_id=A` on four marker-protected tables gave 403; B's PATCH changed 0 rows and B's DELETE gave 403; A's own direct PATCH changed 0 rows (backend-only writes); A's approval was still `APPROVED` afterwards. Scope and limits: user A had data in only three tables (`aasf_authorization_grants`, `aasf_approval_records`, `aasf_standing_approvals`), so for the other 25 tables an empty result for B is a weak check; ledger, audit, browser-profile, memory and Sensitive Vault isolation are not proven with real data; `service_role` behaviour was not tested; API level only, no frontend.
+
+**Evidence note 11 (9 December 2026):** Local Termux run in `backend/`. Ruff went from 360 findings to `All checks passed!`: F401 auto-fix; manual fixes for B905 (migration `0004`), B023, E701/E702 and F811; `ruff format .` (61 files); long strings split in 5 app files and 1 test file (AST equality checked; one test docstring shortened). E501 is now ignored for `migrations/versions/*.py` (an exception, not a fix). Final full suite with local throw-away PostgreSQL: 516 passed, 1 warning. Local evidence only; `mypy app` was not re-run.
+
+**Evidence note 12 (9 December 2026):** `mypy app` went from 63 errors to `Success: no issues found in 86 source files` (Termux, commit `751a858`). Much of this is annotation only; `Any`, `cast` and a few `type: ignore` comments satisfy the type checker without adding runtime checks. `ruff check .` passed. Full suite with local throw-away PostgreSQL: 516 passed, 2 warnings (one is an `Event loop is closed` thread warning from `tests/test_db_health.py::test_hanging_connection_times_out`). Local evidence only.
+
+**Evidence note 13 (9 December 2026):** (a) Log canary check on a local API (env=development, connected to Supabase): health 200, failed login 401, bad bearer token plus cookie on `/auth/me` 401, invalid body 422; no `CANARY` string in the API log. Partial only: successful login, OTP, LLM context and device logs were not checked. (b) Supabase dashboard (project "Test Ai ecosystem"): "Confirm email" ON. (c) SQL Editor: trigger `security_audit_events_append_only` exists on `public.security_audit_events` and is enabled (`O`); an actual UPDATE/DELETE denial was not exercised by this check.
+
+Backend tests, local PostgreSQL, staging Supabase, staging API smoke test, ledger guard aur do-user isolation test ho chuke hain (Evidence notes 1–10). Frontend tests/lint, external integrations aur 5 E2E flows abhi baaki hain.
 
 **Salah:** Step 1–3 abhi kar lein. Part 9 tak rukne par errors ek ke upar ek jud sakte hain aur fix karna mushkil hoga.
 
@@ -56,7 +64,7 @@ npm install
 ## 3. Tests aur checks
 
 - [x] `backend` mein: `pytest -q` (516 passed)
-- [ ] `backend` mein: `ruff check .` aur `mypy app`
+- [x] `backend` mein: `ruff check .` aur `mypy app` (Evidence notes 11, 12)
 - [ ] Root mein: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` (Termux: `next build --webpack` aur typecheck pass; `npm test` aur `npm run lint` baaki, CI mein)
 - [ ] Jo bhi fail ho, uska poora error save karke fix karwayein.
 
@@ -66,7 +74,7 @@ npm install
 - [x] Project URL, anon/publishable key aur database connection string copy karein.
 - [x] JWT Keys dekh kar `SUPABASE_JWT_MODE` set karein (`jwks` ya `legacy_secret`). (jwks)
 - [x] MFA (TOTP) enable karein. Grant aur approval ke liye AAL2 chahiye. (test user par TOTP enroll aur verify hua, AAL2 token mila)
-- [ ] Email confirmation setting check karein.
+- [x] Email confirmation setting check karein. (9 December 2026: Supabase dashboard screenshot, "Confirm email" ON, anonymous sign-ins OFF)
 - [x] `service_role` key project mein kahin bhi na daalein. (sirf publishable key use hui; frontend bundle mein `service_role` nahi mila)
 
 ## 5. backend/.env
@@ -112,7 +120,7 @@ pytest tests/test_rls_postgres.py
 - [x] `python run.py` se backend start karein.
 - [x] `/api/v1/health` aur `/api/v1/health/ready` check karein. (dono 200)
 - [x] Staging par ek grant, approval request, approve, reject aur revoke try karein. (Evidence note 9, 18/18 pass)
-- [ ] (local PostgreSQL par ho chuka, staging par baaki) Staging par check karein: ledger row ko seedha `INTENDED` se `CONFIRMED` karne par database error de, aur same action do baar insert na ho.
+- [x] (staging SQL Editor: 9/9 PASS, Evidence note 10) Staging par check karein: ledger row ko seedha `INTENDED` se `CONFIRMED` karne par database error de, aur same action do baar insert na ho.
 - [ ] Docker use karna ho to image build aur run karke health check dekhein.
 
 ## 8. Aapke decisions (Part 1 review se)
@@ -176,7 +184,7 @@ Detailed manual verification is in `docs/PROMPT_8_MANUAL_CHECKLIST.md`. Complete
 - [ ] Verify backup manifest/restore contract (`backend/app/security/backup_security.py`); actual KMS/HSM integration and restore drills remain external gates.
 - [ ] Verify fail-closed recovery/privacy contracts (`backend/app/security/privacy_lifecycle.py`) and append-only consent event service (`backend/app/security/consent.py`); actual identity/UMCS/storage propagation and DPDP legal review remain external gates.
 - [ ] Keep every `[VALIDATE WITH AASF]` item unresolved until explicit owner sign-off; do not guess endpoint or status contracts.
-- [x] (full suite 516 passed; Ruff 360 findings, Section L dekhein) Run `cd backend && pytest -q tests/test_prompt8_notifications.py tests/test_prompt8_admin_privacy_backup.py`; then run the full backend suite and Ruff in the configured project environment. This editing environment verified 18 focused tests plus 3 migration-history/metadata/offline smoke tests; full DB tests require `aiosqlite`, `asyncpg` and disposable PostgreSQL.
+- [x] (full suite 516 passed; Ruff ab clean, Evidence note 11) Run `cd backend && pytest -q tests/test_prompt8_notifications.py tests/test_prompt8_admin_privacy_backup.py`; then run the full backend suite and Ruff in the configured project environment. This editing environment verified 18 focused tests plus 3 migration-history/metadata/offline smoke tests; full DB tests require `aiosqlite`, `asyncpg` and disposable PostgreSQL.
 - [x] Prompt 9 repository-level hardening implemented; external integrations and live validation remain pending.
 
 ### Prompt 8 hardening addendum (migration 0008)
@@ -232,8 +240,8 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Supabase JWT/JWKS verifier exists.
 - [x] API endpoints derive identity from verified auth context, not client-supplied user ID.
 - [x] Ownership guards and user-scoped models exist.
-- [ ] Test two distinct users against every user-owned table in live PostgreSQL.
-- [ ] Test direct REST/API attempts with forged IDs and foreign resource IDs.
+- [ ] Test two distinct users against every user-owned table in live PostgreSQL. (staging: B ne 28 tables par A ka data nahi dekha, par A ke paas sirf 3 tables mein data tha; baaki tables par check kamzor)
+- [x] Test direct REST/API attempts with forged IDs and foreign resource IDs. (staging, Evidence note 10)
 - [ ] Verify RLS under actual authenticated role and service-role constraints.
 - [ ] Verify service-role secrets never enter frontend bundle, logs or LLM context. (frontend bundle: nahi mila; logs/LLM context baaki)
 - [ ] Verify memory, audit, browser profile and Sensitive Vault cross-user isolation.
@@ -373,9 +381,11 @@ npm run build
 - [x] Full backend suite with local PostgreSQL: 516 passed, 0 skipped, 2 warnings (local Termux run, throw-away PostgreSQL 18.2, not Supabase).
 - [x] Full backend suite after Ruff auto-fix: 516 passed, 1 warning (Termux, 8 December 2026).
 - [x] Staging API smoke test with real AAL2 token: 18 passed, 0 failed (see Evidence note 9).
+- [x] Staging ledger guard SQL (authenticated role + backend marker): 9 of 9 checks passed (see Evidence note 10).
+- [x] Staging two-user isolation and forged-ID test: 54 passed, 0 failed (see Evidence note 10).
 - [x] Python compileall: passed.
-- [ ] `ruff check .`: 360 findings after safe auto-fix (E501 343, F401 6, B023 5, E701 2, E702 2, B905 1, F811 1); earlier 429, none in production code and no functional errors confirmed (E501 348, I001 47, UP017 20, B023 5 tests-only, E401 3, E701 2, E702 2, B905 1 migration, F811 1 tests-only). Not clean, so not ticked.
-- [ ] `mypy app`: pending. mypy 1.20.2 shows 63 type errors in 13 files (typing-only, no functional errors confirmed; mypy 2.x crashes on Termux).
+- [x] `ruff check .`: All checks passed; E501 is ignored for `migrations/versions/*.py` (see Evidence note 11).
+- [x] `mypy app`: no issues in 86 source files (mypy 1.20.2; see Evidence note 12).
 - [x] Migration 0009 applied on staging Supabase (`0009 (head)`); RLS on for all tables; SQL-level write-denial verified (see Evidence note 3).
 - [x] REST write-denial check with a real user JWT on `aasf_authorization_grants`: POST denied (403, 42501), own read allowed (200) (see Evidence note 4).
 - [x] REST write-denial check on the other five marker-protected tables (`aasf_action_intents`, `aasf_approval_records`, `aasf_standing_approvals`, `action_intent_ledger`, `aasf_human_approvals`): all POST denied (403, 42501) (see Evidence note 5).

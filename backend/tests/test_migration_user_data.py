@@ -91,7 +91,7 @@ def test_prompt7_security_migration_columns_match_orm(migration_db: Path) -> Non
         assert _columns(migration_db, table) == set(Base.metadata.tables[table].columns.keys())
 
 
-def test_prompt8_migration_columns_match_orm(migration_db: Path) -> None:
+def test_prompt8_migration_columns_match_orm(migration_db: Path) -> None:  # noqa: F811
     command.upgrade(make_config(), "head")
     for table in PROMPT8_TABLES:
         assert _columns(migration_db, table) == set(Base.metadata.tables[table].columns.keys())

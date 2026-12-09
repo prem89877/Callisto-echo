@@ -1,6 +1,8 @@
 """Strict public API schemas for AASF decisions and explicit human approval."""
 from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
+
 
 class AASFDecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

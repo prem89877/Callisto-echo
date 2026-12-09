@@ -7,13 +7,15 @@ from app.aasf.signing import rejection_reason, sign, standing_matches, targets_o
 
 KEY = "k" * 32
 CALL = dict(user_id="u1", run_id="r1", step_id="s1", action="payment_execution",
-            target="https://shop.example", parameters={"amount": 2000, "currency": "INR", "account": "a1"})
+            target="https://shop.example", parameters={"amount": 2000, "currency": "INR",
+                                                       "account": "a1"})
 
 
 def record(**changes):
     data = {k: v for k, v in CALL.items()}
     data.update(id="x", nonce="n", issued_at=100, expires_at=200, status="APPROVED",
-                parameter_fingerprint=parameter_fingerprint(CALL["action"], CALL["target"], CALL["parameters"]))
+                parameter_fingerprint=parameter_fingerprint(CALL["action"], CALL["target"],
+                                                            CALL["parameters"]))
     data["signature"] = sign(data, KEY)
     data.update(changes)
     return data
@@ -66,7 +68,8 @@ def test_standing_never_covers_high_risk():
     evidence = ApprovalEvidence(standing_approval=True, standing_scope=("payment_execution",),
                                 standing_expires_at_epoch=200)
     assert not standing_eligible("payment_execution") and not standing_eligible("unknown_action")
-    assert not approval_valid(evidence, user_id="u1", fingerprint="f", now=150, action="payment_execution")
+    assert not approval_valid(evidence, user_id="u1", fingerprint="f", now=150,
+                              action="payment_execution")
 
 
 def test_agent_cannot_target_own_approval_ui():
@@ -78,8 +81,14 @@ def test_agent_cannot_target_own_approval_ui():
 
 def test_llm_cannot_self_authorize_and_used_approval_never_executes():
     from app.aasf.integrations import AASFExecutionGateway
-    from tests.test_aasf_integrations import (FakeAISL, FakeContext, FakeExecutor, FakeLedger,
-                                              FakeSessions, make_request)
+    from tests.test_aasf_integrations import (
+        FakeAISL,
+        FakeContext,
+        FakeExecutor,
+        FakeLedger,
+        FakeSessions,
+        make_request,
+    )
     request = make_request(action="final_booking", requester_type="user",
                            approval=ApprovalEvidence(approved_by_user_id="u1"))
 
@@ -87,7 +96,8 @@ def test_llm_cannot_self_authorize_and_used_approval_never_executes():
         async def approval_for(self, **kw):
             fp = parameter_fingerprint(kw["action"], kw["target"], kw["parameters"])
             return ApprovalEvidence(approved_by_user_id="u1", approved_at_epoch=0,
-                                    expires_at_epoch=9e12, parameter_fingerprint=fp, approval_id="a")
+                                    expires_at_epoch=9e12, parameter_fingerprint=fp,
+                                    approval_id="a")
 
         async def consume(self, **_):
             return False
@@ -99,7 +109,8 @@ def test_llm_cannot_self_authorize_and_used_approval_never_executes():
     async def scenario():
         for store in (Empty(), Used()):
             executor = FakeExecutor()
-            gateway = AASFExecutionGateway(FakeAISL(), FakeLedger(), FakeSessions(), store, FakeContext())
+            gateway = AASFExecutionGateway(FakeAISL(), FakeLedger(), FakeSessions(), store,
+                                           FakeContext())
             try:
                 await gateway.execute(request, executor)
             except PermissionError:

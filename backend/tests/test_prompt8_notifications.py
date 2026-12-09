@@ -1,14 +1,26 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
 import pytest
+
 from app.aasf.notifications import (
-    NotificationRequest, P0_TYPES, cancellation_scope, feedback_is_audit_only, outbox_values,
-    notification_click_effect, notification_registry, p0_channel_decision, retry_key,
+    P0_TYPES,
+    NotificationRequest,
+    cancellation_scope,
+    feedback_is_audit_only,
+    notification_click_effect,
+    notification_registry,
+    outbox_values,
+    p0_channel_decision,
+    retry_key,
 )
 
+
 def request(**overrides):
-    data = dict(source_architecture="AASF", user_reference="opaque-user", notification_type="APPROVAL_REQUIRED",
-        priority_class="P0", safe_title="Approval required", safe_message="Review the pending request",
-        action_reference="opaque-action", expires_at=datetime.now(timezone.utc)+timedelta(minutes=5),
+    data = dict(source_architecture="AASF", user_reference="opaque-user",
+                notification_type="APPROVAL_REQUIRED",
+        priority_class="P0", safe_title="Approval required",
+        safe_message="Review the pending request",
+        action_reference="opaque-action", expires_at=datetime.now(UTC)+timedelta(minutes=5),
         idempotency_key="stable-key", business_reference="opaque-business")
     data.update(overrides)
     return NotificationRequest(**data)
@@ -27,19 +39,24 @@ def test_request_requires_aasf_source_and_future_expiry():
     with pytest.raises(ValueError):
         request(source_architecture="WORE").validate()
     with pytest.raises(ValueError):
-        request(expires_at=datetime.now(timezone.utc)-timedelta(seconds=1)).validate()
+        request(expires_at=datetime.now(UTC)-timedelta(seconds=1)).validate()
 
 def test_click_is_navigation_only_and_expired_states_non_actionable():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     future = now + timedelta(minutes=1)
-    assert notification_click_effect(authenticated=True, approval_status="PENDING", now=now, expires_at=future)
-    assert notification_click_effect(authenticated=True, approval_status="APPROVED", now=now, expires_at=future)
+    assert notification_click_effect(authenticated=True, approval_status="PENDING", now=now,
+                                     expires_at=future)
+    assert notification_click_effect(authenticated=True, approval_status="APPROVED", now=now,
+                                     expires_at=future)
     for status in ("EXPIRED", "REJECTED", "SUPERSEDED", "RESOLVED", "FORGED"):
-        assert not notification_click_effect(authenticated=True, approval_status=status, now=now, expires_at=future)
-    assert not notification_click_effect(authenticated=False, approval_status="PENDING", now=now, expires_at=future)
+        assert not notification_click_effect(authenticated=True, approval_status=status, now=now,
+                                             expires_at=future)
+    assert not notification_click_effect(authenticated=False, approval_status="PENDING", now=now,
+                                         expires_at=future)
 
 def test_feedback_only_accepts_known_informational_states():
-    for state in ("ACCEPTED", "PROVIDER_ACCEPTED", "FAILED_FINAL", "SUPPRESSED", "EXPIRED", "CANCELLED"):
+    for state in ("ACCEPTED", "PROVIDER_ACCEPTED", "FAILED_FINAL", "SUPPRESSED", "EXPIRED",
+                  "CANCELLED"):
         assert feedback_is_audit_only(state)
     with pytest.raises(ValueError):
         feedback_is_audit_only("APPROVED")
@@ -86,7 +103,7 @@ def test_default_deny_unregistered_non_p0_notification_type():
         request(notification_type="GENERIC_NOTICE", priority_class="P2").validate()
 
 def test_expired_pending_notification_reference_is_non_actionable():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     assert not notification_click_effect(authenticated=True, approval_status="PENDING", now=now,
         expires_at=now - timedelta(seconds=1))
 

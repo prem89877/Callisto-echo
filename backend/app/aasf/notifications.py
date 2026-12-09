@@ -1,7 +1,7 @@
 """AASF notification request boundary. Delivery remains exclusively in SREM."""
-from dataclasses import dataclass
 import re
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Final
 
 P0_TYPES: Final[frozenset[str]] = frozenset({
@@ -44,17 +44,19 @@ class NotificationRequest:
             raise ValueError("notification type is not registered; default-deny")
         if self.priority_class == "P0" and self.notification_type not in P0_TYPES:
             raise ValueError("P0 is restricted to the five registered AASF notification types")
-        if self.expires_at.tzinfo is None or self.expires_at <= datetime.now(timezone.utc):
+        if self.expires_at.tzinfo is None or self.expires_at <= datetime.now(UTC):
             raise ValueError("notification expiry must be a future timezone-aware timestamp")
         if len(self.safe_title) > 160 or len(self.safe_message) > 500:
             raise ValueError("safe notification text exceeds contract limits")
         safe_text = (self.safe_title + " " + self.safe_message).lower()
         if any(word in safe_text for word in FORBIDDEN_KEYS):
             raise ValueError("notification text contains a prohibited secret field name")
-        if re.search(r"(?<!\d)\d{6}(?!\d)", safe_text) or re.search(r"(?<!\d)\d{12,19}(?!\d)", safe_text):
+        if re.search(r"(?<!\d)\d{6}(?!\d)", safe_text) or re.search(r"(?<!\d)\d{12,19}(?!\d)",
+                                                                    safe_text):
             raise ValueError("notification text resembles an OTP or full sensitive identifier")
 
-def outbox_values(request: NotificationRequest, *, event_id: str, schema_version: str = "1.0") -> dict[str, object]:
+def outbox_values(request: NotificationRequest, *, event_id: str,
+                  schema_version: str = "1.0") -> dict[str, object]:
     """Validated AASF-owned outbox row values; caller stages alongside business state."""
     request.validate()
     if not event_id:
@@ -64,7 +66,8 @@ def outbox_values(request: NotificationRequest, *, event_id: str, schema_version
         "source_architecture": request.source_architecture,
         "notification_type": request.notification_type, "priority_class": request.priority_class,
         "safe_title": request.safe_title, "safe_message": request.safe_message,
-        "action_reference": request.action_reference, "business_reference": request.business_reference,
+        "action_reference": request.action_reference,
+        "business_reference": request.business_reference,
         "idempotency_key": request.idempotency_key, "expires_at": request.expires_at,
         "status": "PENDING", "attempts": 0,
     }
@@ -115,10 +118,12 @@ def p0_channel_decision(*, push_enabled: bool, os_push_permission: bool,
         "action_unblocked": False,
         "feedback_state": "SUPPRESSED" if push_suppressed else None,
         "quiet_hours_bypass_audited": bool(quiet_hours and bypass_valid and push_allowed),
-        "quiet_hours_policy_reference": quiet_hours_policy_reference if quiet_hours and bypass_valid and push_allowed else None,
+        "quiet_hours_policy_reference": quiet_hours_policy_reference if quiet_hours and bypass_valid
+        and push_allowed else None,
     }
 
-def cancellation_scope(*, business_reference: str, notification_only: bool = True) -> dict[str, str | bool]:
+def cancellation_scope(*, business_reference: str, notification_only: bool = True) -> dict[str,
+        str | bool]:
     """Cancelling a notice never cancels its underlying business action."""
     if not business_reference:
         raise ValueError("business_reference required")

@@ -1,15 +1,20 @@
 """Database lifecycle for signed single-use approvals and standing approvals."""
 from __future__ import annotations
-import secrets, uuid
+
+import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.aasf.approvals import parameter_fingerprint
 from app.aasf.contracts import ApprovalEvidence
 from app.aasf.signing import SIGNED_FIELDS, rejection_reason, sign, standing_matches
-from app.db.models.aasf import ApprovalRecord as A, StandingApproval as S
-from app.security.audit import stage
+from app.db.models.aasf import ApprovalRecord as A
+from app.db.models.aasf import StandingApproval as S
 from app.db.rls import attach_aasf_write_context
+from app.security.audit import stage
 
 OPEN = ("PENDING", "APPROVED")
 
@@ -47,11 +52,14 @@ async def create_request(session: AsyncSession, *, user_id: uuid.UUID, run_id: s
     return row
 
 
-async def get_request(session: AsyncSession, *, user_id: uuid.UUID, approval_id: uuid.UUID) -> A | None:
-    return (await session.execute(select(A).where(A.id == approval_id, A.user_id == user_id))).scalars().first()
+async def get_request(session: AsyncSession, *, user_id: uuid.UUID,
+                      approval_id: uuid.UUID) -> A | None:
+    return (await session.execute(select(A).where(A.id == approval_id,
+                                                  A.user_id == user_id))).scalars().first()
 
 
-async def transition(session: AsyncSession, row: A, *, new_status: str, key: str | None = None) -> bool:
+async def transition(session: AsyncSession, row: A, *, new_status: str,
+                     key: str | None = None) -> bool:
     """Atomic compare-and-set. APPROVED is signed here, only from an unexpired PENDING."""
     await attach_aasf_write_context(session)
     allowed = OPEN if new_status == "REVOKED" else ("PENDING",)
@@ -71,17 +79,20 @@ async def transition(session: AsyncSession, row: A, *, new_status: str, key: str
     return True
 
 
-async def create_standing(session: AsyncSession, *, user_id: uuid.UUID, ttl_seconds: int, **scope) -> S:
+async def create_standing(session: AsyncSession, *, user_id: uuid.UUID, ttl_seconds: int,
+                          **scope) -> S:
     await attach_aasf_write_context(session)
     row = S(id=uuid.uuid4(), user_id=user_id, used_count=0,
             expires_at=datetime.now(UTC) + timedelta(seconds=ttl_seconds), **scope)
     session.add(row)
-    _audit(session, user_id, "standing_created", row.id, actions=scope["actions"], target=scope["target"])
+    _audit(session, user_id, "standing_created", row.id, actions=scope["actions"],
+           target=scope["target"])
     await session.commit()
     return row
 
 
-async def revoke_standing(session: AsyncSession, *, user_id: uuid.UUID, standing_id: uuid.UUID) -> bool:
+async def revoke_standing(session: AsyncSession, *, user_id: uuid.UUID,
+                          standing_id: uuid.UUID) -> bool:
     await attach_aasf_write_context(session)
     result = await session.execute(update(S).where(S.id == standing_id, S.user_id == user_id,
         S.revoked_at.is_(None)).values(revoked_at=datetime.now(UTC)))
@@ -102,7 +113,8 @@ class DatabaseApprovalProvider:
                            target: str, parameters: dict) -> ApprovalEvidence:
         owner, now = uuid.UUID(user_id), datetime.now(UTC).timestamp()
         if self.key:
-            rows = (await self.session.execute(select(A).where(A.user_id == owner, A.run_id == run_id,
+            rows = (await self.session.execute(select(A).where(A.user_id == owner,
+                                                               A.run_id == run_id,
                 A.step_id == step_id, A.status == "APPROVED"))).scalars().all()
             for row in rows:
                 record = as_record(row)
@@ -110,8 +122,10 @@ class DatabaseApprovalProvider:
                         step_id=step_id, action=action, target=target,
                         parameters=parameters, now=now) is None:
                     return ApprovalEvidence(approved_by_user_id=user_id,
-                        approved_at_epoch=record["issued_at"], expires_at_epoch=record["expires_at"],
-                        parameter_fingerprint=record["parameter_fingerprint"], approval_id=record["id"])
+                        approved_at_epoch=record["issued_at"],
+                        expires_at_epoch=record["expires_at"],
+                        parameter_fingerprint=record["parameter_fingerprint"],
+                        approval_id=record["id"])
         for rule in (await self.session.execute(select(S).where(S.user_id == owner,
                 S.revoked_at.is_(None), S.target == target))).scalars().all():
             data = dict(user_id=str(rule.user_id), actions=rule.actions, target=rule.target,
@@ -135,7 +149,8 @@ class DatabaseApprovalProvider:
         else:
             statement = update(A).where(A.id == row_id, A.user_id == owner, A.status == "APPROVED",
                 A.expires_at > now).values(status="CONSUMED")
-        if (await self.session.execute(statement, execution_options={"synchronize_session": False})).rowcount != 1:
+        if (await self.session.execute(statement,
+                execution_options={"synchronize_session": False})).rowcount != 1:
             await self.session.rollback()
             return False
         _audit(self.session, owner, "standing_used" if standing else "approval_consumed", row_id)

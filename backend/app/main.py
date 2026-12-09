@@ -55,7 +55,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # by the lifespan because it needs an event loop to be closed cleanly.
     app.state.token_verifier = build_token_verifier(settings)
     app.state.supabase_auth = None
-    app.state.aasf_aisl_provider = None  # Inject a trusted AISL adapter during deployment; fail closed otherwise.
+    # Inject a trusted AISL adapter during deployment; fail closed otherwise.
+    app.state.aasf_aisl_provider = None
 
     register_exception_handlers(app)
 

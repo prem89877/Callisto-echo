@@ -1,7 +1,11 @@
 """Pure (no I/O) signed-approval and standing-approval rules. Immutable guardrails live here."""
 from __future__ import annotations
-import hashlib, hmac, json
+
+import hashlib
+import hmac
+import json
 from urllib.parse import urlsplit
+
 from app.aasf.approvals import parameter_fingerprint, standing_eligible
 
 SIGNED_FIELDS = ("id", "user_id", "run_id", "step_id", "action", "target", "parameters",

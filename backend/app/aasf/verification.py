@@ -1,12 +1,13 @@
 """Backend-controlled absolute 30-minute email verification windows for eligible SECRET reads."""
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
 import secrets
 import uuid
-from sqlalchemy import select, update, text
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.security import EmailOtpChallenge, SensitiveVerification
@@ -29,7 +30,8 @@ def generate_code() -> str:
 
 
 async def create_challenge(session: AsyncSession, *, user_id: uuid.UUID, session_id: uuid.UUID,
-                           secret: str, now: datetime | None = None) -> tuple[EmailOtpChallenge, str]:
+                           secret: str, now: datetime | None = None) -> tuple[EmailOtpChallenge,
+                                                                              str]:
     now = now or datetime.now(UTC)
     code = generate_code()
     row = EmailOtpChallenge(user_id=user_id, session_id=session_id,
@@ -47,7 +49,8 @@ async def verify_code(session: AsyncSession, *, user_id: uuid.UUID, session_id: 
     row = await session.scalar(select(EmailOtpChallenge).where(
         EmailOtpChallenge.id == challenge_id, EmailOtpChallenge.user_id == user_id,
         EmailOtpChallenge.session_id == session_id).with_for_update())
-    if row is None or row.used_at is not None or _aware(row.expires_at) <= now or row.attempts >= MAX_ATTEMPTS:
+    if row is None or row.used_at is not None or _aware(
+            row.expires_at) <= now or row.attempts >= MAX_ATTEMPTS:
         return None
     row.attempts += 1
     expected = _digest(code, secret, row.id)
@@ -66,7 +69,8 @@ async def verify_code(session: AsyncSession, *, user_id: uuid.UUID, session_id: 
 
 
 async def active_verification(session: AsyncSession, *, user_id: uuid.UUID,
-                              session_id: uuid.UUID, now: datetime | None = None) -> SensitiveVerification | None:
+                              session_id: uuid.UUID,
+                              now: datetime | None = None) -> SensitiveVerification | None:
     now = now or datetime.now(UTC)
     await session.execute(text("SELECT set_config('app.callisto_internal', 'true', true)"))
     await session.execute(update(SensitiveVerification).where(

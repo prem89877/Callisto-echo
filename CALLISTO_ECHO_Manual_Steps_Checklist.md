@@ -30,6 +30,8 @@ Part 1–6 ke repo documents aur code ke aadhar par · 8 December 2026 · Part 9
 
 **Evidence note 13 (9 December 2026):** (a) Log canary check on a local API (env=development, connected to Supabase): health 200, failed login 401, bad bearer token plus cookie on `/auth/me` 401, invalid body 422; no `CANARY` string in the API log. Partial only: successful login, OTP, LLM context and device logs were not checked. (b) Supabase dashboard (project "Test Ai ecosystem"): "Confirm email" ON. (c) SQL Editor: trigger `security_audit_events_append_only` exists on `public.security_audit_events` and is enabled (`O`); an actual UPDATE/DELETE denial was not exercised by this check.
 
+**Evidence note 14 (9 December 2026):** GitHub CI (`backend` job) failed at `ruff check .`: 430 errors (70 fixable), exit code 1. The CI code did not contain the local Termux fixes from Evidence notes 11–12 (no `ruff format`, no E501 exception). Fixed in code for this CI state: import order (I001), `timezone.utc` → `UTC` (UP017), `encode("utf-8")` (UP012), `zip(..., strict=True)` (B905), one-line statements (E701/E702), loop-variable closures in a test (B023), and all lines over 100 characters wrapped (E501, no new ignore). Checked here only with static checks (Python compile, AST equality for wrapped lines, no line over 100); real Ruff, mypy and pytest were not run here. CI re-run pending.
+
 Backend tests, local PostgreSQL, staging Supabase, staging API smoke test, ledger guard aur do-user isolation test ho chuke hain (Evidence notes 1–10). Frontend tests/lint, external integrations aur 5 E2E flows abhi baaki hain.
 
 **Salah:** Step 1–3 abhi kar lein. Part 9 tak rukne par errors ek ke upar ek jud sakte hain aur fix karna mushkil hoga.
@@ -66,7 +68,7 @@ npm install
 - [x] `backend` mein: `pytest -q` (516 passed)
 - [x] `backend` mein: `ruff check .` aur `mypy app` (Evidence notes 11, 12)
 - [ ] Root mein: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` (Termux: `next build --webpack` aur typecheck pass; `npm test` aur `npm run lint` baaki, CI mein)
-- [ ] Jo bhi fail ho, uska poora error save karke fix karwayein.
+- [x] Jo bhi fail ho, uska poora error save karke fix karwayein. (9 December 2026: GitHub CI Ruff 430 errors ka fix diya, Evidence note 14; CI re-run baaki)
 
 ## 4. Supabase setup
 
@@ -391,6 +393,7 @@ npm run build
 - [x] REST write-denial check on the other five marker-protected tables (`aasf_action_intents`, `aasf_approval_records`, `aasf_standing_approvals`, `action_intent_ledger`, `aasf_human_approvals`): all POST denied (403, 42501) (see Evidence note 5).
 - [x] Live PostgreSQL RLS (`tests/test_rls_postgres.py`): 6 passed on a throw-away local PostgreSQL 18.2 (Termux). Not validated on Supabase; migration 0009 staging apply + REST write-denial check remain pending.
 - [ ] Frontend tests/typecheck/lint/build: Termux par `npm install`, typecheck aur `next build --webpack` pass; `npm test` aur `npm run lint` abhi nahi chale (CI mein).
+- [ ] GitHub CI green (backend Ruff/mypy/pytest, frontend, Docker): Ruff fix diya (Evidence note 14), CI re-run baaki.
 - [ ] External integration and five-flow E2E: not run (services/runtimes absent).
 
 ## M. Release decision

@@ -37,7 +37,7 @@ def verify_webhook(raw_body: bytes, signature: str, secret: str) -> bool:
         return False
     if len(signature) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in signature):
         return False
-    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature.lower())
 
 
@@ -65,7 +65,8 @@ def parse_webhook_event(raw_body: bytes) -> dict[str, Any] | None:
 
 
 def valid_event_id(event_id: str) -> bool:
-    return isinstance(event_id, str) and 1 <= len(event_id) <= 128 and event_id.isascii() and event_id.isprintable()
+    return isinstance(event_id,
+            str) and 1 <= len(event_id) <= 128 and event_id.isascii() and event_id.isprintable()
 
 
 def next_state(current: str, provider_status: str) -> str:
@@ -91,6 +92,7 @@ def payment_mismatches(approved: dict, actual: dict) -> list[str]:
     mismatches: list[str] = []
     for key in REQUIRED_PAYMENT_FIELDS:
         expected, received = approved.get(key), actual.get(key)
-        if expected is None or received is None or type(expected) is not type(received) or expected != received:
+        if expected is None or received is None or type(expected) is not type(
+                received) or expected != received:
             mismatches.append(key)
     return mismatches

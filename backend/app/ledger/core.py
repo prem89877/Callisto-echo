@@ -1,8 +1,10 @@
 """Pure ledger state machine and safe execution. No flow keeps its own ledger."""
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
+
 from app.security.forbidden_fields import find_forbidden_keys
 
 TRANSITIONS = {
@@ -38,7 +40,8 @@ class Store(Protocol):
 
 
 def build_record(*, user_id: str, run_id: str, step_id: str, action: str, target: str,
-                 parameters: dict, parameter_hash: str, approval_ref: str | None, intent: str) -> dict:
+                 parameters: dict, parameter_hash: str, approval_ref: str | None,
+                 intent: str) -> dict:
     if find_forbidden_keys(parameters):
         raise PermissionError("Prohibited secret field in action parameters")
     host = urlsplit(target if "://" in target else f"https://{target}").hostname or target
@@ -57,7 +60,8 @@ class ActionLedger:
         return await self.store.create(record)
 
     async def move(self, user_id: str, action_id: str, old: str, new: str, **values) -> None:
-        if new not in TRANSITIONS[old] or not await self.store.move(user_id, action_id, old, new, **values):
+        if new not in TRANSITIONS[old] or not await self.store.move(user_id, action_id, old, new,
+                                                                    **values):
             raise PermissionError(f"Illegal or stale ledger transition {old}->{new}")
 
     async def reconcile(self, user_id: str, action_id: str) -> str:

@@ -6,18 +6,36 @@ CIMS owns provider adapters. All records are user scoped and contain opaque refe
 import uuid
 from datetime import datetime
 from typing import Any
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, Integer, JSON, String, Uuid, UniqueConstraint, func
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.base import Base
+
 
 class AASFNotificationIntent(Base):
     __tablename__ = "aasf_notification_intents"
     __table_args__ = (
         UniqueConstraint("user_id", "event_id", name="uq_aasf_notification_event_user"),
-        UniqueConstraint("user_id", "idempotency_key", name="uq_aasf_notification_idempotency_user"),
+        UniqueConstraint("user_id", "idempotency_key",
+                         name="uq_aasf_notification_idempotency_user"),
         Index("ix_aasf_notification_business_reference", "user_id", "business_reference"),
-        CheckConstraint("priority_class IN ('P0','P1','P2','P3')", name="ck_aasf_notification_priority"),
-        CheckConstraint("status IN ('PENDING','DISPATCHING','ACKNOWLEDGED','UNCERTAIN','QUARANTINED','CANCELLED','SUPERSEDED','EXPIRED')", name="ck_aasf_notification_status"),
+        CheckConstraint("priority_class IN ('P0','P1','P2','P3')",
+                        name="ck_aasf_notification_priority"),
+        CheckConstraint(
+                "status IN ('PENDING','DISPATCHING','ACKNOWLEDGED','UNCERTAIN','QUARANTINED',"
+                "'CANCELLED','SUPERSEDED','EXPIRED')", name="ck_aasf_notification_status"),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
@@ -44,11 +62,14 @@ class AASFNotificationIntent(Base):
     cancellation_reason: Mapped[str | None] = mapped_column(String(240))
     supersedes_event_id: Mapped[str | None] = mapped_column(String(128))
     superseded_by_event_id: Mapped[str | None] = mapped_column(String(128))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 nullable=False)
 
 class NotificationDeliveryFeedback(Base):
     __tablename__ = "aasf_notification_delivery_feedback"
-    __table_args__ = (CheckConstraint("state IN ('ACCEPTED','PROVIDER_ACCEPTED','FAILED_FINAL','SUPPRESSED','EXPIRED','CANCELLED')", name="ck_aasf_notification_feedback_state"),)
+    __table_args__ = (CheckConstraint(
+            "state IN ('ACCEPTED','PROVIDER_ACCEPTED','FAILED_FINAL','SUPPRESSED','EXPIRED',"
+            "'CANCELLED')", name="ck_aasf_notification_feedback_state"),)
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     event_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
@@ -87,7 +108,8 @@ class AdministrativeAccessEvent(Base):
 class SecurityAuditEvent(Base):
     """Structured user audit envelope; details are sanitized by the audit service."""
     __tablename__ = "security_audit_events"
-    __table_args__ = (UniqueConstraint("user_id", "event_sequence", name="uq_security_audit_user_sequence"),)
+    __table_args__ = (UniqueConstraint("user_id", "event_sequence",
+                                       name="uq_security_audit_user_sequence"),)
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     event_sequence: Mapped[int] = mapped_column(Integer, nullable=False)

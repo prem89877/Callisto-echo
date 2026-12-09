@@ -14,7 +14,6 @@ from app.db.models.user_data import USER_OWNED_TABLES
 from tests.helpers import PROD_DB_URL
 from tests.test_migrations import make_config, migration_db  # noqa: F401  (fixture)
 
-
 AASF_TABLES = {"aasf_human_approvals", "aasf_authorization_grants", "aasf_action_intents",
                "aasf_approval_records", "aasf_standing_approvals",
                "action_intent_ledger"}
@@ -38,7 +37,8 @@ def _columns(path: Path, table: str) -> set[str]:
 
 def test_upgrade_creates_every_user_owned_table(migration_db: Path) -> None:  # noqa: F811
     command.upgrade(make_config(), "head")
-    assert _tables(migration_db) == set(USER_OWNED_TABLES) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES
+    assert _tables(migration_db) == set(
+            USER_OWNED_TABLES) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES
 
 
 def test_migration_columns_match_orm_models(migration_db: Path) -> None:  # noqa: F811

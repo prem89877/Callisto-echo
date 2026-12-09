@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from app.aasf.approvals import critical_parameters_changed, parameter_fingerprint
 from app.aasf.contracts import (
     ApprovalEvidence,
     AuthorizationDecision,
@@ -16,10 +17,9 @@ from app.aasf.contracts import (
     SecuritySignals,
     SideEffect,
 )
-from app.ledger.core import PAYMENT_ACTIONS, ActionLedger, build_record
-from app.aasf.approvals import critical_parameters_changed, parameter_fingerprint
 from app.aasf.pdp import authorize
 from app.aasf.signing import targets_own_ui
+from app.ledger.core import PAYMENT_ACTIONS, ActionLedger, build_record
 from app.security.data_protection import compute_total_payable, high_value_action_category
 
 
@@ -151,7 +151,8 @@ class AASFExecutionGateway:
     threshold_policies: HighValuePolicyProvider | None = None
     sensitive_verifications: SensitiveVerificationProvider | None = None
 
-    async def _evaluate(self, request: AuthorizationRequest) -> tuple[AuthorizationDecision, AuthorizationRequest]:
+    async def _evaluate(self, request: AuthorizationRequest) -> tuple[AuthorizationDecision,
+                                                                      AuthorizationRequest]:
         if (
             self.aisl is None
             or self.ledger is None
@@ -160,7 +161,8 @@ class AASFExecutionGateway:
             or self.authorization_context is None
         ):
             raise IntegrationUnavailable(
-                "AISL, intent ledger, session health, approval store and user grant store are required"
+                "AISL, intent ledger, session health, approval store and user grant store are "
+                "required"
             )
 
         if targets_own_ui(request.target or "", list(self.own_urls)):
@@ -178,10 +180,12 @@ class AASFExecutionGateway:
             user_id=user_id, run_id=run_id, step_id=step_id, target=target
         )
         if user_context is None:
-            raise PermissionError("No active user authorization grant for this run, step and target")
+            raise PermissionError(
+                    "No active user authorization grant for this run, step and target")
         instruction, scope, flow, authorized_parameters = user_context
         if request.action not in scope:
-            raise PermissionError("Requested action is outside the persisted user authorization scope")
+            raise PermissionError(
+                    "Requested action is outside the persisted user authorization scope")
 
         policy_parameters = dict(request.parameters)
         high_value_order = False
@@ -255,7 +259,8 @@ class AASFExecutionGateway:
             security_signals=signals.to_policy_signals(),
             session_state=session_state,
             action_intent_state=intent_state,
-            parameters_changed=critical_parameters_changed(policy_parameters, authorized_parameters),
+            parameters_changed=critical_parameters_changed(policy_parameters,
+                                                           authorized_parameters),
         )
         decision = authorize(trusted_request)
         await self.ledger.record_decision(
@@ -276,13 +281,15 @@ class AASFExecutionGateway:
             raise PermissionError(
                 f"AASF denied execution: {decision.status.value}:{decision.reason_code}"
             )
-        fingerprint = parameter_fingerprint(trusted_request.action, trusted_request.target, trusted_request.parameters)
+        fingerprint = parameter_fingerprint(trusted_request.action, trusted_request.target,
+                                            trusted_request.parameters)
         user_id = request.authenticated_user_id or ""
         run_id = request.wore_run_id or ""
         step_id = request.execution_step_id or ""
         if request.action in PAYMENT_ACTIONS:
             raise PermissionError("PAYMENT_BOUNDARY: user must pay on the merchant page")
-        external = bool(set(decision.risk.side_effects) - {SideEffect.READ_ONLY, SideEffect.REVERSIBLE,
+        external = bool(set(decision.risk.side_effects) - {SideEffect.READ_ONLY,
+                                                           SideEffect.REVERSIBLE,
                                                           SideEffect.PRIVACY})
         approval_id = trusted_request.approval.approval_id
         action_id = None
@@ -292,7 +299,8 @@ class AASFExecutionGateway:
             # Recorded first, so a duplicate neither runs nor burns the approval.
             action_id = await self.actions.record(build_record(
                 user_id=user_id, run_id=run_id, step_id=step_id, action=request.action,
-                target=request.target, parameters=trusted_request.parameters, parameter_hash=fingerprint,
+                target=request.target, parameters=trusted_request.parameters,
+                parameter_hash=fingerprint,
                 approval_ref=approval_id, intent=trusted_request.original_user_instruction))
         claimed = False
         try:
@@ -302,7 +310,8 @@ class AASFExecutionGateway:
                 user_id=user_id, run_id=run_id, step_id=step_id, fingerprint=fingerprint)
             if not claimed:
                 raise PermissionError("AASF intent already claimed or no longer executable")
-            if approval_id and not await self.approvals.consume(user_id=user_id, approval_id=approval_id):
+            if approval_id and not await self.approvals.consume(user_id=user_id,
+                                                                approval_id=approval_id):
                 # The claim is now terminal/uncertain rather than reusable: fail closed.
                 # No external action has been sent, and a fresh authorization is required.
                 await self.ledger.finish_execution(

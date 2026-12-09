@@ -13,7 +13,8 @@ class Store:
 
     async def create(self, record):
         key = ("user_id", "provider", "action_type", "parameter_hash")
-        if any(r["state"] != "FAILED" and all(r[k] == record[k] for k in key) for r in self.rows.values()):
+        if any(r["state"] != "FAILED"
+               and all(r[k] == record[k] for k in key) for r in self.rows.values()):
             raise DuplicateAction("duplicate")
         action_id = str(len(self.rows))
         self.rows[action_id] = dict(record)
@@ -40,7 +41,8 @@ class Verify:
 
 
 def make(**changes):
-    values = dict(user_id="u", run_id="r", step_id="s", action="final_booking", target="https://x.example/a",
+    values = dict(user_id="u", run_id="r", step_id="s", action="final_booking",
+                  target="https://x.example/a",
                   parameters={"amount": 1}, parameter_hash="h", approval_ref="a", intent="book")
     return build_record(**{**values, **changes})
 
@@ -58,7 +60,8 @@ def test_record_duplicate_and_linkage():
     ledger = ActionLedger(store, Verify("CONFIRMED"))
     asyncio.run(ledger.record(make()))
     row = store.rows["0"]
-    assert (row["state"], row["run_id"], row["step_id"], row["provider"]) == ("INTENDED", "r", "s", "x.example")
+    assert (row["state"], row["run_id"], row["step_id"], row["provider"]) == ("INTENDED", "r", "s",
+                                                                              "x.example")
     assert refused(lambda: ledger.record(make()), DuplicateAction)
 
 
@@ -67,14 +70,14 @@ def test_outcomes_after_restart_and_no_blind_retry():
         store = Store()
         ledger = ActionLedger(store, Verify(answer))
 
-        async def flow():
+        async def flow(ledger=ledger, store=store, answer=answer):
             action_id = await ledger.record(make())
             await ledger.move("u", action_id, "INTENDED", "SENT")
             return await ActionLedger(store, Verify(answer)).reconcile("u", action_id)
 
         assert asyncio.run(flow()) == expected
         # only a verified FAILED action may be recorded again
-        assert refused(lambda: ledger.record(make())) is (expected != "FAILED")
+        assert refused(lambda ledger=ledger: ledger.record(make())) is (expected != "FAILED")
 
 
 def test_illegal_transition_secrets_and_missing_verifier():
@@ -91,8 +94,8 @@ def test_illegal_transition_secrets_and_missing_verifier():
 
 
 def test_gateway_records_before_sending_and_stops_at_payment():
-    from app.aasf.contracts import ApprovalEvidence
     from app.aasf.approvals import parameter_fingerprint
+    from app.aasf.contracts import ApprovalEvidence
     from app.aasf.integrations import AASFExecutionGateway
     from tests.test_aasf_integrations import FakeAISL, FakeLedger, FakeSessions, make_request
 
@@ -102,8 +105,10 @@ def test_gateway_records_before_sending_and_stops_at_payment():
 
     class Approved:
         async def approval_for(self, **kw):
-            return ApprovalEvidence(approved_by_user_id="u1", approved_at_epoch=0, expires_at_epoch=9e12,
-                parameter_fingerprint=parameter_fingerprint(kw["action"], kw["target"], kw["parameters"]))
+            return ApprovalEvidence(approved_by_user_id="u1", approved_at_epoch=0,
+                                    expires_at_epoch=9e12,
+                parameter_fingerprint=parameter_fingerprint(kw["action"], kw["target"],
+                                                            kw["parameters"]))
 
     store = Store()
 
@@ -118,7 +123,8 @@ def test_gateway_records_before_sending_and_stops_at_payment():
     executor = Executor()
 
     def run(action):
-        gateway = AASFExecutionGateway(FakeAISL(), FakeLedger(), FakeSessions(), Approved(), Context(),
+        gateway = AASFExecutionGateway(FakeAISL(), FakeLedger(), FakeSessions(), Approved(),
+                                       Context(),
                                        actions=ActionLedger(store, Verify("TIMEOUT")))
         return gateway.execute(make_request(action=action), executor)
 
@@ -139,4 +145,5 @@ def test_payment_contract():
     assert next_state("SUCCESSFUL", "failed") == "SUCCESSFUL"
     approved = dict(amount=2000, currency="INR", beneficiary="m1", reference="t1")
     assert payment_mismatches(approved, approved) == []
-    assert payment_mismatches(approved, {**approved, "amount": 2500, "beneficiary": "m2"}) == ["amount", "beneficiary"]
+    assert payment_mismatches(approved, {**approved, "amount": 2500,
+                                         "beneficiary": "m2"}) == ["amount", "beneficiary"]

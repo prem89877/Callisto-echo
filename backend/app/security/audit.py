@@ -110,6 +110,7 @@ async def stage_security_event(
     callers must retry the audit transaction, never silently overwrite an event.
     """
     from sqlalchemy import func, select
+
     from app.db.models.notification_security import SecurityAuditEvent
     current = await session.scalar(select(func.max(SecurityAuditEvent.event_sequence)).where(
         SecurityAuditEvent.user_id == user_id))

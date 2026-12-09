@@ -1,11 +1,13 @@
 """Database store. Every change commits at once, so intent survives a crash."""
 import uuid
+
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.db.models.ledger import ActionLedgerEntry as E
-from app.ledger.core import DuplicateAction
 from app.db.rls import attach_aasf_write_context
+from app.ledger.core import DuplicateAction
 
 
 def as_dict(row: E) -> dict:
@@ -21,17 +23,20 @@ class DatabaseLedgerStore:
     async def create(self, record: dict) -> str:
         await attach_aasf_write_context(self.session)
         action_id = uuid.uuid4()
-        self.session.add(E(**{**record, "action_id": action_id, "user_id": uuid.UUID(record["user_id"])}))
+        self.session.add(E(**{**record, "action_id": action_id,
+                              "user_id": uuid.UUID(record["user_id"])}))
         try:
             await self.session.commit()  # unique indexes settle concurrent requests
         except IntegrityError:
             await self.session.rollback()
-            raise DuplicateAction("Action already recorded; reconcile it before any retry") from None
+            raise DuplicateAction(
+                    "Action already recorded; reconcile it before any retry") from None
         return str(action_id)
 
     async def get(self, user_id: str, action_id: str) -> dict | None:
         row = (await self.session.execute(select(E).where(E.action_id == uuid.UUID(action_id),
-            E.user_id == uuid.UUID(user_id)).execution_options(populate_existing=True))).scalars().first()
+            E.user_id == uuid.UUID(user_id)).execution_options(
+                    populate_existing=True))).scalars().first()
         return as_dict(row) if row else None
 
     async def move(self, user_id: str, action_id: str, old: str, new: str, **values) -> bool:

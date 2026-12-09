@@ -2,8 +2,20 @@
 import uuid
 from datetime import datetime
 from typing import Any
-from sqlalchemy import DateTime, String, Uuid, JSON, Integer, BigInteger, Boolean, CheckConstraint, func
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Integer,
+    String,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.base import Base
 
 
@@ -17,12 +29,14 @@ class EmailOtpChallenge(Base):
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 nullable=False)
 
 
 class SensitiveVerification(Base):
     __tablename__ = "sensitive_verifications"
-    __table_args__ = (CheckConstraint("status IN ('ACTIVE','EXPIRED','REVOKED')", name="status_valid"),
+    __table_args__ = (CheckConstraint("status IN ('ACTIVE','EXPIRED','REVOKED')",
+                                      name="status_valid"),
         CheckConstraint("expires_at > verified_at", name="expiry_after_verified"))
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
@@ -50,13 +64,16 @@ class HighValueThresholdPolicy(Base):
     configured_by: Mapped[str] = mapped_column(String(128), nullable=False)
     authorized_change: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     audit_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 nullable=False)
 
 
 class DataClassificationRecord(Base):
     """UMCS metadata only: classification supplied by AISL; no document plaintext."""
     __tablename__ = "data_classification_records"
-    __table_args__ = (CheckConstraint("classification IN ('PUBLIC','INTERNAL','CONFIDENTIAL','SECRET')", name="classification_canonical"),)
+    __table_args__ = (CheckConstraint(
+            "classification IN ('PUBLIC','INTERNAL','CONFIDENTIAL','SECRET')",
+            name="classification_canonical"),)
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     resource_type: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -66,4 +83,5 @@ class DataClassificationRecord(Base):
     classified_by: Mapped[str] = mapped_column(String(40), nullable=False, default="AISL")
     policy_version: Mapped[str] = mapped_column(String(64), nullable=False)
     classified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 nullable=False)

@@ -224,7 +224,8 @@ class SupabaseJwtVerifier:
         return AuthenticatedUser(
             id=user_id,
             email=email if isinstance(email, str) and 0 < len(email) <= 320 else None,
-            email_verified=bool(claims.get("email_verified") is True or claims.get("email_confirmed_at")),
+            email_verified=bool(claims.get("email_verified") is True
+                                or claims.get("email_confirmed_at")),
             role=role,
             is_anonymous=claims.get("is_anonymous") is True,
             session_id=session_id,

@@ -37,8 +37,10 @@ def validate_backup_manifest(manifest: EncryptedBackupManifest) -> None:
         raise ValueError("backup manifest is incomplete")
     if manifest.ciphertext_reference == manifest.kms_key_reference:
         raise ValueError("encryption key reference must be separate from backup data")
-    if "AES" not in manifest.encryption_algorithm.upper() and "CHACHA" not in manifest.encryption_algorithm.upper():
-        raise ValueError("backup encryption algorithm is not an approved authenticated-encryption family")
+    algorithm = manifest.encryption_algorithm.upper()
+    if "AES" not in algorithm and "CHACHA" not in algorithm:
+        raise ValueError(
+                "backup encryption algorithm is not an approved authenticated-encryption family")
     if manifest.created_at.tzinfo is None:
         raise ValueError("backup timestamp must be timezone-aware")
 

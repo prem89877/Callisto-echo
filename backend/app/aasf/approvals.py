@@ -1,6 +1,9 @@
 """Approval boundaries and parameter-bound approval verification."""
 from __future__ import annotations
-import hashlib, json
+
+import hashlib
+import json
+
 from app.aasf.contracts import ApprovalEvidence, RiskLevel
 from app.aasf.risk import classify_action
 
@@ -39,11 +42,13 @@ def standing_eligible(action: str) -> bool:
 def approval_valid(evidence: ApprovalEvidence, *, user_id: str, fingerprint: str,
                    now: float, action: str) -> bool:
     if evidence.standing_approval:
-        return (standing_eligible(action) and action in evidence.standing_scope and evidence.standing_expires_at_epoch is not None
+        return (standing_eligible(action) and action in evidence.standing_scope
+                and evidence.standing_expires_at_epoch is not None
                 and now < evidence.standing_expires_at_epoch)
     return (evidence.approved_by_user_id == user_id
             and evidence.approved_at_epoch is not None and evidence.expires_at_epoch is not None
             and evidence.approved_at_epoch <= now < evidence.expires_at_epoch
             and evidence.parameter_fingerprint == fingerprint)
 def approval_required(action: str, risk: RiskLevel, user_flag: bool = False) -> bool:
-    return user_flag or action in HUMAN_APPROVAL_ACTIONS or risk in {RiskLevel.HIGH, RiskLevel.CRITICAL}
+    return user_flag or action in HUMAN_APPROVAL_ACTIONS or risk in {RiskLevel.HIGH,
+                                                                     RiskLevel.CRITICAL}

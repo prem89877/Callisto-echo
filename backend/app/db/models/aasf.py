@@ -1,13 +1,27 @@
 """AASF approval evidence and append-only action intent state."""
 import uuid
 from datetime import datetime
-from sqlalchemy import DateTime, String, Uuid, JSON, func, CheckConstraint, UniqueConstraint, Float, Integer
+
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    DateTime,
+    Float,
+    Integer,
+    String,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.base import Base
+
 
 class HumanApproval(Base):
     __tablename__ = "aasf_human_approvals"
-    __table_args__ = (CheckConstraint("expires_at > approved_at", name="ck_aasf_human_approvals_approval_expiry_after_issue"),)
+    __table_args__ = (CheckConstraint("expires_at > approved_at",
+                                      name="ck_aasf_human_approvals_approval_expiry_after_issue"),)
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     run_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -18,12 +32,16 @@ class HumanApproval(Base):
     approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 nullable=False)
 
 class ActionIntent(Base):
     __tablename__ = "aasf_action_intents"
-    __table_args__ = (UniqueConstraint("user_id", "run_id", "step_id", "parameter_fingerprint", name="uq_aasf_intent_scope"),
-        CheckConstraint("status IN ('NEW','AUTHORIZED','EXECUTING','COMPLETED','FAILED','UNKNOWN_OUTCOME','CANCELLED')", name="ck_aasf_action_intents_intent_status_valid"))
+    __table_args__ = (UniqueConstraint("user_id", "run_id", "step_id", "parameter_fingerprint",
+                                       name="uq_aasf_intent_scope"),
+        CheckConstraint(
+                "status IN ('NEW','AUTHORIZED','EXECUTING','COMPLETED','FAILED','UNKNOWN_OUTCOME',"
+                "'CANCELLED')", name="ck_aasf_action_intents_intent_status_valid"))
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     run_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -33,13 +51,16 @@ class ActionIntent(Base):
     decision: Mapped[str | None] = mapped_column(String(40))
     side_effects: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     recovery_options: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
 
 class AuthorizationGrant(Base):
     """Authenticated user's task/run/step/target-bound action scope."""
     __tablename__ = "aasf_authorization_grants"
-    __table_args__ = (CheckConstraint("expires_at > issued_at", name="ck_aasf_authorization_grants_grant_expiry_after_issue"),)
+    __table_args__ = (CheckConstraint("expires_at > issued_at",
+            name="ck_aasf_authorization_grants_grant_expiry_after_issue"),)
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     run_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -83,4 +104,5 @@ class StandingApproval(Base):
     used_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 nullable=False)

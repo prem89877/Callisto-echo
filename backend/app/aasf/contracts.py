@@ -1,8 +1,10 @@
 """Typed, immutable contracts for the AASF policy decision point."""
 from __future__ import annotations
+
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
+
 
 class DecisionStatus(StrEnum):
     PERMIT = "PERMIT"

@@ -1,9 +1,15 @@
 from app.aasf.approvals import parameter_fingerprint
-from app.aasf.contracts import (ApprovalEvidence, AuthorizationRequest, DecisionStatus,
-                                RiskLevel, SecuritySignals)
+from app.aasf.contracts import (
+    ApprovalEvidence,
+    AuthorizationRequest,
+    DecisionStatus,
+    RiskLevel,
+    SecuritySignals,
+)
 from app.aasf.flows import flow_requires_human_approval
 from app.aasf.pdp import authorize
 from app.aasf.risk import classify_action
+
 
 def request(**changes):
     values = dict(authenticated_user_id="u1", resource_owner_id="u1",
@@ -19,14 +25,17 @@ def test_search_permitted_but_cannot_purchase():
 
 def test_status_check_cannot_cancel():
     assert authorize(request(authorization_scope=("status_check",), action="status_check")).allowed
-    assert authorize(request(authorization_scope=("status_check",), action="final_cancellation")).status is DecisionStatus.REJECT
+    assert authorize(request(authorization_scope=("status_check",),
+                             action="final_cancellation")).status is DecisionStatus.REJECT
 
 def test_itinerary_search_cannot_book():
-    assert authorize(request(authorization_scope=("itinerary_prepare",), action="itinerary_prepare")).allowed
+    assert authorize(request(authorization_scope=("itinerary_prepare",),
+                             action="itinerary_prepare")).allowed
     assert authorize(request(action="final_booking")).status is DecisionStatus.REJECT
 
 def test_unauthenticated_and_cross_user_blocked():
-    assert authorize(request(authenticated_user_id=None)).status is DecisionStatus.REQUIRE_AUTHENTICATION
+    assert authorize(request(
+            authenticated_user_id=None)).status is DecisionStatus.REQUIRE_AUTHENTICATION
     assert authorize(request(resource_owner_id="u2")).status is DecisionStatus.REJECT
 
 def test_changed_parameters_force_reauthorization():
@@ -37,9 +46,11 @@ def test_changed_parameters_force_reauthorization():
 def test_expired_session_blocks_sensitive_action():
     d = authorize(request(action="final_booking", authorization_scope=("final_booking",),
                           session_state="EXPIRED"))
-    assert d.status is DecisionStatus.REQUIRE_AUTHENTICATION and d.reason_code == "session_not_active"
-    assert authorize(request(action="status_check", authorization_scope=("status_check",),
-                             session_state="EXPIRED")).status is DecisionStatus.REQUIRE_AUTHENTICATION
+    assert d.status is DecisionStatus.REQUIRE_AUTHENTICATION
+    assert d.reason_code == "session_not_active"
+    expired = authorize(request(action="status_check", authorization_scope=("status_check",),
+                                session_state="EXPIRED"))
+    assert expired.status is DecisionStatus.REQUIRE_AUTHENTICATION
 
 
 def test_public_search_does_not_need_a_third_party_session():
@@ -48,22 +59,26 @@ def test_public_search_does_not_need_a_third_party_session():
 
 def test_action_name_is_normalised_so_case_cannot_dodge_policy():
     d = authorize(request(action="PAYMENT_EXECUTION", authorization_scope=("PAYMENT_EXECUTION",)))
-    assert d.status is DecisionStatus.REJECT  # scope holds the lowercase name only after normalising
+    # scope holds the lowercase name only after normalising
+    assert d.status is DecisionStatus.REJECT
     d = authorize(request(action="Payment_Execution", authorization_scope=("payment_execution",)))
     assert d.status is DecisionStatus.REQUIRE_HUMAN_APPROVAL
 
 
 def test_unknown_session_blocks_account_actions():
-    d = authorize(request(action="bill_fetch", authorization_scope=("bill_fetch",), session_state="UNKNOWN"))
+    d = authorize(request(action="bill_fetch", authorization_scope=("bill_fetch",),
+                          session_state="UNKNOWN"))
     assert d.status is DecisionStatus.REQUIRE_USER_INTERVENTION
 
 def test_aisl_signals_reach_policy():
-    assert authorize(request(security_signals=SecuritySignals(prompt_injection=True))).status is DecisionStatus.REJECT
+    assert authorize(request(security_signals=SecuritySignals(
+            prompt_injection=True))).status is DecisionStatus.REJECT
 
 def test_untrusted_content_requires_intervention_for_high_risk():
     d = authorize(request(action="final_booking", authorization_scope=("final_booking",),
         security_signals=SecuritySignals(untrusted_content_present=True)))
-    assert d.status is DecisionStatus.REQUIRE_USER_INTERVENTION  # untrusted content blocks before approval
+    # untrusted content blocks before approval
+    assert d.status is DecisionStatus.REQUIRE_USER_INTERVENTION
 
 def test_llm_cannot_self_authorize():
     d = authorize(request(action="payment_execution", authorization_scope=("payment_execution",),
@@ -92,7 +107,7 @@ def test_five_flow_approval_boundaries_fail_closed():
     assert flow_requires_human_approval("unknown_flow","status_check")
 
 def test_all_five_flow_boundaries():
-    from app.aasf.flows import FLOW_AUTOMATIC_ACTIONS, FLOW_APPROVAL_ACTIONS
+    from app.aasf.flows import FLOW_APPROVAL_ACTIONS, FLOW_AUTOMATIC_ACTIONS
     assert len(FLOW_AUTOMATIC_ACTIONS) == 5
     assert len(FLOW_APPROVAL_ACTIONS) == 5
     for flow, actions in FLOW_APPROVAL_ACTIONS.items():

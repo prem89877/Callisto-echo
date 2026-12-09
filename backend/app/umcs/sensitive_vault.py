@@ -4,8 +4,10 @@ This repository provides the boundary and security requirements. A deployment in
 concrete KMS/object-store adapter; no local plaintext fallback is provided.
 """
 from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Protocol
+
 from app.security.data_protection import Classification
 
 
@@ -28,11 +30,13 @@ class SensitiveVaultAdapter(Protocol):
 REQUIRED_VAULT_CONTROLS = {
     "at_rest": "Envelope encryption using a managed KMS key; data keys per object or tenant scope",
     "in_transit": "TLS 1.2+ (TLS 1.3 preferred) between API, UMCS and storage",
-    "key_management": "KMS/HSM-backed keys, rotation, separation of duties, no keys in source or logs",
+    "key_management": "KMS/HSM-backed keys, rotation, separation of duties, no keys in source or "
+                      "logs",
     "least_privilege": "Owner-scoped access; service identity can decrypt only after AASF permit",
     "audit": "Append-only access, denied access, deletion and key-use evidence",
     "retention": "Explicit retention metadata and scheduled expiry enforcement",
-    "deletion": "Delete object plus key/data-key material; record tombstone and verify provider deletion",
+    "deletion": "Delete object plus key/data-key material; record tombstone and verify provider "
+                "deletion",
     "retrieval": "Never place SECRET plaintext or vault references in ordinary vector retrieval",
 }
 

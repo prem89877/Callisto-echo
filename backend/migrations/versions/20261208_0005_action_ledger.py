@@ -18,14 +18,18 @@ def upgrade() -> None:
         return sa.Column(name, sa.String(size), nullable=nullable)
 
     def time_col(name):
-        return sa.Column(name, sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
+        return sa.Column(name, sa.DateTime(timezone=True), server_default=sa.func.now(),
+                         nullable=False)
 
     op.create_table(T, sa.Column("action_id", sa.Uuid(), primary_key=True),
-        sa.Column("user_id", sa.Uuid(), nullable=False), text_col("run_id", 128), text_col("step_id", 128),
+        sa.Column("user_id", sa.Uuid(), nullable=False), text_col("run_id", 128),
+        text_col("step_id", 128),
         text_col("provider", 255), text_col("route", 512), text_col("action_type", 100),
-        text_col("intent", 4000), text_col("parameter_hash", 64), text_col("approval_ref", 64, True),
+        text_col("intent", 4000), text_col("parameter_hash", 64), text_col("approval_ref", 64,
+                                                                           True),
         text_col("state", 16), text_col("external_reference", 256, True),
-        sa.Column("evidence", sa.JSON(), nullable=False), time_col("created_at"), time_col("updated_at"),
+        sa.Column("evidence", sa.JSON(), nullable=False), time_col("created_at"),
+        time_col("updated_at"),
         sa.CheckConstraint("state IN ('INTENDED','SENT','CONFIRMED','FAILED','UNKNOWN')",
                            name="ck_action_intent_ledger_state_valid"))
     for name, columns, where in (
@@ -49,7 +53,8 @@ def upgrade() -> None:
                f"REVOKE ALL ON {T} FROM anon; END IF; END $$;")
     op.execute(f"GRANT SELECT, INSERT, UPDATE ON {T} TO authenticated")
     op.execute(f"CREATE POLICY {T}_select_own ON {T} FOR SELECT TO authenticated USING ({own})")
-    op.execute(f"CREATE POLICY {T}_insert_own ON {T} FOR INSERT TO authenticated WITH CHECK ({own})")
+    op.execute(
+            f"CREATE POLICY {T}_insert_own ON {T} FOR INSERT TO authenticated WITH CHECK ({own})")
     op.execute(f"CREATE POLICY {T}_update_own ON {T} FOR UPDATE TO authenticated "
                f"USING ({own}) WITH CHECK ({own})")
     op.execute("""
@@ -60,7 +65,8 @@ def upgrade() -> None:
               OR (OLD.state = 'SENT' AND NEW.state IN ('CONFIRMED','FAILED','UNKNOWN'))
               OR (OLD.state = 'UNKNOWN' AND NEW.state IN ('CONFIRMED','FAILED')))
             OR (to_jsonb(NEW) - '{state,evidence,external_reference,updated_at}'::text[])
-               IS DISTINCT FROM (to_jsonb(OLD) - '{state,evidence,external_reference,updated_at}'::text[])
+               IS DISTINCT FROM
+               (to_jsonb(OLD) - '{state,evidence,external_reference,updated_at}'::text[])
           THEN RAISE EXCEPTION 'illegal ledger change';
           END IF;
           RETURN NEW; END $$""")

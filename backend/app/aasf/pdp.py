@@ -1,12 +1,18 @@
 """AASF's single fail-closed Policy Decision Point."""
 from __future__ import annotations
+
 import time
 from dataclasses import replace
+
 from app.aasf.approvals import approval_required, approval_valid, parameter_fingerprint
-from app.aasf.contracts import (AuthorizationDecision, AuthorizationRequest, DecisionStatus,
-                                RiskLevel)
-from app.aasf.risk import classify_action
+from app.aasf.contracts import (
+    AuthorizationDecision,
+    AuthorizationRequest,
+    DecisionStatus,
+    RiskLevel,
+)
 from app.aasf.flows import flow_requires_human_approval
+from app.aasf.risk import classify_action
 
 # Public / non-account actions never need a logged-in third-party session.
 SESSIONLESS_ACTIONS = frozenset({
@@ -33,7 +39,8 @@ def authorize(request: AuthorizationRequest) -> AuthorizationDecision:
         return decide(DecisionStatus.REJECT, "original_user_instruction_missing")
     if not request.authorization_scope or request.action not in request.authorization_scope:
         return decide(DecisionStatus.REJECT, "action_outside_authorization_scope")
-    if not request.wore_run_id or not request.execution_step_id or not request.action.strip() or not request.target:
+    if (not request.wore_run_id or not request.execution_step_id or not request.action.strip()
+            or not request.target):
         return decide(DecisionStatus.REJECT, "execution_context_incomplete")
     if (request.security_signals.prompt_injection or request.security_signals.malicious_content
             or request.security_signals.hidden_instruction
@@ -46,7 +53,8 @@ def authorize(request: AuthorizationRequest) -> AuthorizationDecision:
             or bool(request.security_signals.threat_categories)
             or bool(request.security_signals.dlp_findings)):
         return decide(DecisionStatus.REJECT, "aisl_security_signal_blocked")
-    if request.security_signals.untrusted_content_present and not request.security_signals.source_provenance:
+    if (request.security_signals.untrusted_content_present
+            and not request.security_signals.source_provenance):
         return decide(DecisionStatus.REQUIRE_USER_INTERVENTION, "neia_source_provenance_required")
     high_value_action = request.action in {"place_order", "purchase", "checkout", "payment",
         "final_order_placement", "high_value_order", "payment_execution", "bill_payment"}
@@ -55,7 +63,8 @@ def authorize(request: AuthorizationRequest) -> AuthorizationDecision:
     sensitive_read = request.action in {"read_sensitive_record", "sensitive_record_read"}
     classification = (request.security_signals.data_classification or "").upper()
     if sensitive_read and classification not in {"PUBLIC", "INTERNAL", "CONFIDENTIAL", "SECRET"}:
-        return decide(DecisionStatus.REQUIRE_USER_INTERVENTION, "trusted_data_classification_required")
+        return decide(DecisionStatus.REQUIRE_USER_INTERVENTION,
+                      "trusted_data_classification_required")
     if sensitive_read and classification == "SECRET" and not request.sensitive_verification_active:
         return decide(DecisionStatus.REQUIRE_AUTHENTICATION, "email_verification_window_required")
     if request.clarification_required:
@@ -66,20 +75,27 @@ def authorize(request: AuthorizationRequest) -> AuthorizationDecision:
         return decide(DecisionStatus.REJECT, "action_intent_state_not_authorizable")
     if (request.session_required and request.action not in SESSIONLESS_ACTIONS
             and request.session_state != "ACTIVE"):
-        status = DecisionStatus.REQUIRE_AUTHENTICATION if request.session_state == "EXPIRED" else DecisionStatus.REQUIRE_USER_INTERVENTION
+        status = (DecisionStatus.REQUIRE_AUTHENTICATION if request.session_state == "EXPIRED"
+                  else DecisionStatus.REQUIRE_USER_INTERVENTION)
         return decide(status, "session_not_active")
-    if request.security_signals.untrusted_content_present and risk.level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
-        return decide(DecisionStatus.REQUIRE_USER_INTERVENTION, "untrusted_content_in_sensitive_action")
-    needs_approval = (approval_required(request.action, risk.level, request.approval_required_by_user)
-                      or (request.flow is not None and flow_requires_human_approval(request.flow, request.action))
+    if request.security_signals.untrusted_content_present and risk.level in {RiskLevel.HIGH,
+                                                                             RiskLevel.CRITICAL}:
+        return decide(DecisionStatus.REQUIRE_USER_INTERVENTION,
+                      "untrusted_content_in_sensitive_action")
+    needs_approval = (approval_required(request.action, risk.level,
+                                        request.approval_required_by_user)
+                      or (request.flow is not None and flow_requires_human_approval(request.flow,
+                                                                                    request.action))
                       or request.high_value_order)
     if request.parameters_changed:
-        return decide(DecisionStatus.REQUIRE_HUMAN_APPROVAL if needs_approval else DecisionStatus.REJECT,
+        return decide(DecisionStatus.REQUIRE_HUMAN_APPROVAL if needs_approval
+                      else DecisionStatus.REJECT,
                       "parameters_changed_reauthorization_required", True)
     if needs_approval:
         now = request.now_epoch if request.now_epoch is not None else time.time()
         if request.high_value_order and request.approval.standing_approval:
-            return decide(DecisionStatus.REQUIRE_HUMAN_APPROVAL, "high_value_order_requires_explicit_human_approval")
+            return decide(DecisionStatus.REQUIRE_HUMAN_APPROVAL,
+                          "high_value_order_requires_explicit_human_approval")
         if not approval_valid(request.approval, user_id=request.authenticated_user_id,
                               fingerprint=fingerprint, now=now, action=request.action):
             return decide(DecisionStatus.REQUIRE_HUMAN_APPROVAL, "valid_user_approval_required")

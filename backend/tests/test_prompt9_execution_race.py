@@ -4,8 +4,13 @@ import asyncio
 import pytest
 
 from app.aasf.contracts import (
-    ApprovalEvidence, AuthorizationDecision, AuthorizationRequest, DecisionStatus,
-    RiskAssessment, RiskLevel, SideEffect,
+    ApprovalEvidence,
+    AuthorizationDecision,
+    AuthorizationRequest,
+    DecisionStatus,
+    RiskAssessment,
+    RiskLevel,
+    SideEffect,
 )
 from app.aasf.integrations import AASFExecutionGateway
 
@@ -82,7 +87,8 @@ def request():
 
 def test_losing_concurrent_claim_does_not_consume_approval():
     async def scenario():
-        ledger, approvals, actions, executor = Ledger(claim=False), Approvals(), Actions(), Executor()
+        ledger, approvals, actions, executor = Ledger(
+                claim=False), Approvals(), Actions(), Executor()
         gateway = FixedGateway(ledger, approvals, actions, request())
         with pytest.raises(PermissionError, match="already claimed"):
             await gateway.execute(request(), executor)
@@ -95,7 +101,8 @@ def test_losing_concurrent_claim_does_not_consume_approval():
 
 def test_revoked_approval_after_claim_fails_closed_before_external_send():
     async def scenario():
-        ledger, approvals, actions, executor = Ledger(), Approvals(consume=False), Actions(), Executor()
+        ledger, approvals, actions, executor = Ledger(), Approvals(
+                consume=False), Actions(), Executor()
         gateway = FixedGateway(ledger, approvals, actions, request())
         with pytest.raises(PermissionError, match="already used, revoked or expired"):
             await gateway.execute(request(), executor)

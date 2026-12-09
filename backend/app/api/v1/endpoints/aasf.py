@@ -1,23 +1,30 @@
 """AASF decision and approval endpoints. Identity is always token-derived."""
-from datetime import UTC, datetime, timedelta
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import func, select, text
 
 from app.aasf.approval_store import (
-    DatabaseApprovalProvider, as_record, create_request, create_standing,
-    get_request, revoke_standing, transition,
+    DatabaseApprovalProvider,
+    as_record,
+    create_request,
+    create_standing,
+    get_request,
+    revoke_standing,
+    transition,
 )
 from app.aasf.approvals import critical_parameters_changed, parameter_fingerprint, standing_eligible
 from app.aasf.contracts import AuthorizationRequest
 from app.aasf.integrations import AISLProvider
 from app.aasf.pdp import authorize
 from app.aasf.persistence import (
-    DatabaseAuthorizationContextProvider, DatabaseIntentLedger,
-    DatabaseSessionStatusProvider, issue_authorization_grant,
+    DatabaseAuthorizationContextProvider,
+    DatabaseIntentLedger,
+    DatabaseSessionStatusProvider,
+    issue_authorization_grant,
 )
 from app.aasf.risk import classify_action
 from app.aasf.signing import targets_own_ui
@@ -25,13 +32,17 @@ from app.aasf.verification import active_verification, create_challenge, verify_
 from app.api.deps import SensitiveUserDep, UserDbSessionDep
 from app.db.models.security import EmailOtpChallenge, HighValueThresholdPolicy
 from app.schemas.aasf import (
-    AASFDecisionRequest, AASFDecisionResponse, ApprovalDecisionRequest,
-    AuthorizationGrantRequest, HumanApprovalRequest,
-    SensitiveVerificationSubmit, StandingApprovalRequest, ThresholdPolicyRequest,
+    AASFDecisionRequest,
+    AASFDecisionResponse,
+    ApprovalDecisionRequest,
+    AuthorizationGrantRequest,
+    HumanApprovalRequest,
+    SensitiveVerificationSubmit,
+    StandingApprovalRequest,
+    ThresholdPolicyRequest,
 )
 from app.security.audit import stage as stage_audit
 from app.security.data_protection import compute_total_payable, high_value_action_category
-
 
 router = APIRouter(prefix="/aasf", tags=["aasf"])
 
@@ -41,7 +52,8 @@ async def create_authorization_grant(body: AuthorizationGrantRequest, request: R
                                      user: SensitiveUserDep, session: UserDbSessionDep):
     """Persist the authenticated user's original instruction and exact action/target scope."""
     if user.authentication_level != "aal2":
-        raise HTTPException(status_code=403, detail={"code": "aal2_required_for_authorization_grant"})
+        raise HTTPException(status_code=403,
+                            detail={"code": "aal2_required_for_authorization_grant"})
     authorized_parameters = dict(body.authorized_parameters)
     high_value_actions = [action for action in body.authorized_actions
                           if high_value_action_category(action) is not None]
@@ -218,7 +230,8 @@ async def make_decision(body: AASFDecisionRequest, request: Request,
         user_id=str(user.id), run_id=body.wore_run_id, step_id=body.execution_step_id,
         target=body.target)
     if user_context is None:
-        raise HTTPException(status_code=403, detail={"code": "authorization_grant_missing_or_expired"})
+        raise HTTPException(status_code=403,
+                            detail={"code": "authorization_grant_missing_or_expired"})
     original_instruction, authorization_scope, flow, authorized_parameters = user_context
     if body.action not in authorization_scope:
         raise HTTPException(status_code=403, detail={"code": "action_outside_authorization_scope"})
@@ -246,7 +259,8 @@ async def make_decision(body: AASFDecisionRequest, request: Request,
             HighValueThresholdPolicy.currency == quote_currency,
             HighValueThresholdPolicy.action_category == action_category,
             HighValueThresholdPolicy.effective_at <= datetime.now(UTC),
-            (HighValueThresholdPolicy.user_scope.is_(None) | (HighValueThresholdPolicy.user_scope == str(user.id)))
+            (HighValueThresholdPolicy.user_scope.is_(None) | (
+                    HighValueThresholdPolicy.user_scope == str(user.id)))
         ))).all()
         if not policies:
             high_value_order = True  # no invented threshold
@@ -260,12 +274,15 @@ async def make_decision(body: AASFDecisionRequest, request: Request,
     intent_state = await ledger.state_for(user_id=str(user.id), run_id=body.wore_run_id,
         step_id=body.execution_step_id, fingerprint=fingerprint)
     key = request.app.state.settings.approval_signing_key
-    approval = await DatabaseApprovalProvider(session, key.get_secret_value() if key else None).approval_for(
+    approval = await DatabaseApprovalProvider(session,
+                                              key.get_secret_value() if key else None).approval_for(
         user_id=str(user.id), run_id=body.wore_run_id, step_id=body.execution_step_id,
         action=body.action, target=body.target, parameters=policy_parameters)
     classification = (signals.data_classification or "").upper()
-    sensitive_read = body.action in {"read_sensitive_record", "sensitive_record_read"} and classification == "SECRET"
-    verification = await active_verification(session, user_id=user.id, session_id=user.session_id) if sensitive_read and user.session_id else None
+    sensitive_read = body.action in {"read_sensitive_record",
+                                     "sensitive_record_read"} and classification == "SECRET"
+    verification = await active_verification(session, user_id=user.id,
+            session_id=user.session_id) if sensitive_read and user.session_id else None
     policy_request = AuthorizationRequest(authenticated_user_id=str(user.id),
         resource_owner_id=str(user.id), original_user_instruction=original_instruction,
         authorization_scope=authorization_scope, wore_run_id=body.wore_run_id,
@@ -277,7 +294,8 @@ async def make_decision(body: AASFDecisionRequest, request: Request,
         user_intervention_required=body.user_intervention_required,
         sensitive_verification_active=bool(verification), high_value_order=high_value_order,
         session_id=str(user.session_id) if user.session_id else None,
-        order_quote_validated=order_quote_validated, order_quote_required=action_category is not None)
+        order_quote_validated=order_quote_validated,
+        order_quote_required=action_category is not None)
     decision = authorize(policy_request)
     await ledger.record_decision(user_id=str(user.id), run_id=body.wore_run_id,
         step_id=body.execution_step_id, fingerprint=fingerprint, decision=decision.status.value,
@@ -312,16 +330,20 @@ async def request_sensitive_verification(request: Request, user: SensitiveUserDe
     if key is None or sender is None:
         raise HTTPException(503, detail={"code": "email_verification_delivery_not_configured"})
     now = datetime.now(UTC)
-    existing = await active_verification(session, user_id=user.id, session_id=user.session_id, now=now)
+    existing = await active_verification(session, user_id=user.id, session_id=user.session_id,
+                                         now=now)
     if existing is not None:
         return {"status": "ACTIVE", "expires_at": existing.expires_at.isoformat(),
                 "message": "The current 30-minute verification window is already active."}
     if session.get_bind().dialect.name == "postgresql":
-        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:user_id))"), {"user_id": str(user.id)})
+        await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:user_id))"),
+                              {"user_id": str(user.id)})
     # Conservative per-user cooldown: one challenge per 60 seconds; bounded to five/hour.
     last = await session.scalar(select(EmailOtpChallenge).where(
-        EmailOtpChallenge.user_id == user.id).order_by(EmailOtpChallenge.created_at.desc()).limit(1))
-    if last and (now - (last.created_at.replace(tzinfo=UTC) if last.created_at.tzinfo is None else last.created_at)).total_seconds() < 60:
+        EmailOtpChallenge.user_id == user.id).order_by(EmailOtpChallenge.created_at.desc()).limit(
+                1))
+    if last and (now - (last.created_at.replace(tzinfo=UTC) if last.created_at.tzinfo is None
+                        else last.created_at)).total_seconds() < 60:
         raise HTTPException(429, detail={"code": "verification_rate_limited"})
     hourly = await session.scalar(select(func.count()).select_from(EmailOtpChallenge).where(
         EmailOtpChallenge.user_id == user.id,
@@ -333,7 +355,8 @@ async def request_sensitive_verification(request: Request, user: SensitiveUserDe
         secret=key.get_secret_value(), now=now)
     stage_audit(session, user_id=user.id, action="sensitive_email_verification_challenge_issued",
         resource_type="email_otp_challenge", resource_id=str(challenge.id), outcome="success",
-        details={"expires_at": challenge.expires_at.isoformat(), "session_id": str(user.session_id)})
+        details={"expires_at": challenge.expires_at.isoformat(),
+                 "session_id": str(user.session_id)})
     await session.commit()
     try:
         await sender.send_verification_code(email=user.email, code=code, expires_in_seconds=300,
@@ -371,7 +394,8 @@ async def submit_sensitive_verification(body: SensitiveVerificationSubmit, reque
         raise HTTPException(401, detail={"code": "verification_failed"})
     stage_audit(session, user_id=user.id, action="sensitive_email_verification_succeeded",
         resource_type="sensitive_verification", resource_id=str(record.id), outcome="success",
-        details={"verified_at": record.verified_at.isoformat(), "expires_at": record.expires_at.isoformat()})
+        details={"verified_at": record.verified_at.isoformat(),
+                 "expires_at": record.expires_at.isoformat()})
     await session.commit()
     return {"status": "ACTIVE", "verified_at": record.verified_at.isoformat(),
             "expires_at": record.expires_at.isoformat(), "window_seconds": 1800}
@@ -393,7 +417,8 @@ async def create_threshold_policy(body: ThresholdPolicyRequest, request: Request
     if effective_at.tzinfo is None:
         raise HTTPException(422, detail={"code": "timezone_required"})
     await session.execute(text("SELECT set_config('app.callisto_internal', 'true', true)"))
-    row = HighValueThresholdPolicy(user_id=user.id, currency=body.currency, threshold_minor=body.threshold_minor,
+    row = HighValueThresholdPolicy(user_id=user.id, currency=body.currency,
+                                   threshold_minor=body.threshold_minor,
         user_scope=body.user_scope, action_category=body.action_category, effective_at=effective_at,
         policy_version=body.policy_version, configured_by=str(user.id), authorized_change=True,
         audit_metadata={"configured_by": str(user.id)})

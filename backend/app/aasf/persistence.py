@@ -36,7 +36,8 @@ class DatabaseIntentLedger:
         await attach_aasf_write_context(self.session)
         if row is None:
             row = ActionIntent(user_id=owner, run_id=run_id, step_id=step_id,
-                parameter_fingerprint=fingerprint, status="AUTHORIZED" if decision == "PERMIT" else "NEW", decision=decision,
+                parameter_fingerprint=fingerprint,
+                status="AUTHORIZED" if decision == "PERMIT" else "NEW", decision=decision,
                 side_effects=list(side_effects), recovery_options=list(recovery_options))
             self.session.add(row)
         else:
@@ -81,6 +82,7 @@ class DatabaseSessionStatusProvider:
 
     async def state_for(self, *, user_id: str, target: str) -> str:
         from urllib.parse import urlsplit
+
         from app.db.models.user_data import BrowserProfile
         host = urlsplit(target if "://" in target else f"https://{target}").hostname
         if not host:
@@ -106,8 +108,10 @@ async def issue_authorization_grant(session: AsyncSession, *, user_id: uuid.UUID
         raise ValueError("grant TTL must be 1–86400 seconds and scope must not be empty")
     now = datetime.now(UTC)
     row = AuthorizationGrant(user_id=user_id, run_id=run_id, step_id=step_id,
-        original_instruction=original_instruction, authorized_actions=sorted(set(authorized_actions)),
-        authorized_parameters=authorized_parameters, target=target, flow=flow, issued_at=now, expires_at=now + timedelta(seconds=ttl_seconds))
+        original_instruction=original_instruction,
+        authorized_actions=sorted(set(authorized_actions)),
+        authorized_parameters=authorized_parameters, target=target, flow=flow, issued_at=now,
+        expires_at=now + timedelta(seconds=ttl_seconds))
     session.add(row)
     await session.flush()
     return row
@@ -129,4 +133,5 @@ class DatabaseAuthorizationContextProvider:
         row = result.scalars().first()
         if row is None:
             return None
-        return row.original_instruction, tuple(row.authorized_actions), row.flow, row.authorized_parameters
+        return row.original_instruction, tuple(
+                row.authorized_actions), row.flow, row.authorized_parameters

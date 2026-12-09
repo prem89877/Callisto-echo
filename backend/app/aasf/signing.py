@@ -47,10 +47,12 @@ def standing_matches(rule: dict, *, user_id: str, action: str, target: str,
             or now >= rule["expires_at"] or rule["used_count"] >= rule["max_uses"]):
         return False
     amount = parameters.get("amount")
-    if rule["max_amount"] is None:
+    max_amount = rule["max_amount"]
+    if max_amount is None:
         return amount is None
-    return (type(amount) in (int, float) and 0 <= amount <= rule["max_amount"]
-            and parameters.get("currency") == rule["currency"])
+    return bool(amount is not None and type(amount) in (int, float)
+                and 0 <= amount <= max_amount
+                and parameters.get("currency") == rule["currency"])
 
 
 def targets_own_ui(target: str, own_urls: list[str]) -> bool:

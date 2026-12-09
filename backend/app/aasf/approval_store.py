@@ -4,8 +4,10 @@ from __future__ import annotations
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aasf.approvals import parameter_fingerprint
@@ -30,7 +32,8 @@ def as_record(row: A) -> dict:
     return data
 
 
-def _audit(session, user_id, event, row_id, **details):
+def _audit(session: AsyncSession, user_id: uuid.UUID, event: str, row_id: uuid.UUID | str,
+           **details: Any) -> None:
     stage(session, user_id=user_id, action=f"aasf_{event}", resource_type="aasf_approval",
           resource_id=row_id, outcome="success", details=details)
 
@@ -71,7 +74,7 @@ async def transition(session: AsyncSession, row: A, *, new_status: str,
     user_id, row_id = row.user_id, row.id
     result = await session.execute(update(A).where(*conditions).values(**values),
         execution_options={"synchronize_session": False})
-    if result.rowcount != 1:
+    if cast("CursorResult[Any]", result).rowcount != 1:
         await session.rollback()
         return False
     _audit(session, user_id, f"approval_{new_status.lower()}", row_id)
@@ -80,7 +83,7 @@ async def transition(session: AsyncSession, row: A, *, new_status: str,
 
 
 async def create_standing(session: AsyncSession, *, user_id: uuid.UUID, ttl_seconds: int,
-                          **scope) -> S:
+                          **scope: Any) -> S:
     await attach_aasf_write_context(session)
     row = S(id=uuid.uuid4(), user_id=user_id, used_count=0,
             expires_at=datetime.now(UTC) + timedelta(seconds=ttl_seconds), **scope)
@@ -96,7 +99,7 @@ async def revoke_standing(session: AsyncSession, *, user_id: uuid.UUID,
     await attach_aasf_write_context(session)
     result = await session.execute(update(S).where(S.id == standing_id, S.user_id == user_id,
         S.revoked_at.is_(None)).values(revoked_at=datetime.now(UTC)))
-    if result.rowcount != 1:
+    if cast("CursorResult[Any]", result).rowcount != 1:
         await session.rollback()
         return False
     _audit(session, user_id, "standing_revoked", standing_id)
@@ -128,14 +131,15 @@ class DatabaseApprovalProvider:
                         approval_id=record["id"])
         for rule in (await self.session.execute(select(S).where(S.user_id == owner,
                 S.revoked_at.is_(None), S.target == target))).scalars().all():
+            rule_expires_at = _epoch(rule.expires_at)
             data = dict(user_id=str(rule.user_id), actions=rule.actions, target=rule.target,
                 account=rule.account, max_amount=rule.max_amount, currency=rule.currency,
                 max_uses=rule.max_uses, used_count=rule.used_count, revoked=False,
-                expires_at=_epoch(rule.expires_at))
+                expires_at=rule_expires_at)
             if standing_matches(data, user_id=user_id, action=action, target=target,
                                 parameters=parameters, now=now):
                 return ApprovalEvidence(standing_approval=True, standing_scope=tuple(rule.actions),
-                    standing_expires_at_epoch=data["expires_at"], approval_id=f"standing:{rule.id}")
+                    standing_expires_at_epoch=rule_expires_at, approval_id=f"standing:{rule.id}")
         return ApprovalEvidence()
 
     async def consume(self, *, user_id: str, approval_id: str) -> bool:
@@ -149,8 +153,9 @@ class DatabaseApprovalProvider:
         else:
             statement = update(A).where(A.id == row_id, A.user_id == owner, A.status == "APPROVED",
                 A.expires_at > now).values(status="CONSUMED")
-        if (await self.session.execute(statement,
-                execution_options={"synchronize_session": False})).rowcount != 1:
+        result = await self.session.execute(
+            statement, execution_options={"synchronize_session": False})
+        if cast("CursorResult[Any]", result).rowcount != 1:
             await self.session.rollback()
             return False
         _audit(self.session, owner, "standing_used" if standing else "approval_consumed", row_id)

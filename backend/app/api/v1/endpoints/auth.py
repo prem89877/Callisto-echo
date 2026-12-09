@@ -1,7 +1,7 @@
 """Authentication endpoints. Supabase Auth is the identity provider."""
 
 from datetime import UTC, datetime
-from typing import Annotated, Final
+from typing import Annotated, Any, Final
 
 from fastapi import APIRouter, Query, Response, status
 from sqlalchemy import text, update
@@ -32,7 +32,7 @@ from app.schemas.common import ErrorResponse
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 _NO_STORE: Final = {"Cache-Control": "no-store", "Pragma": "no-cache"}
-_AUTH_ERRORS: Final = {
+_AUTH_ERRORS: Final[dict[int | str, dict[str, Any]]] = {
     401: {"model": ErrorResponse, "description": "Missing, invalid or expired access token."},
     503: {"model": ErrorResponse, "description": "Authentication is unavailable."},
 }

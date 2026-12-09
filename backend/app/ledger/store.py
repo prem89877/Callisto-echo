@@ -1,7 +1,9 @@
 """Database store. Every change commits at once, so intent survives a crash."""
 import uuid
+from typing import Any, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,13 +41,14 @@ class DatabaseLedgerStore:
                     populate_existing=True))).scalars().first()
         return as_dict(row) if row else None
 
-    async def move(self, user_id: str, action_id: str, old: str, new: str, **values) -> bool:
+    async def move(self, user_id: str, action_id: str, old: str, new: str,
+                   **values: Any) -> bool:
         await attach_aasf_write_context(self.session)
         result = await self.session.execute(update(E).where(E.action_id == uuid.UUID(action_id),
             E.user_id == uuid.UUID(user_id), E.state == old).values(state=new, **values),
             execution_options={"synchronize_session": False})
         await self.session.commit()
-        return result.rowcount == 1
+        return cast("CursorResult[Any]", result).rowcount == 1
 
     async def recent(self, user_id: str, limit: int = 50) -> list[dict]:
         rows = await self.session.execute(select(E).where(E.user_id == uuid.UUID(user_id))

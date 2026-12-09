@@ -1,5 +1,6 @@
 """Read and reconcile the caller's own ledger. No client can create or set a state."""
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -11,13 +12,15 @@ router = APIRouter(prefix="/ledger", tags=["ledger"])
 
 
 @router.get("/actions")
-async def list_actions(user: SensitiveUserDep, session: UserDbSessionDep):
+async def list_actions(
+    user: SensitiveUserDep, session: UserDbSessionDep
+) -> list[dict[str, Any]]:
     return await DatabaseLedgerStore(session).recent(str(user.id))
 
 
 @router.post("/actions/{action_id}/reconcile")
 async def reconcile_action(action_id: uuid.UUID, request: Request,
-                           user: SensitiveUserDep, session: UserDbSessionDep):
+                           user: SensitiveUserDep, session: UserDbSessionDep) -> dict[str, Any]:
     verifier = getattr(request.app.state, "ledger_verifier", None)
     if verifier is None:
         raise HTTPException(503, detail={"code": "outcome_verifier_not_configured"})

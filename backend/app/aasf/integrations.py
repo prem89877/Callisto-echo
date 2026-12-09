@@ -6,7 +6,7 @@ supply trusted adapters; absent integrations fail closed.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Protocol, cast
 
 from app.aasf.approvals import critical_parameters_changed, parameter_fingerprint
 from app.aasf.contracts import (
@@ -203,7 +203,7 @@ class AASFExecutionGateway:
                 else:
                     try:
                         total_minor = compute_total_payable(
-                            item_subtotal_minor=quote.get("item_subtotal_minor"),
+                            item_subtotal_minor=cast(int, quote.get("item_subtotal_minor")),
                             taxes_minor=quote.get("taxes_minor", 0),
                             delivery_minor=quote.get("delivery_minor", 0),
                             service_minor=quote.get("service_minor", 0),
@@ -277,6 +277,9 @@ class AASFExecutionGateway:
 
     async def execute(self, request: AuthorizationRequest, executor: WOREExecutor) -> object:
         decision, trusted_request = await self._evaluate(request)
+        ledger, approvals = self.ledger, self.approvals
+        if ledger is None or approvals is None:
+            raise IntegrationUnavailable("Intent ledger and approval store are required")
         if decision.status is not DecisionStatus.PERMIT:
             raise PermissionError(
                 f"AASF denied execution: {decision.status.value}:{decision.reason_code}"
@@ -293,46 +296,49 @@ class AASFExecutionGateway:
                                                           SideEffect.PRIVACY})
         approval_id = trusted_request.approval.approval_id
         action_id = None
+        active_actions: ActionLedger | None = None
         if external:
             if self.actions is None:
                 raise PermissionError("Action Intent Ledger is required for external actions")
+            active_actions = self.actions
             # Recorded first, so a duplicate neither runs nor burns the approval.
-            action_id = await self.actions.record(build_record(
+            action_id = await active_actions.record(build_record(
                 user_id=user_id, run_id=run_id, step_id=step_id, action=request.action,
-                target=request.target, parameters=trusted_request.parameters,
+                target=request.target or "", parameters=trusted_request.parameters,
                 parameter_hash=fingerprint,
-                approval_ref=approval_id, intent=trusted_request.original_user_instruction))
+                approval_ref=approval_id,
+                intent=trusted_request.original_user_instruction or ""))
         claimed = False
         try:
             # Claim the persisted intent before consuming a one-time approval. A concurrent
             # duplicate must not burn the user's approval when it loses the claim race.
-            claimed = await self.ledger.claim_execution(
+            claimed = await ledger.claim_execution(
                 user_id=user_id, run_id=run_id, step_id=step_id, fingerprint=fingerprint)
             if not claimed:
                 raise PermissionError("AASF intent already claimed or no longer executable")
-            if approval_id and not await self.approvals.consume(user_id=user_id,
-                                                                approval_id=approval_id):
+            if approval_id and not await approvals.consume(user_id=user_id,
+                                                           approval_id=approval_id):
                 # The claim is now terminal/uncertain rather than reusable: fail closed.
                 # No external action has been sent, and a fresh authorization is required.
-                await self.ledger.finish_execution(
+                await ledger.finish_execution(
                     user_id=user_id, run_id=run_id, step_id=step_id,
                     fingerprint=fingerprint, completed=False)
                 raise PermissionError("AASF approval already used, revoked or expired")
         except PermissionError:
-            if action_id:  # nothing was sent
-                await self.actions.move(user_id, action_id, "INTENDED", "FAILED")
+            if action_id and active_actions is not None:  # nothing was sent
+                await active_actions.move(user_id, action_id, "INTENDED", "FAILED")
             raise
-        if action_id:
-            await self.actions.move(user_id, action_id, "INTENDED", "SENT")
+        if action_id and active_actions is not None:
+            await active_actions.move(user_id, action_id, "INTENDED", "SENT")
         completed = False
         try:
             result = await executor.execute(trusted_request)
             completed = True
         finally:
             # A returned response is not proof: only the verifier sets the ledger outcome.
-            if action_id:
-                completed = await self.actions.reconcile(user_id, action_id) == "CONFIRMED"
-            await self.ledger.finish_execution(
+            if action_id and active_actions is not None:
+                completed = await active_actions.reconcile(user_id, action_id) == "CONFIRMED"
+            await ledger.finish_execution(
                 user_id=user_id, run_id=run_id, step_id=step_id,
                 fingerprint=fingerprint, completed=completed)
         if action_id and not completed:

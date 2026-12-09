@@ -13,7 +13,7 @@ Details are stripped of forbidden keys and redacted first.
 
 import logging
 import uuid
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,6 +21,9 @@ from app.db.models.user_data import AuditLog
 from app.db.rls import attach_user_context
 from app.security.forbidden_fields import strip_forbidden_keys
 from app.security.redaction import redact_value
+
+if TYPE_CHECKING:
+    from app.db.models.notification_security import SecurityAuditEvent
 
 logger = logging.getLogger("callisto.audit")
 
@@ -103,7 +106,7 @@ async def stage_security_event(
     failure_code: str | None = None, retention_until: Any | None = None,
     retention_policy_version: str | None = None,
     details: dict[str, Any] | None = None,
-):
+) -> "SecurityAuditEvent":
     """Append a structured audit event in the caller transaction.
 
     The unique (user_id,event_sequence) constraint detects concurrent sequence races;

@@ -11,7 +11,7 @@ failed audit write means no change). Denied attempts are audited in a separate t
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Final, Literal
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, Depends, Path, Request, Response, status
 from sqlalchemy.exc import IntegrityError
@@ -48,7 +48,7 @@ router = APIRouter(
     prefix="/browser-profiles", tags=["browser-profiles"], dependencies=[Depends(_no_store)]
 )
 
-_ERRORS: Final = {
+_ERRORS: Final[dict[int | str, dict[str, Any]]] = {
     401: {"model": ErrorResponse, "description": "Missing, invalid or expired access token."},
     404: {"model": ErrorResponse, "description": "No such browser profile for this user."},
     409: {"model": ErrorResponse, "description": "Not allowed in the current state."},

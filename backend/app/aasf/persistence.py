@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.aasf import ActionIntent
+from app.db.models.aasf import ActionIntent, AuthorizationGrant
 from app.db.rls import attach_aasf_write_context
 
 
@@ -59,7 +60,7 @@ class DatabaseIntentLedger:
             ActionIntent.step_id == step_id, ActionIntent.parameter_fingerprint == fingerprint,
             ActionIntent.status == "AUTHORIZED").values(status="EXECUTING"))
         await self.session.commit()
-        return result.rowcount == 1
+        return cast("CursorResult[Any]", result).rowcount == 1
 
     async def finish_execution(self, *, user_id: str, run_id: str, step_id: str,
                                fingerprint: str, completed: bool) -> None:
@@ -69,7 +70,7 @@ class DatabaseIntentLedger:
             ActionIntent.step_id == step_id, ActionIntent.parameter_fingerprint == fingerprint,
             ActionIntent.status == "EXECUTING").values(
                 status="COMPLETED" if completed else "UNKNOWN_OUTCOME"))
-        if result.rowcount != 1:
+        if cast("CursorResult[Any]", result).rowcount != 1:
             await self.session.rollback()
             raise RuntimeError("intent execution state changed unexpectedly")
         await self.session.commit()
@@ -101,8 +102,7 @@ class DatabaseSessionStatusProvider:
 async def issue_authorization_grant(session: AsyncSession, *, user_id: uuid.UUID,
     run_id: str, step_id: str, original_instruction: str, authorized_actions: list[str],
     authorized_parameters: dict[str, Any], target: str, flow: str | None = None,
-    ttl_seconds: int = 3600):
-    from app.db.models.aasf import AuthorizationGrant
+    ttl_seconds: int = 3600) -> AuthorizationGrant:
     await attach_aasf_write_context(session)
     if not 1 <= ttl_seconds <= 86400 or not authorized_actions:
         raise ValueError("grant TTL must be 1–86400 seconds and scope must not be empty")
@@ -122,8 +122,9 @@ class DatabaseAuthorizationContextProvider:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def context_for(self, *, user_id: str, run_id: str, step_id: str, target: str):
-        from app.db.models.aasf import AuthorizationGrant
+    async def context_for(
+        self, *, user_id: str, run_id: str, step_id: str, target: str
+    ) -> tuple[str, tuple[str, ...], str | None, dict[str, Any]] | None:
         now = datetime.now(UTC)
         result = await self.session.execute(select(AuthorizationGrant).where(
             AuthorizationGrant.user_id == uuid.UUID(user_id), AuthorizationGrant.run_id == run_id,

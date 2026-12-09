@@ -2,10 +2,11 @@
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aasf.approval_store import (
     DatabaseApprovalProvider,
@@ -30,6 +31,8 @@ from app.aasf.risk import classify_action
 from app.aasf.signing import targets_own_ui
 from app.aasf.verification import active_verification, create_challenge, verify_code
 from app.api.deps import SensitiveUserDep, UserDbSessionDep
+from app.auth.models import AuthenticatedUser
+from app.db.models.aasf import ApprovalRecord
 from app.db.models.security import EmailOtpChallenge, HighValueThresholdPolicy
 from app.schemas.aasf import (
     AASFDecisionRequest,
@@ -49,7 +52,8 @@ router = APIRouter(prefix="/aasf", tags=["aasf"])
 
 @router.post("/grants", status_code=status.HTTP_201_CREATED)
 async def create_authorization_grant(body: AuthorizationGrantRequest, request: Request,
-                                     user: SensitiveUserDep, session: UserDbSessionDep):
+                                     user: SensitiveUserDep,
+                                     session: UserDbSessionDep) -> dict[str, Any]:
     """Persist the authenticated user's original instruction and exact action/target scope."""
     if user.authentication_level != "aal2":
         raise HTTPException(status_code=403,
@@ -84,7 +88,7 @@ def _own_urls(request: Request) -> list[str]:
     return [settings.frontend_url, *settings.cors_origins]
 
 
-def _require_human(request: Request, user) -> None:
+def _require_human(request: Request, user: AuthenticatedUser) -> None:
     """Only an AAL2 user acting from CALLISTO's own frontend may grant authority."""
     if user.authentication_level != "aal2":
         raise HTTPException(403, detail={"code": "aal2_required_for_human_approval"})
@@ -106,7 +110,7 @@ async def _trusted_quote_parameters(request: Request, *, user_id: str, action: s
         if not isinstance(quote, dict):
             return dict(parameters), False
         total_minor = compute_total_payable(
-            item_subtotal_minor=quote.get("item_subtotal_minor"),
+            item_subtotal_minor=cast(int, quote.get("item_subtotal_minor")),
             taxes_minor=quote.get("taxes_minor", 0),
             delivery_minor=quote.get("delivery_minor", 0),
             service_minor=quote.get("service_minor", 0),
@@ -131,10 +135,10 @@ def _signing_key(request: Request) -> str:
     key = request.app.state.settings.approval_signing_key
     if key is None:
         raise HTTPException(503, detail={"code": "approval_signing_not_configured"})
-    return key.get_secret_value()
+    return str(key.get_secret_value())
 
 
-def _view(row) -> dict:
+def _view(row: ApprovalRecord) -> dict[str, Any]:
     """Built only from stored server data, never from LLM-written text."""
     record = as_record(row)
     status_ = record["status"]
@@ -150,7 +154,8 @@ def _view(row) -> dict:
             "expires_at": record["expires_at"]}
 
 
-async def _owned(session, user, approval_id: uuid.UUID):
+async def _owned(session: AsyncSession, user: AuthenticatedUser,
+                 approval_id: uuid.UUID) -> ApprovalRecord:
     row = await get_request(session, user_id=user.id, approval_id=approval_id)
     if row is None:
         raise HTTPException(404, detail={"code": "approval_not_found"})
@@ -159,7 +164,8 @@ async def _owned(session, user, approval_id: uuid.UUID):
 
 @router.post("/approvals", status_code=status.HTTP_201_CREATED)
 async def request_approval(body: HumanApprovalRequest, request: Request,
-                           user: SensitiveUserDep, session: UserDbSessionDep):
+                           user: SensitiveUserDep,
+                           session: UserDbSessionDep) -> dict[str, Any]:
     """Create a PENDING request. This grants nothing."""
     if targets_own_ui(body.target, _own_urls(request)):
         raise HTTPException(403, detail={"code": "self_target_forbidden"})
@@ -180,14 +186,16 @@ async def request_approval(body: HumanApprovalRequest, request: Request,
 
 
 @router.get("/approvals/{approval_id}")
-async def show_approval(approval_id: uuid.UUID, user: SensitiveUserDep, session: UserDbSessionDep):
+async def show_approval(approval_id: uuid.UUID, user: SensitiveUserDep,
+                        session: UserDbSessionDep) -> dict[str, Any]:
     return _view(await _owned(session, user, approval_id))
 
 
 @router.post("/approvals/{approval_id}/{decision}")
 async def decide_approval(approval_id: uuid.UUID, decision: Literal["approve", "reject", "revoke"],
                           body: ApprovalDecisionRequest, request: Request,
-                          user: SensitiveUserDep, session: UserDbSessionDep):
+                          user: SensitiveUserDep,
+                          session: UserDbSessionDep) -> dict[str, Any]:
     _require_human(request, user)
     row = await _owned(session, user, approval_id)
     if body.parameter_fingerprint != row.parameter_fingerprint:
@@ -201,7 +209,8 @@ async def decide_approval(approval_id: uuid.UUID, decision: Literal["approve", "
 
 @router.post("/standing-approvals", status_code=status.HTTP_201_CREATED)
 async def add_standing(body: StandingApprovalRequest, request: Request,
-                       user: SensitiveUserDep, session: UserDbSessionDep):
+                       user: SensitiveUserDep,
+                       session: UserDbSessionDep) -> dict[str, Any]:
     _require_human(request, user)
     if not all(standing_eligible(a) for a in body.actions):
         raise HTTPException(422, detail={"code": "action_not_eligible_for_standing_approval"})
@@ -213,7 +222,8 @@ async def add_standing(body: StandingApprovalRequest, request: Request,
 
 @router.delete("/standing-approvals/{standing_id}")
 async def remove_standing(standing_id: uuid.UUID, request: Request,
-                          user: SensitiveUserDep, session: UserDbSessionDep):
+                          user: SensitiveUserDep,
+                          session: UserDbSessionDep) -> dict[str, Any]:
     _require_human(request, user)
     if not await revoke_standing(session, user_id=user.id, standing_id=standing_id):
         raise HTTPException(404, detail={"code": "standing_approval_not_found"})
@@ -222,7 +232,8 @@ async def remove_standing(standing_id: uuid.UUID, request: Request,
 
 @router.post("/decisions", response_model=AASFDecisionResponse)
 async def make_decision(body: AASFDecisionRequest, request: Request,
-                        user: SensitiveUserDep, session: UserDbSessionDep):
+                        user: SensitiveUserDep,
+                        session: UserDbSessionDep) -> AASFDecisionResponse:
     """Evaluate policy using trusted AISL/session/ledger evidence; never execute the action."""
     if targets_own_ui(body.target, _own_urls(request)):
         raise HTTPException(403, detail={"code": "self_target_forbidden"})
@@ -321,7 +332,7 @@ async def make_decision(body: AASFDecisionRequest, request: Request,
 
 @router.post("/sensitive-verification/request", status_code=status.HTTP_202_ACCEPTED)
 async def request_sensitive_verification(request: Request, user: SensitiveUserDep,
-                                         session: UserDbSessionDep):
+                                         session: UserDbSessionDep) -> dict[str, Any]:
     if not user.email or not user.email_verified or not user.session_id:
         raise HTTPException(403, detail={"code": "verified_email_and_session_required"})
     settings = request.app.state.settings
@@ -373,7 +384,8 @@ async def request_sensitive_verification(request: Request, user: SensitiveUserDe
 
 @router.post("/sensitive-verification/verify")
 async def submit_sensitive_verification(body: SensitiveVerificationSubmit, request: Request,
-                                        user: SensitiveUserDep, session: UserDbSessionDep):
+                                        user: SensitiveUserDep,
+                                        session: UserDbSessionDep) -> dict[str, Any]:
     if not user.email_verified or not user.session_id:
         raise HTTPException(403, detail={"code": "verified_email_and_session_required"})
     key = request.app.state.settings.sensitive_verification_hmac_key
@@ -403,7 +415,8 @@ async def submit_sensitive_verification(body: SensitiveVerificationSubmit, reque
 
 @router.post("/threshold-policies", status_code=status.HTTP_201_CREATED)
 async def create_threshold_policy(body: ThresholdPolicyRequest, request: Request,
-                                  user: SensitiveUserDep, session: UserDbSessionDep):
+                                  user: SensitiveUserDep,
+                                  session: UserDbSessionDep) -> dict[str, Any]:
     """Privileged configuration boundary. No default threshold is seeded or inferred."""
     if user.authentication_level != "aal2":
         raise HTTPException(403, detail={"code": "aal2_required"})

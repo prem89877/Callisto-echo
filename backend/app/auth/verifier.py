@@ -107,7 +107,9 @@ class JwksKeyProvider:
                         return signing_key
             raise PyJWKClientError(f'Unable to find a signing key that matches: "{kid}"')
 
-        self._client.get_signing_key = MethodType(get_signing_key, self._client)
+        self._client.get_signing_key = MethodType(  # type: ignore[method-assign]
+            get_signing_key, self._client
+        )
 
     def get_key(self, token: str) -> Any:
         try:

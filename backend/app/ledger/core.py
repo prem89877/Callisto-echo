@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from app.security.forbidden_fields import find_forbidden_keys
@@ -36,7 +36,8 @@ class Verifier(Protocol):
 class Store(Protocol):
     async def create(self, record: dict) -> str: ...  # raises DuplicateAction
     async def get(self, user_id: str, action_id: str) -> dict | None: ...
-    async def move(self, user_id: str, action_id: str, old: str, new: str, **values) -> bool: ...
+    async def move(self, user_id: str, action_id: str, old: str, new: str,
+                   **values: Any) -> bool: ...
 
 
 def build_record(*, user_id: str, run_id: str, step_id: str, action: str, target: str,
@@ -59,7 +60,8 @@ class ActionLedger:
             raise PermissionError("No outcome verifier: external action refused")
         return await self.store.create(record)
 
-    async def move(self, user_id: str, action_id: str, old: str, new: str, **values) -> None:
+    async def move(self, user_id: str, action_id: str, old: str, new: str,
+                   **values: Any) -> None:
         if new not in TRANSITIONS[old] or not await self.store.move(user_id, action_id, old, new,
                                                                     **values):
             raise PermissionError(f"Illegal or stale ledger transition {old}->{new}")
@@ -73,11 +75,14 @@ class ActionLedger:
         record = await self.store.get(user_id, action_id)
         if record is None:
             raise PermissionError("Unknown action")
-        state = record["state"]
+        state: str = record["state"]
         if state not in {"SENT", "UNKNOWN"}:
             return state
+        verifier = self.verifier
         try:
-            outcome = await self.verifier.verify(record)
+            if verifier is None:
+                raise PermissionError("No outcome verifier")
+            outcome = await verifier.verify(record)
         except Exception:
             outcome = Outcome("UNKNOWN")
         new = outcome.state if outcome.state in {"CONFIRMED", "FAILED"} else "UNKNOWN"

@@ -124,15 +124,19 @@ class SupabaseAuthClient:
             "POST", "/logout", params={"scope": scope}, access_token=access_token, expect_body=False
         )
 
-    async def is_session_active(self, access_token: str) -> bool:
-        """Ask Supabase whether this token's session/user still exists."""
+    async def get_session_user(self, access_token: str) -> dict[str, Any] | None:
+        """Supabase's own record of this token's user, or ``None`` if the session is gone."""
         try:
-            await self._request("GET", "/user", access_token=access_token)
+            data = await self._request("GET", "/user", access_token=access_token)
         except SupabaseAuthError as exc:
             if exc.is_unavailable:
                 raise
-            return False
-        return True
+            return None
+        return data if isinstance(data, dict) else {}
+
+    async def is_session_active(self, access_token: str) -> bool:
+        """Ask Supabase whether this token's session/user still exists."""
+        return await self.get_session_user(access_token) is not None
 
     async def _request(
         self,

@@ -172,6 +172,21 @@ def test_is_session_active_true_false_and_unavailable() -> None:
         run(Recorder(httpx.Response(503)), lambda c: c.is_session_active("t"))
 
 
+def test_get_session_user_returns_body_none_when_revoked_and_raises_when_unavailable() -> None:
+    body = {"id": "x", "email_confirmed_at": "2026-12-01T00:00:00Z"}
+
+    found = run(Recorder(httpx.Response(200, json=body)), lambda c: c.get_session_user("t"))
+    gone = run(
+        Recorder(httpx.Response(401, json={"error_code": "session_not_found"})),
+        lambda c: c.get_session_user("t"),
+    )
+
+    assert found == body
+    assert gone is None
+    with pytest.raises(SupabaseAuthError):
+        run(Recorder(httpx.Response(503)), lambda c: c.get_session_user("t"))
+
+
 def test_redirects_are_not_followed() -> None:
     recorder = Recorder(httpx.Response(302, headers={"Location": "https://evil.example.com"}))
 

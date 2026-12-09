@@ -152,12 +152,20 @@ async def get_sensitive_user(
     if auth_client is None:
         raise http_errors.auth_not_configured()
     try:
-        active = await auth_client.is_session_active(token)
+        session_user = await auth_client.get_session_user(token)
     except SupabaseAuthError:
         raise http_errors.auth_unavailable() from None
-    if not active:
+    if session_user is None:
         logger.info("Rejected sensitive operation: session no longer active")
         raise http_errors.invalid_token()
+    # Supabase access tokens carry no email-confirmation claim. Supabase's own answer for
+    # this very token is the trusted source; ``user_metadata`` is user-editable, never used.
+    if (
+        not user.email_verified
+        and session_user.get("id") == str(user.id)
+        and session_user.get("email_confirmed_at")
+    ):
+        user = user.model_copy(update={"email_verified": True})
     return user
 
 

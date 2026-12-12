@@ -1,0 +1,16 @@
+backend/app/api/v1/endpoints/umcs.py
+backend/app/api/v1/router.py
+backend/app/db/models/__init__.py
+backend/app/db/models/user_data.py
+backend/app/main.py
+backend/app/umcs/README.md
+backend/app/umcs/__init__.py
+backend/app/umcs/identity.py
+backend/app/umcs/lifecycle.py
+backend/app/umcs/models.py
+backend/app/umcs/repository.py
+backend/app/umcs/schemas.py
+backend/app/umcs/vector_type.py
+backend/migrations/versions/20261211_0018_umcs_foundation.py
+backend/tests/test_migrations.py
+backend/tests/test_umcs_foundation.py

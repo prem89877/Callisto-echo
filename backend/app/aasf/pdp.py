@@ -25,6 +25,27 @@ def authorize(request: AuthorizationRequest) -> AuthorizationDecision:
     if request.action != request.action.strip().lower():
         request = replace(request, action=request.action.strip().lower())
     risk = classify_action(request.action)
+    if not set(request.required_permissions).issubset(set(request.authorization_scope)):
+        # AASF performs the permission-scope check; caller metadata cannot widen the grant.
+        request = replace(request, action_intent_state="REJECTED_PERMISSION_SCOPE")
+    if request.declared_tool_risk is not None:
+        tool_levels = {"LOW": RiskLevel.LOW, "MEDIUM": RiskLevel.MEDIUM,
+                       "HIGH": RiskLevel.HIGH, "CRITICAL": RiskLevel.CRITICAL}
+        declared = tool_levels.get(request.declared_tool_risk.upper())
+        if declared is None:
+            request = replace(request, action_intent_state="INVALID_TOOL_RISK")
+        elif list(RiskLevel).index(declared) > list(RiskLevel).index(risk.level):
+            risk = replace(risk, level=declared,
+                           factors=tuple(dict.fromkeys((*risk.factors, "tool_registry_risk"))))
+    if request.security_signals.aisl_risk_level is not None:
+        aisl_levels = {"LOW": RiskLevel.LOW, "MEDIUM": RiskLevel.MEDIUM,
+                       "HIGH": RiskLevel.HIGH, "CRITICAL": RiskLevel.CRITICAL}
+        signaled = aisl_levels.get(request.security_signals.aisl_risk_level.upper())
+        if signaled is None:
+            request = replace(request, action_intent_state="INVALID_AISL_RISK_SIGNAL")
+        elif list(RiskLevel).index(signaled) > list(RiskLevel).index(risk.level):
+            risk = replace(risk, level=signaled,
+                           factors=tuple(dict.fromkeys((*risk.factors, "aisl_risk_signal"))))
     fingerprint = parameter_fingerprint(request.action, request.target, request.parameters)
     def decide(status: DecisionStatus, reason: str, fresh: bool = False) -> AuthorizationDecision:
         return AuthorizationDecision(status, status is DecisionStatus.PERMIT, reason, risk,

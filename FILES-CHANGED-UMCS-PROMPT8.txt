@@ -1,0 +1,38 @@
+UMCS Prompt 8 — Files Changed
+==============================
+
+NEW FILES:
+  backend/app/umcs/model_context_config.py
+  backend/app/umcs/token_budget.py
+  backend/app/umcs/context_assembly.py
+  backend/app/umcs/PROMPT8_CONTEXT_ASSEMBLY_CONTRACT.md
+  backend/tests/test_umcs_prompt8_context_assembly.py
+  UMCS_PROMPT8_IMPLEMENTATION_REPORT.md
+  FILES-CHANGED-UMCS-PROMPT8.txt
+
+UPDATED FILES:
+  backend/app/umcs/schemas.py
+  backend/app/umcs/lifecycle.py          (thin assemble_full_context delegate)
+  backend/app/core/config.py
+  backend/app/api/v1/endpoints/umcs.py
+  backend/.env.example
+  backend/app/umcs/README.md
+  backend/DEPLOYMENT.md
+  docs/umcs/UMCS_MANUAL_CHECKLIST.md
+  backend/tests/test_umcs_foundation.py
+  backend/tests/test_umcs_prompt6_retention.py
+
+UNCHANGED (consumed as-is):
+  backend/app/umcs/repository.py
+  backend/app/umcs/embedding_engine.py
+  backend/app/umcs/retention_policy.py
+  backend/app/umcs/sensitive_vault.py
+  backend/app/umcs/secret_guard.py
+  backend/app/umcs/taint_adapter.py
+  backend/app/umcs/identity.py
+  backend/app/umcs/models.py
+  backend/app/aisl/context_boundary.py
+  backend/app/aisl/context_pipeline.py
+  backend/app/cims/*
+  backend/app/db/models/*
+  backend/app/db/migrations/*

@@ -1,0 +1,7 @@
+CALLISTO ECHO — AISL Prompt 9/14 (Multi-Agent Security & Model Abuse) — reviewed + hardened
+
+UPDATED: backend/app/aisl/{agent_security,model_abuse,runtime,__init__}.py, PROMPT9_INTEGRATION_CONTRACT.md, CALLISTO_ECHO_Manual_Steps_Checklist.md
+NEW: backend/app/aisl/redis_usage_store.py, backend/tests/test_aisl_prompt9_{agent_security,model_abuse,hardening}.py, docs/aisl/PROMPT9_*.md
+
+Fixes in review: task-level taint/intent/provenance continuity, permission-escalation subset check, runtime loop/fan-out/depth-regression, Unicode-aware injection scan, query-normalization regex bug, extraction/resource/unauthorized-API signals.
+Validation: 35 Prompt 9 tests pass (isolated, pytest shim); compile OK. Full suite not run (deps unavailable).

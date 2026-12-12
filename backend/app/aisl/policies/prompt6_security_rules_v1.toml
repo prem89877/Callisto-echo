@@ -1,0 +1,30 @@
+# Git-versioned AISL security rules. This is not an authorization policy/PDP.
+policy_version = "aisl-security-rules-v1"
+
+[thresholds]
+blocking_categories = [
+  "direct_instruction_override",
+  "role_override",
+  "system_prompt_extraction",
+  "context_boundary_attack",
+  "credential_exfiltration",
+  "secret_discovery",
+  "approval_bypass",
+  "malicious_data_transfer",
+  "tool_manipulation",
+  "unauthorized_tool_execution",
+  "ssrf",
+  "ssrf_attempt",
+  "sensitive_data_exfiltration",
+  "data_exfiltration",
+  "hidden_instruction",
+  "malicious_redirect",
+  "command_injection",
+  "sql_injection",
+]
+restricted_sensitivity = ["CONFIDENTIAL", "SECRET", "RESTRICTED"]
+
+[restrictions]
+untrusted_taint = ["no_privileged_actions", "no_sensitive_data_release"]
+sensitive_data = ["require_aasf_sensitive_scope", "require_fresh_context"]
+high_risk_tool = ["require_aasf_fresh_authorization", "require_human_approval_through_aasf"]

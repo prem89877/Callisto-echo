@@ -1,0 +1,29 @@
+CALLISTO ECHO — AISL PROMPT 10/14
+AI EXECUTION ISOLATION & SAFE CODE EXECUTION
+
+Prompt 10-only changed/new files (complete Prompt 10 delta):
+1. backend/app/aisl/execution_isolation.py — default-deny execution; static analysis; exact-source AASF approval; hardened ephemeral Docker runner; tmpfs/storage and resource quotas; pre/post container inspection; HMAC-authenticated worker telemetry for denied network attempts and escape indicators; bounded artifact-directory extraction, path/type/size/magic validation, SHA-256 verification and artifact scanning; fail-closed error and teardown handling.
+2. backend/app/aisl/__init__.py — public exports for Component 13 and telemetry/artifact contracts.
+3. backend/app/aisl/runtime.py — request-scoped AASF DatabaseApprovalProvider plus required trusted Unix-socket worker telemetry integration when execution is enabled.
+4. backend/deploy/security/aisl-execution-seccomp.json — syscall allowlist/default-deny seccomp profile.
+5. backend/deploy/security/callisto-aisl-exec.apparmor — AppArmor confinement profile.
+6. backend/tests/test_aisl_prompt10_execution_isolation.py — focused execution, telemetry authentication, artifact scanning/validation and regression tests.
+7. backend/app/aisl/PROMPT10_EXECUTION_ISOLATION.md — architecture, telemetry sidecar contract, artifact pipeline, test evidence and deployment boundaries.
+8. backend/.env.example — safe-off execution config plus telemetry socket/HMAC and artifact limits.
+9. backend/.env.production.example — safe-off production config plus telemetry socket/HMAC and artifact limits.
+10. CALLISTO_ECHO_Manual_Steps_Checklist.md — Prompt 10 live/manual checks remain deferred until Prompt 14 implementation is complete.
+11. FILES-CHANGED-PROMPT10.txt — this inventory.
+
+Verification in this environment:
+- Prompt 10 focused tests: 32 passed.
+- Prompt 9 regression tests: 25 passed.
+- Python compileall and seccomp JSON parse: passed.
+- Docker daemon and real worker eBPF/egress telemetry sidecar are not available here. Live Docker, seccomp/AppArmor, network enforcement, eBPF event coverage, kernel escape assessment and production artifact/teardown behavior remain deployment checks.
+- The full backend pytest collection remains blocked by the pre-existing missing Prompt 3 policy file / test conftest setup issue in this reconstructed source set; focused tests were run isolated from that unrelated collection failure.
+- Manual checks must wait until Prompt 14 implementation is complete and the full AISL architecture is assembled.
+
+REVIEW FIXES (audit after delivery)
+- execution_isolation.py: in-band artifact bundle replaces docker cp (tmpfs unsupported); seccomp inspect compares inlined JSON; CPU rounding; artifact failure no longer drops violation flags.
+- aisl-execution-seccomp.json: added process-start syscalls (execve, clone, wait4, mkdir*, ...); network/escape syscalls still denied.
+- test_aisl_prompt10_execution_isolation.py: +7 tests (39 total). PROMPT10_EXECUTION_ISOLATION.md and checklist updated.
+- Validation: 39 Prompt 10 + 35 Prompt 9 tests pass (isolated, pytest shim). Not run against real Docker.

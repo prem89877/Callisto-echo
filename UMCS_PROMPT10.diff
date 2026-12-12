@@ -1,0 +1,58 @@
+--- a/backend/app/db/rls.py
++++ b/backend/app/db/rls.py
+@@ -40,10 +40,10 @@
+     Must be called before the session executes anything.
+     """
+     sync_session = session.sync_session
+-    if sync_session.in_transaction():
+-        raise RuntimeError("attach_user_context must be called before the session is used.")
+     if sync_session.get_bind().dialect.name != "postgresql":
+         return False
++    if sync_session.in_transaction():
++        raise RuntimeError("attach_user_context must be called before the session is used.")
+ 
+     params = {
+         "sub": str(user_id),
+--- a/backend/app/umcs/lifecycle.py
++++ b/backend/app/umcs/lifecycle.py
+@@ -664,6 +664,14 @@
+                         MemoryRecord.sensitivity.is_(None)
+                         | MemoryRecord.sensitivity.notin_(tuple(RESTRICTED_RETRIEVAL_SENSITIVITIES))
+                     ),
++                    (
++                        MemoryRecord.trust_status.is_(None)
++                        | (MemoryRecord.trust_status != "QUARANTINED")
++                    ),
++                    (
++                        MemoryRecord.source_trust.is_(None)
++                        | (MemoryRecord.source_trust != "BLOCKED")
++                    ),
+                 )
+                 .order_by(MemoryRecord.updated_at.desc())
+                 .limit(limit)
+@@ -957,6 +965,7 @@
+               AND m.vault_record_id IS NULL
+               AND (m.sensitivity IS NULL OR m.sensitivity NOT IN ('CONFIDENTIAL', 'SECRET'))
+               AND (m.trust_status IS NULL OR m.trust_status <> 'QUARANTINED')
++              AND (m.source_trust IS NULL OR m.source_trust <> 'BLOCKED')
+               AND (m.retention_until IS NULL OR m.retention_until > now())
+             ORDER BY e.embedding <=> CAST(:query AS vector) ASC
+             LIMIT :limit
+--- a/backend/app/umcs/retrieval.py
++++ b/backend/app/umcs/retrieval.py
+@@ -180,6 +180,7 @@
+           AND m.vault_record_id IS NULL
+           AND (m.sensitivity IS NULL OR m.sensitivity NOT IN ('CONFIDENTIAL', 'SECRET'))
+           AND (m.trust_status IS NULL OR m.trust_status <> 'QUARANTINED')
++          AND (m.source_trust IS NULL OR m.source_trust <> 'BLOCKED')
+           AND (m.retention_until IS NULL OR m.retention_until > now())
+           """
+         + extra_where
+@@ -252,6 +253,7 @@
+           AND m.vault_record_id IS NULL
+           AND (m.sensitivity IS NULL OR m.sensitivity NOT IN ('CONFIDENTIAL', 'SECRET'))
+           AND (m.trust_status IS NULL OR m.trust_status <> 'QUARANTINED')
++          AND (m.source_trust IS NULL OR m.source_trust <> 'BLOCKED')
+           AND (m.retention_until IS NULL OR m.retention_until > now())
+           AND m.content_sha256 = :query_sha256
+           AND m.content = :query_literal

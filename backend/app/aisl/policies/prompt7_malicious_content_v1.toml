@@ -1,0 +1,37 @@
+version = "aisl-malicious-content-v1"
+component = 8
+
+[urls]
+allowed_schemes = ["http", "https"]
+max_redirects = 5
+block_private_internal_and_metadata_ips = true
+require_reputation_for_clean_verdict = true
+require_dns_resolution = true
+require_redirect_inspection_for_clean_verdict = true
+minimum_new_domain_age_days = 30
+
+[files]
+max_file_bytes = 20971520
+max_archive_entries = 500
+max_archive_uncompressed_bytes = 104857600
+max_archive_ratio = 100.0
+max_archive_nesting_depth = 2
+max_member_scan_bytes = 10485760
+block_executables_by_default = true
+unknown_type = "QUARANTINE"
+av_unavailable_or_timeout = "QUARANTINE"
+clean_scan_guarantees_safety = false
+
+[quarantine]
+default_retention_days = 30
+max_retention_days = 365
+blob_storage = "private_encrypted_object_storage"
+release_requires_fresh_aasf_authorization = true
+
+[future]
+yara = "deferred"
+sandbox_detonation = "deferred"
+firecracker = "deferred"
+gvisor = "deferred"
+behavioral_malware_analysis = "deferred"
+siem_soar = "deferred"

@@ -1,0 +1,21 @@
+UMCS Prompt 7 — Files Changed
+
+NEW FILES:
+- backend/app/umcs/retrieval.py
+- backend/migrations/versions/20261212_0024_umcs_retrieval_indexes.py
+- backend/app/umcs/PROMPT7_RETRIEVAL_CONTRACT.md
+- backend/tests/test_umcs_prompt7_retrieval.py
+- UMCS_PROMPT7_IMPLEMENTATION_REPORT.md
+- FILES-CHANGED-UMCS-PROMPT7.txt
+
+MODIFIED FILES:
+- backend/app/umcs/schemas.py (added RetrievalFiltersSchema, updated SemanticSearchRequest, added RetrievalResultResponse)
+- backend/app/db/models/user_data.py (ORM indexes matching migration 0024)
+- backend/app/core/config.py (added retrieval settings)
+- backend/app/api/v1/endpoints/umcs.py (updated /memories/search route)
+- backend/tests/test_migrations.py (head revision 0023 -> 0024, added 0024 test)
+- backend/app/umcs/README.md (added Prompt 7 section)
+- backend/DEPLOYMENT.md (added retrieval tuning section)
+- .github/workflows/ci.yml (pinned pgvector:pg18)
+
+TOTAL: 6 new files, 8 modified files

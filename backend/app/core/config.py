@@ -110,6 +110,34 @@ class Settings(BaseSettings):
     # HMAC key for one-time email verification code digests; never shared with clients.
     sensitive_verification_hmac_key: SecretStr | None = None
 
+    # --- UMCS resource limits ---
+    umcs_max_context_ttl_seconds: int = Field(default=60 * 60 * 24 * 30, ge=60, le=60 * 60 * 24 * 365)
+    umcs_max_memories_per_owner: int = Field(default=10_000, ge=1, le=1_000_000)
+    umcs_max_contexts_per_owner: int = Field(default=5_000, ge=1, le=1_000_000)
+    umcs_max_embeddings_per_owner: int = Field(default=50_000, ge=1, le=5_000_000)
+
+    # --- UMCS Retrieval Settings (Prompt 7) ---
+    umcs_retrieval_default_ef_search: int = Field(default=40, ge=10, le=400)
+    umcs_retrieval_max_ef_search: int = Field(default=400, ge=40, le=1000)
+    umcs_retrieval_default_timeout_seconds: float = Field(default=5.0, gt=0, le=30.0)
+    umcs_retrieval_default_min_similarity: float = Field(default=0.0, ge=0.0, le=1.0)
+    umcs_retrieval_iterative_scan_enabled: bool = True
+
+    # --- UMCS Context Assembly (Prompt 8) ---
+    # Defaults are conservative; operators MUST pick a verified model before
+    # production traffic. Historical Gemini values are UNVERIFIED.
+    umcs_context_default_model: str = "default"
+    umcs_context_default_budget_tokens: int = Field(default=32_000, ge=1_000, le=2_000_000)
+    umcs_context_reserved_system_tokens: int = Field(default=4_000, ge=0, le=200_000)
+    umcs_context_reserved_user_tokens: int = Field(default=2_000, ge=0, le=200_000)
+    umcs_context_chars_per_token_approx: int = Field(default=4, ge=1, le=16)
+    # Hard ceiling on per-request overrides — protects against misconfigured
+    # clients asking for more than the model can actually accept.
+    umcs_context_max_budget_tokens: int = Field(default=2_000_000, ge=1_000, le=10_000_000)
+    # When True, the assembly endpoint refuses to serve requests whose model_id
+    # is not marked VERIFIED in the model registry. Default False for MVP.
+    umcs_context_require_verified_model: bool = False
+
     # --- Supabase Auth (Phase 2.3) ---
     # Project URL, e.g. https://<project-ref>.supabase.co (http://127.0.0.1:54321 locally).
     supabase_url: str | None = None

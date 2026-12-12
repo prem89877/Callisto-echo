@@ -1,0 +1,26 @@
+{
+  "category": "model_security",
+  "checksum_sha256": "2d975e7940c1cf23ddb436688518010f35c53ead1f348f1f100161105d646591",
+  "content": {
+    "deny_if_in": {
+      "validation_status": [
+        "NOT_VALIDATED",
+        "REVIEW_REQUIRED",
+        "REJECTED",
+        "SUSPENDED"
+      ]
+    },
+    "notes": "Security recommendation only; AASF independently authorizes every model use.",
+    "restrictions": {
+      "validation_status": [
+        "do_not_recommend_model",
+        "require_supply_chain_review"
+      ]
+    },
+    "scope": "model-validation"
+  },
+  "environment": "all",
+  "high_impact": true,
+  "policy_id": "aisl.model-security",
+  "version": "1.0.0"
+}

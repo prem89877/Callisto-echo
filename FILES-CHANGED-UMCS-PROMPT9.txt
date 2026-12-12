@@ -1,0 +1,19 @@
+UMCS Prompt 9 — Files Changed (Task Continuity & Context Recovery)
+
+NEW FILES (9):
+- backend/app/umcs/task_recovery.py
+- backend/app/umcs/save_recovery.py
+- backend/app/umcs/recovery_adapters.py
+- backend/app/umcs/PROMPT9_TASK_CONTINUITY_CONTRACT.md
+- backend/tests/test_umcs_prompt9_task_recovery.py
+- backend/tests/test_umcs_prompt9_save_recovery.py
+- backend/tests/test_umcs_prompt9_adapters.py
+- UMCS_PROMPT9_IMPLEMENTATION_REPORT.md
+- FILES-CHANGED-UMCS-PROMPT9.txt
+
+MODIFIED FILES (2):
+- backend/app/api/v1/endpoints/umcs.py  (+3 routes: memories/save, memories/save-status/{key}, tasks/{id}/recover)
+- backend/app/umcs/README.md            (Prompt 9 section appended)
+
+No migration. No existing file deleted.
+TOTAL: 9 new, 2 modified = 11 files

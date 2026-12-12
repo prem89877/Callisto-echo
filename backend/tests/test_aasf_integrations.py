@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from app.aasf.contracts import ApprovalEvidence, AuthorizationRequest, DecisionStatus
+from app.aasf.contracts import ApprovalEvidence, AuthorizationRequest, DecisionStatus, SecuritySignals
 from app.aasf.integrations import AASFExecutionGateway, AISLSignals, IntegrationUnavailable
 
 
@@ -150,3 +150,77 @@ def test_grant_pins_only_critical_parameters_across_multi_action_scope():
     assert critical_parameters_changed({"route": "PNQ-BOM"}, {"route": "PNQ-DEL"})
     assert critical_parameters_changed({}, {"route": "PNQ-DEL"})
     assert not critical_parameters_changed({"anything": 1}, {})
+
+
+def test_pep_security_signals_are_not_overwritten_by_fresh_gateway_scan():
+    async def scenario() -> None:
+        ledger = FakeLedger()
+        gateway = AASFExecutionGateway(FakeAISL(), ledger, FakeSessions(), FakeApprovals(),
+                                       FakeContext())
+        req = make_request(security_signals=SecuritySignals(
+            malicious_content=True, signal_ids=("pep-finding-1",),
+            threat_categories=("prompt_injection",), taint_labels=("UNTRUSTED",),
+            aisl_risk_level="HIGH"), declared_tool_risk="HIGH")
+        decision = await gateway.authorize_for_execution(req)
+        assert decision.status is DecisionStatus.REJECT
+        assert ledger.decisions == ["REJECT"]
+    asyncio.run(scenario())
+
+
+def test_security_signal_merge_never_lowers_risk_or_classification():
+    from app.aasf.integrations import merge_security_signals
+    merged = merge_security_signals(
+        SecuritySignals(aisl_risk_level="CRITICAL", data_classification="SECRET",
+                        source_provenance="source-a"),
+        SecuritySignals(aisl_risk_level="LOW", data_classification="PUBLIC",
+                        source_provenance="source-a"),
+    )
+    assert merged.aisl_risk_level == "CRITICAL"
+    assert merged.data_classification == "SECRET"
+    assert merged.source_provenance == "source-a"
+
+
+def test_conflicting_provenance_is_not_forwarded_as_verified():
+    from app.aasf.integrations import merge_security_signals
+    merged = merge_security_signals(
+        SecuritySignals(source_provenance="source-a"),
+        SecuritySignals(source_provenance="source-b"),
+    )
+    assert merged.source_provenance is None
+
+
+def test_prompt6_pep_calls_trusted_aasf_gateway_end_to_end():
+    from pathlib import Path
+    from app.aisl.policy_evaluator import SecurityRuleEvaluator
+    from app.aisl.policy_enforcement import (AISLPolicyEnforcementPoint,
+                                             AASFExecutionGatewayClient, ExecutionContext)
+    from app.aisl.types import (AISLInspectionResult, AISLOutcome, ProvenanceMetadata,
+                                TaintLevel, TaintMetadata)
+
+    class Audit:
+        async def append(self, _record): return None
+
+    async def scenario() -> None:
+        gateway = AASFExecutionGateway(FakeAISL(), FakeLedger(), FakeSessions(),
+                                       FakeApprovals(), FakeContext())
+        point = AISLPolicyEnforcementPoint(
+            aasf=AASFExecutionGatewayClient(gateway),
+            evaluator=SecurityRuleEvaluator(policy_path=(Path(__file__).parents[1] / "app" /
+                "aisl" / "policies" / "prompt6_security_rules_v1.toml")),
+            audit_sink=Audit(), context_hash_key=b"test-only-context-hash-key-32-bytes-minimum",
+        )
+        req = make_request()
+        inspection = AISLInspectionResult(
+            outcome=AISLOutcome.ALLOW,
+            taint=TaintMetadata((TaintLevel.SANITIZED,), ("neia-source-1",)),
+            provenance=ProvenanceMetadata(source_id="neia-source-1", trust_status="VERIFIED"),
+            policy_version="test-v1", reason_code="clean",
+        )
+        result = await point.authorize_for_execution(
+            request=req, inspection=inspection,
+            context=ExecutionContext("u1", "https://airline.example", "public_search"),
+        )
+        assert result.permitted_for_execution is True
+        assert result.aasf_decision.status is DecisionStatus.PERMIT
+
+    asyncio.run(scenario())

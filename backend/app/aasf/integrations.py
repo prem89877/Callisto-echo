@@ -136,6 +136,55 @@ class IntegrationUnavailable(RuntimeError):
     """Raised when a required trusted integration is not configured."""
 
 
+def merge_security_signals(existing: SecuritySignals, inspected: SecuritySignals) -> SecuritySignals:
+    """Merge AISL PEP evidence with a fresh gateway scan; signals can only accumulate."""
+    risk_order = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+    risk_values = [value.upper() for value in (existing.aisl_risk_level,
+                                                inspected.aisl_risk_level) if value]
+    if any(value not in risk_order for value in risk_values):
+        risk_signal = next(value for value in risk_values if value not in risk_order)
+    else:
+        risk_signal = max(risk_values, key=lambda value: risk_order[value]) if risk_values else None
+    class_order = {"PUBLIC": 0, "INTERNAL": 1, "CONFIDENTIAL": 2, "SECRET": 3}
+    class_values = [value.upper() for value in (existing.data_classification,
+                                                 inspected.data_classification) if value]
+    if any(value not in class_order for value in class_values):
+        classification = "UNKNOWN"
+    else:
+        classification = max(class_values, key=lambda value: class_order[value]) if class_values else None
+    provenance_values = {value for value in (existing.source_provenance,
+                                               inspected.source_provenance) if value}
+    provenance = next(iter(provenance_values)) if len(provenance_values) == 1 else None
+    return SecuritySignals(
+        prompt_injection=existing.prompt_injection or inspected.prompt_injection,
+        malicious_content=existing.malicious_content or inspected.malicious_content,
+        untrusted_content_present=(existing.untrusted_content_present
+                                   or inspected.untrusted_content_present),
+        signal_ids=tuple(dict.fromkeys((*existing.signal_ids, *inspected.signal_ids))),
+        threat_categories=tuple(dict.fromkeys((*existing.threat_categories,
+                                               *inspected.threat_categories))),
+        source_provenance=provenance,
+        hidden_instruction=existing.hidden_instruction or inspected.hidden_instruction,
+        credential_theft_attempt=(existing.credential_theft_attempt
+                                  or inspected.credential_theft_attempt),
+        unauthorized_tool_execution=(existing.unauthorized_tool_execution
+                                     or inspected.unauthorized_tool_execution),
+        approval_bypass_attempt=(existing.approval_bypass_attempt
+                                 or inspected.approval_bypass_attempt),
+        unauthorized_data_transfer=(existing.unauthorized_data_transfer
+                                    or inspected.unauthorized_data_transfer),
+        malicious_redirect=existing.malicious_redirect or inspected.malicious_redirect,
+        unexpected_download=existing.unexpected_download or inspected.unexpected_download,
+        data_classification=classification,
+        classification_reason=(inspected.classification_reason or existing.classification_reason),
+        classification_policy_version=(inspected.classification_policy_version
+                                       or existing.classification_policy_version),
+        taint_labels=tuple(dict.fromkeys((*existing.taint_labels, *inspected.taint_labels))),
+        dlp_findings=tuple(dict.fromkeys((*existing.dlp_findings, *inspected.dlp_findings))),
+        aisl_risk_level=risk_signal,
+    )
+
+
 @dataclass(slots=True)
 class AASFExecutionGateway:
     """Only supported path from a WORE worker to a side-effecting executor."""
@@ -256,7 +305,8 @@ class AASFExecutionGateway:
             order_quote_validated=order_quote_validated,
             order_quote_required=action_category is not None,
             sensitive_verification_active=sensitive_active,
-            security_signals=signals.to_policy_signals(),
+            security_signals=merge_security_signals(
+                request.security_signals, signals.to_policy_signals()),
             session_state=session_state,
             action_intent_state=intent_state,
             parameters_changed=critical_parameters_changed(policy_parameters,

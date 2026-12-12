@@ -1,0 +1,16 @@
+# Git-versioned AISL foundation policy. This is not a complete detector rule set.
+policy_version = "aisl-foundation-v1"
+status = "FOUNDATION_ONLY"
+unknown_outcome = "UNKNOWN"
+findings_default = "QUARANTINE"
+untrusted_without_findings = "ALLOW_WITH_RESTRICTIONS"
+trusted_without_findings = "ALLOW"
+max_content_chars = 1000000
+
+[ownership]
+authorization = "AASF"
+source_provenance = "NEIA"
+memory_persistence = "UMCS"
+integration_credentials = "CIMS"
+workflow_execution = "WORE"
+notification_delivery = "SREM"

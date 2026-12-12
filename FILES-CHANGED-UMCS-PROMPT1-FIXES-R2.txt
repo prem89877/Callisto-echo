@@ -1,0 +1,6 @@
+backend/app/umcs/repository.py
+backend/app/umcs/lifecycle.py
+backend/tests/test_umcs_foundation.py
+backend/app/umcs/README.md
+docs/umcs/UMCS_MANUAL_CHECKLIST.md
+UMCS_PROMPT1_IMPLEMENTATION_REPORT.md

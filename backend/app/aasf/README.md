@@ -93,3 +93,33 @@ See `docs/PROMPT_7_SECURITY_IMPLEMENTATION_REPORT.md` and `CALLISTO_ECHO_PROMPT7
 - A6 verification endpoints create session-bound, single-use OTP challenges and absolute 30-minute verification records. Configure `SENSITIVE_VERIFICATION_HMAC_KEY` and inject `sensitive_verification_email_sender` before enabling eligible SECRET reads.
 - A10 threshold policy has no seeded INR amount. Configure through the trusted `threshold_policy_authorizer`; absent configuration requires explicit human approval. Above-threshold orders cannot use Standing Approval.
 - UMCS/KMS, real AISL/NEIA and email delivery remain deployment integrations, not falsely represented as bundled production services.
+
+## Prompt 6: AISL security-rule evaluation and PEP boundary
+
+`app/aisl/policy_evaluator.py` evaluates AISL-owned prompt-injection, taint, DLP,
+threat, tool and content-security rules. It returns security outcomes/restrictions only; it is
+not a PDP and cannot issue permissions. Its short-lived cache contains only AISL rule results.
+
+`app/aisl/policy_enforcement.py` provides the AISL-side PEP. Its
+`AASFExecutionGatewayClient` must wrap the trusted `AASFExecutionGateway`, not call
+`app.aasf.pdp.authorize` directly. The PEP requires an AASF decision, checks request context,
+and can only add restrictions. AASF denial/approval/clarification states are never overridden;
+AISL quarantine/block/unknown and unsupported restrictive obligations fail closed. Only explicit
+AASF-owned fresh-authorization/human-approval obligations may be satisfied by a fresh AASF PERMIT;
+AISL taint/DLP/sensitivity restrictions remain enforced independently. The AASF gateway monotonically merges the trusted PEP's existing-contract security fields with its
+own fresh AISL scan; risk/sensitivity never decrease and conflicting provenance is discarded.
+The PEP's `permitted_for_execution` result is an enforcement check, not a permission token or grant. Any
+side effect must still execute through `AASFExecutionGateway.execute()` and receive its fresh
+AASF evaluation immediately before the effect.
+
+Audit: migration `0013` adds `aisl_policy_evaluation_audit`; use the service-role-only
+`SQLAlchemyAISLPolicyAuditSink` and a dedicated HMAC context-hash key. No raw prompts, tool
+arguments or credential values are persisted. The TOML rules are Git-versioned; policy changes
+require a reviewed code change, a policy-version bump and regression tests. OPA/Cedar are not
+part of the MVP.
+
+The final Shared Contracts document is not present in this source archive. The AISL-internal
+`aisl-security-signal-v1` envelope is retained separately; only existing AASF contract fields
+are mapped until the authoritative shared contract is supplied. The repository has no WORE
+runtime, so runtime wiring and all manual integration checks remain deferred until Prompt 14
+has completed the full AISL architecture. See `docs/aisl/PROMPT6_MANUAL_CHECKLIST.md`.

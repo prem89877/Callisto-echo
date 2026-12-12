@@ -1,0 +1,12 @@
+Prompt 12 files (extract over project root):
+- CALLISTO_ECHO_Manual_Steps_Checklist.md
+- FILES-CHANGED-PROMPT12.txt
+- PROMPT12_IMPLEMENTATION_REPORT.md
+- backend/app/aisl/__init__.py
+- backend/app/aisl/redteam/__init__.py
+- backend/app/aisl/redteam/framework.py
+- backend/app/aisl/redteam/live_probes.py
+- backend/app/aisl/redteam/attack_scenarios.v1.json
+- backend/app/aisl/redteam/PROMPT12_THREAT_MODEL.md
+- backend/tests/test_aisl_prompt12_redteam.py
+- docs/aisl/PROMPT12_TEST_EVIDENCE.json

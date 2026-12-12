@@ -1,0 +1,6 @@
+Delete these exact stale duplicate files from the target project:
+
+backend/migrations/versions/20261209_0010_aisl_jailbreak.py
+backend/app/db/models/aisl_jailbreak.py
+
+Reason: both conflict with the active Prompt 3 migration/model schema that the current runtime persistence adapter uses. The retained migration is backend/migrations/versions/20261209_0010_aisl_prompt3.py and the retained ORM model is backend/app/db/models/aisl.py. The model registry now imports `aisl`, not `aisl_jailbreak`.

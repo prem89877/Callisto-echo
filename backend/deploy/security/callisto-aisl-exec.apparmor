@@ -1,0 +1,29 @@
+#include <tunables/global>
+
+profile callisto-aisl-exec flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  deny capability,
+  deny mount,
+  deny umount,
+  deny ptrace,
+  deny network,
+  deny /proc/** wklx,
+  deny /sys/** wklx,
+  deny /dev/** wklx,
+  deny /root/** rwklx,
+  deny /home/** rwklx,
+  deny /run/** rwklx,
+  deny /var/run/** rwklx,
+  deny /tmp/** m,
+  /tmp/** rw,
+  /usr/** rix,
+  /lib/** rix,
+  /lib64/** rix,
+  /etc/ld.so.cache r,
+  /etc/locale/** r,
+  /etc/passwd r,
+  /etc/group r,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/urandom r,
+}

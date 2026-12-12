@@ -70,6 +70,17 @@ ACTION_CATALOG: dict[str, tuple[RiskLevel, tuple[SideEffect, ...], tuple[str, ..
                                  ("contact_provider",)),
     "legal_official_communication": (RiskLevel.HIGH, (SideEffect.LEGAL, SideEffect.PRIVACY,
                                                       SideEffect.EXTERNAL), ("contact_authority",)),
+    # AISL Prompt 8 memory/RAG gates. Without an entry these would be unknown -> CRITICAL.
+    "memory.read": (RiskLevel.LOW, (SideEffect.READ_ONLY, SideEffect.PRIVACY),
+                    ("discard_results",)),
+    "memory.write": (RiskLevel.MEDIUM, (SideEffect.REVERSIBLE, SideEffect.PRIVACY),
+                     ("umcs_rollback_or_delete",)),
+    "rag.retrieve": (RiskLevel.LOW, (SideEffect.READ_ONLY, SideEffect.PRIVACY),
+                     ("discard_results",)),
+    "rag.chunk.read": (RiskLevel.LOW, (SideEffect.READ_ONLY, SideEffect.PRIVACY),
+                       ("discard_results",)),
+    "rag.document.ingest": (RiskLevel.MEDIUM, (SideEffect.REVERSIBLE, SideEffect.PRIVACY),
+                            ("delete_document_version",)),
 }
 def classify_action(action: str) -> RiskAssessment:
     item = ACTION_CATALOG.get(action.strip().lower())

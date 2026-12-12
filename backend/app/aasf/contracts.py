@@ -52,6 +52,7 @@ class SecuritySignals:
     classification_policy_version: str | None = None
     taint_labels: tuple[str, ...] = ()
     dlp_findings: tuple[str, ...] = ()
+    aisl_risk_level: str | None = None  # AISL signal; AASF independently classifies and authorizes
 
 @dataclass(frozen=True, slots=True)
 class ApprovalEvidence:
@@ -94,6 +95,8 @@ class AuthorizationRequest:
     session_id: str | None = None
     order_quote_validated: bool = False
     order_quote_required: bool = False
+    required_permissions: tuple[str, ...] = ()
+    declared_tool_risk: str | None = None
 
 @dataclass(frozen=True, slots=True)
 class RiskAssessment:

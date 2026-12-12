@@ -20,7 +20,7 @@ def request(**overrides):
                 notification_type="APPROVAL_REQUIRED",
         priority_class="P0", safe_title="Approval required",
         safe_message="Review the pending request",
-        action_reference="opaque-action", expires_at=datetime.now(UTC)+timedelta(minutes=5),
+        action_reference="approval:opaque-action", expires_at=datetime.now(UTC)+timedelta(minutes=5),
         idempotency_key="stable-key", business_reference="opaque-business")
     data.update(overrides)
     return NotificationRequest(**data)

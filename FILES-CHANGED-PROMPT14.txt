@@ -1,0 +1,32 @@
+CALLISTO ECHO — AISL PROMPT 14/14
+Only Prompt 14 changed/new files in this archive.
+
+UPDATED:
+backend/app/aisl/__init__.py
+backend/app/aisl/ingress.py
+backend/app/aisl/jailbreak/__init__.py
+backend/app/aisl/jailbreak/engine.py
+backend/app/aisl/orchestrator.py
+backend/app/aisl/policies/jailbreak_v1.toml
+backend/app/aisl/service.py
+backend/app/aisl/sensitive_data.py
+backend/app/aisl/shared_contracts.py
+backend/app/db/models/__init__.py
+backend/migrations/versions/20261209_0010_aisl_prompt3.py
+backend/tests/test_aisl_prompt14_integration_audit.py
+backend/tests/test_aisl_prompt14_resilience_conformance.py
+backend/tests/test_migrations.py
+backend/tests/test_prompt8_notifications.py
+
+NEW DELIVERABLES:
+PROMPT14_IMPLEMENTATION_REPORT.md
+PROMPT14_REMAINING_INTEGRATION_GATES.md
+docs/aisl/AISL_FINAL_ARCHITECTURE.md
+CALLISTO_ECHO_AISL_Final_Manual_Checklist.md
+FILES-CHANGED-PROMPT14.txt
+DELETE-FILES-PROMPT14.txt
+
+UPDATED REPORT:
+PROMPT14_IMPLEMENTATION_REPORT.md (final test evidence and explicit non-implementable integration gates)
+
+FOLLOW-UP FIX (this archive): ingress.py, shared_contracts.py, __init__.py (most_restrictive_outcome), test_aisl_prompt14_integration_audit.py, PROMPT14_IMPLEMENTATION_REPORT.md (section 23)

@@ -1,0 +1,17 @@
+{
+  "category": "shared_contracts",
+  "checksum_sha256": "34ac898bcbb12cfbeffeb4b355fde4ce6986e38d0f68c3b5e27933315b79414a",
+  "content": {
+    "high_risk_unknown_restriction": "deny_execution",
+    "quarantine_semantics": "containment_only",
+    "scope": "shared-outcome-v1",
+    "supported_contract_versions": [
+      "1.0.0"
+    ],
+    "unknown_outcome": "UNKNOWN"
+  },
+  "environment": "all",
+  "high_impact": true,
+  "policy_id": "aisl.shared-contract",
+  "version": "1.0.0"
+}

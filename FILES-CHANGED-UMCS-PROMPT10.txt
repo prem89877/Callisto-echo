@@ -1,0 +1,4 @@
+UMCS Prompt 10 — Files Changed
+MODIFIED (3): backend/app/db/rls.py, backend/app/umcs/lifecycle.py, backend/app/umcs/retrieval.py
+NEW (4): backend/tests/test_umcs_prompt10_final_audit.py, UMCS_PROMPT10_FINAL_REPORT.md, UMCS_PROMPT10.diff, FILES-CHANGED-UMCS-PROMPT10.txt
+No migration. No file deleted. TOTAL: 7 files

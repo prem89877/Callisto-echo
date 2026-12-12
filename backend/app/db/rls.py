@@ -40,10 +40,10 @@ def attach_user_context(session: AsyncSession, user_id: uuid.UUID) -> bool:
     Must be called before the session executes anything.
     """
     sync_session = session.sync_session
-    if sync_session.in_transaction():
-        raise RuntimeError("attach_user_context must be called before the session is used.")
     if sync_session.get_bind().dialect.name != "postgresql":
         return False
+    if sync_session.in_transaction():
+        raise RuntimeError("attach_user_context must be called before the session is used.")
 
     params = {
         "sub": str(user_id),
@@ -57,7 +57,9 @@ def attach_user_context(session: AsyncSession, user_id: uuid.UUID) -> bool:
 
     event.listen(sync_session, "after_begin", _apply)
     sync_session.info["callisto_user_context_attached"] = True
+    sync_session.info["callisto_user_id"] = str(user_id)
     return True
+
 
 async def attach_aasf_write_context(session: AsyncSession) -> None:
     """Mark the current authenticated transaction as a trusted AASF backend write.
@@ -76,3 +78,19 @@ async def attach_aasf_write_context(session: AsyncSession) -> None:
     if not session.sync_session.in_transaction():
         await session.execute(text("SELECT 1"))
     await session.execute(text("SELECT set_config('app.aasf_internal_write', 'on', true)"))
+
+
+async def attach_umcs_write_context(session: AsyncSession) -> None:
+    """Mark the current authenticated transaction as a trusted UMCS backend write.
+
+    Call only from server-side UMCS repository/lifecycle code after
+    ``attach_user_context``. PostgREST/user request handlers must never call this.
+    The transaction-local marker is cleared automatically at commit/rollback.
+    """
+    if session.sync_session.get_bind().dialect.name != "postgresql":
+        return
+    if not session.sync_session.info.get("callisto_user_context_attached"):
+        raise RuntimeError("UMCS writes require attach_user_context with a verified user first")
+    if not session.sync_session.in_transaction():
+        await session.execute(text("SELECT 1"))
+    await session.execute(text("SELECT set_config('app.umcs_internal_write', 'on', true)"))

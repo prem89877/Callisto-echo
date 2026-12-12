@@ -2,7 +2,16 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import aasf, auth, browser_profiles, health, info, ledger
+from app.api.v1.endpoints import (
+    aasf,
+    auth,
+    browser_profiles,
+    health,
+    info,
+    ledger,
+    security_monitoring,
+    umcs,
+)
 
 api_router = APIRouter()
 api_router.include_router(info.router)
@@ -11,3 +20,5 @@ api_router.include_router(auth.router)
 api_router.include_router(browser_profiles.router)
 api_router.include_router(aasf.router)
 api_router.include_router(ledger.router)
+api_router.include_router(security_monitoring.router)
+api_router.include_router(umcs.router)

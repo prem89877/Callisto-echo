@@ -1,0 +1,16 @@
+backend/app/umcs/secret_guard.py (new)
+backend/app/umcs/vault_service.py (new)
+backend/app/umcs/notification_recipient.py (new)
+backend/app/umcs/models.py
+backend/app/umcs/repository.py
+backend/app/umcs/lifecycle.py
+backend/app/db/rls.py
+backend/app/db/models/security.py
+backend/app/security/privileged.py
+backend/migrations/versions/20261211_0021_umcs_sensitive_vault_security.py (new)
+backend/tests/test_umcs_prompt4_vault_security.py (new)
+backend/tests/test_umcs_prompt4_boundaries.py (new)
+backend/tests/test_migrations.py
+docs/umcs/UMCS_MANUAL_CHECKLIST.md
+UMCS_PROMPT4_IMPLEMENTATION_REPORT.md (new)
+FILES-CHANGED-UMCS-PROMPT4.txt (new)

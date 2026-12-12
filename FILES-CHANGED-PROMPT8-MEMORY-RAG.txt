@@ -1,0 +1,17 @@
+CALLISTO ECHO - AISL PROMPT 8/14 - MEMORY SECURITY & RAG KNOWLEDGE BASE SECURITY
+
+UPDATED
+- backend/app/aisl/__init__.py
+- backend/app/aasf/risk.py
+- backend/requirements-dev.txt
+
+NEW
+- backend/app/aisl/content_checks.py
+- backend/app/aisl/memory_security.py
+- backend/app/aisl/rag_security.py
+- backend/app/umcs/PROMPT8_INTEGRATION_CONTRACT.md
+- backend/tests/test_aisl_prompt8_memory_security.py
+- backend/tests/test_aisl_prompt8_rag_security.py
+- docs/aisl/PROMPT8_MEMORY_RAG_SECURITY_REPORT.md
+- docs/aisl/PROMPT8_MEMORY_RAG_MANUAL_CHECKLIST.md
+- FILES-CHANGED-PROMPT8-MEMORY-RAG.txt

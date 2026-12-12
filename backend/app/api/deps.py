@@ -21,6 +21,8 @@ from app.auth.verifier import SupabaseJwtVerifier
 from app.core.config import Settings
 from app.core.exceptions import AppError
 from app.db.rls import attach_user_context
+from app.aisl.ingress import AISLIngress
+from app.aisl.jailbreak import AISLChatGate
 
 logger = logging.getLogger("callisto.auth")
 
@@ -32,6 +34,51 @@ def get_settings(request: Request) -> Settings:
 
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+def aisl_event_sink_available(request: Request) -> bool:
+    """True when AISL events can be recorded; always true under ``APP_ENV=test``.
+
+    Outside the test environment a missing sink means security events would be dropped
+    silently, so AISL-protected routes must fail closed (503) instead.
+    """
+    settings: Settings | None = getattr(request.app.state, "settings", None)
+    if settings is not None and settings.app_env == "test":
+        return True
+    return getattr(request.app.state, "aisl_security_event_sink", None) is not None
+
+
+def require_aisl_event_sink(request: Request) -> None:
+    """Fail closed (503) when no AISL event sink exists outside the test environment."""
+    if not aisl_event_sink_available(request):
+        raise AppError("AI security inspection is unavailable.", status_code=503,
+                       code="aisl_event_sink_unavailable")
+
+
+def get_aisl_ingress(request: Request) -> AISLIngress:
+    """Return the app-scoped Prompt 2 ingress scanner for external content adapters."""
+    require_aisl_event_sink(request)
+    ingress: AISLIngress | None = getattr(request.app.state, "aisl_ingress", None)
+    if ingress is None:
+        raise AppError("AI security inspection is unavailable.", status_code=503,
+                       code="aisl_unavailable")
+    return ingress
+
+
+AISLIngressDep = Annotated[AISLIngress, Depends(get_aisl_ingress)]
+
+
+def get_aisl_gate(request: Request) -> AISLChatGate:
+    """Prompt 3 user-turn jailbreak gate; unavailable means fail closed (503)."""
+    require_aisl_event_sink(request)
+    gate: AISLChatGate | None = getattr(request.app.state, "aisl_gate", None)
+    if gate is None:
+        raise AppError("AI security inspection is unavailable.", status_code=503,
+                       code="aisl_unavailable")
+    return gate
+
+
+AISLGateDep = Annotated[AISLChatGate, Depends(get_aisl_gate)]
 
 
 def get_db_engine(request: Request) -> AsyncEngine | None:

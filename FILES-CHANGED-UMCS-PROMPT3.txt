@@ -1,0 +1,17 @@
+backend/app/db/models/user_data.py
+backend/app/umcs/models.py
+backend/app/umcs/schemas.py
+backend/app/umcs/repository.py
+backend/app/umcs/lifecycle.py
+backend/app/umcs/extraction.py
+backend/app/umcs/PROMPT3_ADAPTER_CONTRACT.md
+backend/app/umcs/README.md
+backend/migrations/versions/20261211_0020_umcs_extraction_provenance.py
+backend/tests/test_umcs_prompt3_extraction.py
+backend/tests/test_migrations.py
+backend/tests/test_rls_postgres.py
+backend/tests/test_umcs_foundation.py
+backend/tests/test_umcs_prompt2_identity_versioning.py
+docs/umcs/UMCS_MANUAL_CHECKLIST.md
+UMCS_PROMPT3_IMPLEMENTATION_REPORT.md
+FILES-CHANGED-UMCS-PROMPT3.txt

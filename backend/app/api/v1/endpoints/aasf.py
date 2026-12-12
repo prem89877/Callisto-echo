@@ -30,7 +30,7 @@ from app.aasf.persistence import (
 from app.aasf.risk import classify_action
 from app.aasf.signing import targets_own_ui
 from app.aasf.verification import active_verification, create_challenge, verify_code
-from app.api.deps import SensitiveUserDep, UserDbSessionDep
+from app.api.deps import SensitiveUserDep, UserDbSessionDep, aisl_event_sink_available
 from app.auth.models import AuthenticatedUser
 from app.db.models.aasf import ApprovalRecord
 from app.db.models.security import EmailOtpChallenge, HighValueThresholdPolicy
@@ -246,6 +246,9 @@ async def make_decision(body: AASFDecisionRequest, request: Request,
     original_instruction, authorization_scope, flow, authorized_parameters = user_context
     if body.action not in authorization_scope:
         raise HTTPException(status_code=403, detail={"code": "action_outside_authorization_scope"})
+    if not aisl_event_sink_available(request):
+        raise HTTPException(status_code=503, detail={"code": "aisl_event_sink_unavailable",
+            "message": "AISL event recording is required; authorization is unavailable."})
     aisl: AISLProvider | None = getattr(request.app.state, "aasf_aisl_provider", None)
     if aisl is None:
         raise HTTPException(status_code=503, detail={"code": "aisl_not_configured",

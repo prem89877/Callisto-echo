@@ -38,7 +38,8 @@ def _columns(path: Path, table: str) -> set[str]:
 def test_upgrade_creates_every_user_owned_table(migration_db: Path) -> None:  # noqa: F811
     command.upgrade(make_config(), "head")
     assert _tables(migration_db) == set(
-            USER_OWNED_TABLES) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES
+            USER_OWNED_TABLES) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES | {
+            name for name in Base.metadata.tables if name.startswith("aisl_")}
 
 
 def test_migration_columns_match_orm_models(migration_db: Path) -> None:  # noqa: F811

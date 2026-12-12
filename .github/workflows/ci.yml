@@ -16,7 +16,7 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: postgres:18
+        image: pgvector/pgvector:pg18 # Pin to pg18 for consistent ANN behavior
         env:
           POSTGRES_PASSWORD: postgres # throw-away CI database only
           POSTGRES_DB: rls_test
@@ -58,3 +58,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t callisto-backend backend
+
+  shell-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Syntax check only: the script needs staging Supabase and is never run in CI.
+      - run: bash -n staging_isolation.sh

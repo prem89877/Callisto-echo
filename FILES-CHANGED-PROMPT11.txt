@@ -1,0 +1,25 @@
+CALLISTO ECHO — AISL Prompt 11 changed/new files only
+
+NEW
+- backend/app/aisl/security_monitoring.py
+- backend/app/aisl/PROMPT11_SECURITY_MONITORING_INCIDENT_RESPONSE.md
+- backend/app/api/v1/endpoints/security_monitoring.py
+- backend/app/db/models/aisl_security_monitoring.py
+- backend/migrations/versions/20261210_0015_aisl_security_monitoring_incidents.py
+- backend/tests/test_aisl_prompt11_security_monitoring.py
+
+MODIFIED
+- CALLISTO_ECHO_Manual_Steps_Checklist.md
+- backend/.env.example
+- backend/.env.production.example
+- backend/app/aisl/jailbreak/engine.py
+- backend/app/aisl/orchestrator.py
+- backend/app/api/v1/router.py
+- backend/app/core/lifespan.py
+- backend/app/db/models/__init__.py
+- backend/app/main.py
+- backend/requirements-dev.txt
+- backend/requirements.txt
+
+Prompt 1–10 files are not copied into this delta archive unless a file above required a Prompt 11 integration change.
+- PROMPT11_IMPLEMENTATION_REPORT.md

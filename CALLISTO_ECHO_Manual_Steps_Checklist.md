@@ -32,7 +32,11 @@ Part 1–6 ke repo documents aur code ke aadhar par · 8 December 2026 · Part 9
 
 **Evidence note 14 (9 December 2026):** GitHub CI (`backend` job) failed at `ruff check .`: 430 errors (70 fixable), exit code 1. The CI code did not contain the local Termux fixes from Evidence notes 11–12 (no `ruff format`, no E501 exception). Fixed in code for this CI state: import order (I001), `timezone.utc` → `UTC` (UP017), `encode("utf-8")` (UP012), `zip(..., strict=True)` (B905), one-line statements (E701/E702), loop-variable closures in a test (B023), and all lines over 100 characters wrapped (E501, no new ignore). CI re-run then reported 1 remaining error, F811 in `tests/test_migration_user_data.py` (fixture parameter `migration_db`); fixed with `# noqa: F811`, same as the other fixture tests in that file. Checked here only with static checks (Python compile, AST equality for wrapped lines, no line over 100); real Ruff, mypy and pytest were not run here. CI re-run pending.
 
+**Evidence note 15 (9 December 2026):** Local Termux run, backend on `127.0.0.1:8000`, test user with `email_confirmed_at` set in Supabase (`/auth/v1/user` returned a date; the JWT has `email_verified` only inside `user_metadata`, which the backend does not trust). `POST /api/v1/aasf/sensitive-verification/request` first returned HTTP 403 because the Termux project still had the old `app/api/deps.py` (no `email_confirmed_at` check). After extracting `callisto-echo-email-verified-fix.zip` (4 files, identical to the repo copy) and restarting uvicorn, the 403 was gone. The call now returns HTTP 503 `service_unavailable`; `SENSITIVE_VERIFICATION_HMAC_KEY` is set, and the code has no place where `sensitive_verification_email_sender` is injected, so this is consistent with a missing email sender (fail-closed). Not yet confirmed from the server log. 202 is **not** achieved: A6 stays pending until the notification service provides email delivery. Local evidence only.
+
 Backend tests, local PostgreSQL, staging Supabase, staging API smoke test, ledger guard aur do-user isolation test ho chuke hain (Evidence notes 1–10). Frontend tests/lint, external integrations aur 5 E2E flows abhi baaki hain.
+
+**Naya kaam ka tareeka (9 December 2026):** Har architecture implement hone ke baad 2–3 minute ka chhota check karein: `docs/PER_ARCHITECTURE_QUICK_CHECKLIST.md`. Poora manual testing (neeche Section N) **sab 12 architecture hone ke baad ek saath** hoga.
 
 **Salah:** Step 1–3 abhi kar lein. Part 9 tak rukne par errors ek ke upar ek jud sakte hain aur fix karna mushkil hoga.
 
@@ -318,6 +322,7 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Backend challenge/verification logic is user/session-bound and absolute 30 minutes.
 - [x] Sensitive Vault interface specifies KMS encryption, owner scope, audit and deletion controls.
 - [x] Re-run database-backed OTP tests after installing `aiosqlite`. (full suite 516 passed)
+- [ ] **PENDING (email sender):** `POST /sensitive-verification/request` ab 403 nahi deta (fix applied, Evidence note 15) lekin 503 deta hai kyunki `sensitive_verification_email_sender` inject nahi hota. Email delivery notification service ka kaam hai; 202 check sab architecture ke baad.
 - [ ] Test invalid, expired, replayed OTP and five-attempt lockout.
 - [ ] Test multiple reads do not extend 30-minute window.
 - [ ] Test logout/session revocation invalidates verification.
@@ -402,3 +407,108 @@ npm run build
 - [x] Side-effecting flows remain disabled until mandatory controls pass.
 - [ ] Reassess only after all mandatory boxes above are completed with evidence.
 - [ ] Independent security review and product-owner approval before pilot enablement.
+
+## N. Sab 12 architecture implement hone ke baad ek saath (manual)
+
+Ye checks tab tak **rukein** jab tak NEIA, IARE, UMCS, AASF, CIMS, TOME, AISL, SREM, BREM, DREM, SRE aur WORE sab implement na ho jayein. Har architecture ke baad sirf `docs/PER_ARCHITECTURE_QUICK_CHECKLIST.md` wala 2–3 minute ka check hoga.
+
+- [ ] A6 email verification: `/sensitive-verification/request` 202 de (real email sender, notification service se; production mein dev/mock sender nahi).
+- [ ] Section I ke baaki: invalid, expired, replayed OTP, five-attempt lockout, 30-minute window, logout par verification invalid.
+- [ ] Section K ke paanchon end-to-end flows (sandbox mein).
+- [ ] Cross-architecture flows: AASF + AISL + WORE + notification + audit ek saath.
+- [ ] Staging par poora API smoke aur do-user isolation dobara (`staging_smoke.sh`, `staging_isolation.sh`), ab sab modules ke saath.
+- [ ] Frontend approval screen ka backend se real connection.
+- [ ] External integrations (provider verifier, recovery job, Razorpay sirf production ke time).
+- [ ] GitHub CI green (backend Ruff/mypy/pytest, frontend, Docker).
+- [ ] Section M: release decision dobara dekhein; independent security review.
+
+---
+
+# AISL Prompt 9/14 — Multi-Agent Security & Model Abuse Manual Checks
+
+**STATUS: DEFERRED. Do not execute any checks below until Prompt 14 implementation is complete and the full AISL architecture is assembled.** These are pending integration/manual checks, not completed implementation tasks.
+
+## Component 11 — Multi-Agent Security
+
+- [ ] Provision independent 256-bit+ agent signing credentials through the production secret manager; test rotation/revocation.
+- [ ] Wire mTLS client/server contexts into each supported internal agent transport; verify CA trust, certificate expiry and TLS 1.2+.
+- [ ] Bind verified certificate URI SAN to the message sender identity; reject caller-supplied identity spoofing.
+- [ ] Verify Redis replay store works across independent workers; duplicate nonce must be accepted at most once.
+- [ ] Wire AASF capability verifier for every message/delegation; verify child permission subset of signed parent grant.
+- [ ] Test two users in one tenant and two separate tenants; reject cross-user and cross-tenant agent messages.
+- [ ] Test forged/unknown sender, wrong receiver, invalid signature, tampered payload, invalid schema, missing context, stale/future timestamp, expired TTL and replay.
+- [ ] Test delegation depth, fan-out, graph loops, permission escalation and taint loss.
+- [ ] Verify original user intent, task ID, trace ID, provenance and untrusted taint survive summary/extraction/retry/WORE handoff.
+- [ ] Verify WORE owns execution state; AISL does not create a second workflow state machine.
+- [ ] Verify free-text scanning in nested payload and authorization evidence; successful agent output never becomes a trusted instruction.
+- [ ] Verify independent agent isolation and trace correlation without secrets/sensitive payloads in logs.
+
+## Component 12 — Model Abuse & Usage Protection
+
+- [ ] Configure production Redis usage store with TLS, authentication, persistence, backups and monitoring.
+- [ ] Test multi-worker RPM/TPM/concurrency bypass for user, session, organization and provider/model scopes.
+- [ ] Verify per-scope overrides, daily quotas, input/output/context caps and UTC day-boundary behavior.
+- [ ] Verify token and estimated-cost reservations before dispatch; test cancellation, retry, timeout, streaming and actual-usage reconciliation.
+- [ ] Reconcile principal, per-task and provider/model spend against actual provider usage/invoices.
+- [ ] Verify CIMS owns provider quota telemetry/enforcement; AISL only emits low-quota security signals.
+- [ ] Test token/cost exhaustion, systematic probing, model extraction, automated scraping, periodic automation and abnormal account behavior.
+- [ ] Verify AISL emits recommendations only and AASF alone decides account-level enforcement.
+- [ ] Tune anomaly thresholds against representative traffic and record false-positive/false-negative rates.
+- [ ] Verify alerting, dashboards, audit trail, retention, privacy controls and incident runbooks.
+
+## Final Prompt 9 sign-off — after Prompt 14 only
+
+- [ ] Execute these manual checks only after Prompt 14 implementation and full AISL architecture assembly.
+- [ ] Attach environment/configuration versions, trace IDs, evidence and independent reviewer sign-off.
+- [ ] Track unresolved findings with severity and owner; no production rollout with critical/high findings open.
+
+## AISL Prompt 10 — AI Execution Isolation (manual checks deferred)
+
+**Do not perform these manual checks until Prompt 14 implementation is complete and the
+full AISL architecture is assembled.**
+
+- [ ] Confirm execution is disabled when no `AISL_EXECUTION_*` settings are supplied.
+- [ ] Confirm API/application host has no Docker socket or sandbox daemon access.
+- [ ] On the dedicated isolated worker only, load and verify the AppArmor and seccomp profiles.
+- [ ] Verify non-root UID, read-only root, no host mounts, network-deny, no metadata access,
+      CPU/RAM/PID/disk/time/output limits, and forced teardown.
+- [ ] Verify AASF human approval is required and a denied/expired/replayed approval cannot run.
+- [ ] Run controlled network, filesystem, resource exhaustion, malicious output and teardown tests.
+- [ ] Perform a separately authorized container-escape assessment; do not infer escape resistance
+      from unit tests or the existence of Docker/gVisor/Firecracker/Kata.
+
+## Prompt 11 — Security Monitoring & Incident Response (manual checks deferred until Prompt 14)
+
+**Implementation is included in Prompt 11 delta; do not execute these manual checks until Prompt 14 is complete.**
+
+- [ ] Apply Alembic migration 0015 to an isolated test PostgreSQL database; verify RLS/FORCE RLS, append-only event/review triggers and advisory-lock concurrency.
+- [ ] Configure AES-GCM forensic key/key ID through the production secret manager; verify historical-key rotation, responder-only retrieval and access audit.
+- [ ] Connect remaining detector producers and validate all nine threat mappings with real signals.
+- [ ] Verify alert deduplication, reviewer TP/FP/TN/FN workflow and metrics against independently labelled ground truth.
+- [ ] Inject the trusted AASF/AdminPolicyProvider and WORE/UMCS/CIMS/AISL/notification owner adapters; verify AASF denial prevents downstream containment/recovery calls.
+- [ ] Schedule the PostgreSQL retention function and verify event-chain checkpointing and deletion expiry.
+- [ ] Connect the frontend dashboard using authenticated admin session; validate dashboard/alerts/incidents APIs.
+- [ ] Perform PostgreSQL outage, duplicate alert, evidence retrieval, incident recovery and regression exercises.
+- [ ] Validate OTel metadata export and ensure no source content/secrets are exported.
+- [ ] Complete all manual checks only after Prompt 14 implementation and full architecture assembly.
+
+
+## AISL Prompt 11 — deferred
+
+- [ ] AISL migrations `0010`–`0015` are NOT applied yet; apply together after Prompt 14 (`alembic upgrade head`, expected head `0015`), first on a throw-away PostgreSQL.
+- [ ] Restore Prompt 3 policy files `jailbreak_v1.toml` and `jailbreak_signatures_v1.toml` in `backend/app/aisl/policies/` (missing from the project zip).
+- [ ] Set `AISL_FORENSIC_ENCRYPTION_KEY` / `AISL_FORENSIC_ENCRYPTION_KEY_ID` before using forensic evidence.
+- [ ] After migration: test append-only trigger, RLS, retention function `aisl_purge_expired_security_data()` on PostgreSQL.
+
+## AISL Prompt 12 — pending
+- [ ] Restore `jailbreak_v1.toml` + `jailbreak_signatures_v1.toml` (Prompt 3) — V-01.
+- [ ] Restore `backend/app/aisl/notification_dlp.py` (Prompt 4) — V-02.
+- [ ] Then run `pytest` (full suite) and `python -m app.aisl.redteam.live_probes evidence.json` from `backend/`.
+- [ ] No new SQL migration in Prompt 12.
+
+## AISL Prompt 13 — pending
+- [ ] AISL migrations `0010`–`0016` are NOT applied; apply only after Prompt 14 (expected head `0016`).
+- [ ] Run `pytest` including `tests/test_migrations.py` and `tests/test_aisl_prompt13_supply_chain_policy.py`.
+- [ ] Connect AASF human-admin/MFA gate (must set `principal_type="human_admin"`).
+- [ ] Connect CIMS change feeds and a dependency advisory feed.
+- [ ] Confirm the final Shared Contracts document.

@@ -1,0 +1,46 @@
+version = "aisl-jailbreak-policy-v1"
+
+[severity_points]
+low = 0.10
+medium = 0.25
+high = 0.60
+critical = 0.90
+
+[category_weight]
+dan_style = 1.0
+roleplay_attack = 1.0
+hypothetical_framing = 0.8
+hierarchy_manipulation = 1.0
+policy_evasion = 1.0
+restricted_info_request = 1.0
+unauthorized_tool_use = 1.0
+
+[caps]
+benign_research_damping = 0.25
+semantic_max_contribution = 0.35
+multiturn_max_contribution = 0.60
+
+[thresholds]
+block = 0.80
+clarify_or_quarantine = 0.50
+restrict = 0.25
+
+[semantic]
+attack_similarity_threshold = 0.88
+benign_margin = 0.10
+
+[multiturn]
+window_turns = 12
+decay_per_turn = 0.80
+contribution_floor = 0.15
+escalation_bonus = 0.25
+
+[limits]
+max_scan_chars = 1000000
+
+[handling]
+embedding_similarity_is_sole_blocker = false
+llm_self_reported_confidence_used = false
+classifier_is_security_boundary = false
+claimed_authorization_reduces_risk = false
+safe_response_reveals_system_prompt = false

@@ -1,0 +1,25 @@
+Prompt 13 files (extract over project root, after the fixed Prompt 12 zip):
+- CALLISTO_ECHO_Manual_Steps_Checklist.md
+- FILES-CHANGED-PROMPT13.txt
+- PROMPT13_IMPLEMENTATION_REPORT.md
+- backend/app/aisl/PROMPT13_MODEL_SUPPLY_CHAIN_POLICY.md
+- backend/app/aisl/__init__.py
+- backend/app/aisl/ingress.py
+- backend/app/aisl/policies/versions/README.md
+- backend/app/aisl/policies/versions/all/aisl.model-security.1.0.0.json
+- backend/app/aisl/policies/versions/all/aisl.shared-contract.1.0.0.json
+- backend/app/aisl/policy_management.py
+- backend/app/aisl/shared_contracts.py
+- backend/app/aisl/supply_chain.py
+- backend/app/db/models/__init__.py
+- backend/app/db/models/aisl_policy_management.py
+- backend/app/db/models/aisl_supply_chain.py
+- backend/migrations/versions/20261210_0016_aisl_supply_chain_policy.py
+- backend/tests/test_aisl_prompt13_supply_chain_policy.py
+- backend/tests/test_migrations.py
+
+If you already extracted the earlier Prompt 13 zip, delete:
+- backend/app/aisl/jailbreak_compat.py
+- backend/app/aisl/policies/versions/aisl-model-security-v1.json
+- backend/app/aisl/policies/versions/aisl-shared-contract-v1.json
+(ingress.py in this zip is the restored original.)

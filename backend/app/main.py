@@ -7,6 +7,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.aisl.aasf_adapter import AISLAASFProvider
+from app.aisl.runtime import build_aisl_gate, build_aisl_ingress
 from app.api.v1.router import api_router
 from app.auth.service import build_token_verifier
 from app.core.config import Settings, load_settings
@@ -20,6 +22,7 @@ from app.services.system import API_DESCRIPTION
 OPENAPI_TAGS = [
     {"name": "info", "description": "API metadata."},
     {"name": "health", "description": "Service health."},
+    {"name": "umcs", "description": "Owner-scoped memory and conversation context."},
     {"name": "auth", "description": "Supabase Auth: signup, login, logout and current user."},
     {
         "name": "browser-profiles",
@@ -51,12 +54,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.db_engine = None  # set by the lifespan when DATABASE_URL is configured
     app.state.db_session_factory = None
+    app.state.aisl_security_event_sink = None
+    app.state.aasf_admin_policy_provider = None
+    app.state.aisl_incident_adapters = None
     # Verifier is built eagerly (it does no I/O); the Supabase Auth HTTP client is created
     # by the lifespan because it needs an event loop to be closed cleanly.
     app.state.token_verifier = build_token_verifier(settings)
     app.state.supabase_auth = None
     # Inject a trusted AISL adapter during deployment; fail closed otherwise.
     app.state.aasf_aisl_provider = None
+    # Prompt 2: deterministic AISL ingress is available to source adapters/routes.
+    # It emits security signals only; AASF remains the authorization authority.
+    app.state.aisl_ingress = build_aisl_ingress()
+    app.state.aasf_aisl_provider = AISLAASFProvider(app.state.aisl_ingress)
+    # Prompt 3: jailbreak-aware ingress for external content + user-turn chat gate.
+    app.state.aisl_external_ingress = build_aisl_ingress(jailbreak_aware=True)
+    app.state.aisl_gate = build_aisl_gate()
 
     register_exception_handlers(app)
 

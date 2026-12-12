@@ -6,9 +6,9 @@ and use a composite foreign key ``(parent_id, user_id)`` so a child can never po
 parent owned by another user, even if application code is wrong.
 
 These tables hold ownership-relevant metadata only. They never hold third-party passwords,
-cookies, storage dumps or card data. Memory and Sensitive Vault storage boundaries belong to
-UMCS (not yet present in this repository); ``memory_records`` and ``sensitive_documents`` are
-minimal ownership anchors that UMCS can refine.
+cookies, storage dumps or card data. Memory and Sensitive Vault storage boundaries belong to UMCS; ``memory_records`` is the
+canonical long-term-memory table refined by UMCS, while ``sensitive_documents`` remains a
+separate existing ownership anchor.
 """
 
 import uuid
@@ -18,18 +18,24 @@ from typing import Any
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKeyConstraint,
+    Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, synonym
 
 from app.db.base import Base
+from app.umcs.identity import uuid7
 
 USER_OWNED_TABLES: tuple[str, ...] = (
     "profiles",
@@ -58,6 +64,14 @@ def _id() -> Any:
 
 def _owner() -> Any:
     return mapped_column(Uuid, nullable=False, index=True)
+
+
+def _default_tenant_id(context: Any) -> str:
+    params = context.get_current_parameters()
+    user_id = params.get("user_id")
+    if user_id is None:
+        raise ValueError("user_id is required to derive tenant_id.")
+    return str(user_id)
 
 
 class Profile(Base):
@@ -171,12 +185,147 @@ class ConnectedAccount(Base):
 
 
 class MemoryRecord(Base):
+    """Canonical UMCS long-term memory; this refines the original ownership anchor."""
+
     __tablename__ = "memory_records"
-    id: Mapped[uuid.UUID] = _id()
+    __table_args__ = (
+        UniqueConstraint(
+            "memory_id", "user_id", "tenant_id", name="uq_memory_records_memory_id_user_tenant"
+        ),
+        ForeignKeyConstraint(
+            ["vault_record_id", "user_id", "tenant_id"],
+            [
+                "umcs_sensitive_vault_records.id",
+                "umcs_sensitive_vault_records.user_id",
+                "umcs_sensitive_vault_records.tenant_id",
+            ],
+            ondelete="RESTRICT",
+            name="fk_memory_records_vault_owner",
+        ),
+        CheckConstraint(
+            "status IN ('ACTIVE','OUTDATED','ARCHIVED','DELETED','EXPIRED','CONFLICTED')",
+            name="status_valid",
+        ),
+        CheckConstraint("version_number > 0", name="version_positive"),
+        CheckConstraint("retention_class IN ('LONG_TERM','TEMPORARY')", name="retention_class_valid"),
+        CheckConstraint(
+            "sensitivity IS NULL OR sensitivity IN ('PUBLIC','INTERNAL','CONFIDENTIAL','SECRET')",
+            name="sensitivity_valid",
+        ),
+        CheckConstraint(
+            "trust_status IN ('UNVERIFIED','VERIFIED','QUARANTINED')",
+            name="trust_status_valid",
+        ),
+        CheckConstraint(
+            "importance IS NULL OR (importance >= 0 AND importance <= 1)",
+            name="importance_range",
+        ),
+        # Prompt 3 finalized vocabulary (migration 0020). Origin says WHERE content came from;
+        # it never implies trust. source_trust says how reliable that origin is.
+        CheckConstraint(
+            "origin_type IN ('USER','WEB','EMAIL','SYSTEM')",
+            name="origin_type_valid",
+        ),
+        CheckConstraint(
+            "source_trust IN ('VERIFIED','UNVERIFIED','BLOCKED')",
+            name="source_trust_valid",
+        ),
+        CheckConstraint(
+            "conflict_status IN ('NONE','OPEN','RESOLVED','DISMISSED')",
+            name="conflict_status_valid",
+        ),
+        CheckConstraint(
+            "embedding_status IN ('PENDING','READY','FAILED')",
+            name="embedding_status_valid",
+        ),
+        Index("ix_memory_records_owner_status", "user_id", "status"),
+        Index(
+            "ix_memory_records_owner_retention",
+            "user_id", "tenant_id", "retention_class", "retention_until",
+        ),
+        Index("ix_memory_records_owner_updated", "user_id", "updated_at"),
+        Index("ix_memory_records_user_task_ref", "user_id", "task_ref"),
+        Index("ix_memory_records_user_run_ref", "user_id", "run_ref"),
+        Index("ix_memory_records_content_hash_owner", "user_id", "content_sha256"),
+        # Prompt 7 (migration 0024): owner-scoped metadata filters for retrieval.
+        Index("ix_memory_records_owner_status_kind", "user_id", "tenant_id", "status", "kind"),
+        Index("ix_memory_records_owner_category", "user_id", "tenant_id", "category"),
+        Index("ix_memory_records_owner_origin", "user_id", "tenant_id", "origin_type"),
+        Index(
+            "uq_memory_records_user_idempotency",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
+    memory_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid7)
+    # Compatibility aliases for legacy internal callers; physical columns remain Prompt 1 names.
+    id: Mapped[uuid.UUID] = synonym("memory_id")
     user_id: Mapped[uuid.UUID] = _owner()
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, index=True, default=_default_tenant_id
+    )
     kind: Mapped[str] = mapped_column(String(50), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(80))
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
+    content_hash: Mapped[str | None] = synonym("content_sha256")
+    version_number: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    version: Mapped[int] = synonym("version_number")
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="ACTIVE", server_default="ACTIVE"
+    )
+    # USER / WEB / EMAIL / SYSTEM. Provenance of the content; never a trust signal on its own.
+    origin_type: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="USER", server_default="USER"
+    )
+    sensitivity: Mapped[str | None] = mapped_column(String(16))
+    # trust_status = AISL assessment of the CURRENT content version (reset on content change).
+    trust_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="UNVERIFIED", server_default="UNVERIFIED"
+    )
+    # source_trust = reliability of the SOURCE/origin (VERIFIED/UNVERIFIED/BLOCKED). Only AISL
+    # provenance verification may raise it to VERIFIED; it is reset on content change as well.
+    source_trust: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="UNVERIFIED", server_default="UNVERIFIED"
+    )
+    is_instruction_like: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    assessed_version: Mapped[int | None] = mapped_column(Integer)
+    provenance: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    taint: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    vault_record_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    task_ref: Mapped[str | None] = mapped_column(String(128))
+    run_ref: Mapped[str | None] = mapped_column(String(128))
+    source_ref: Mapped[str | None] = mapped_column(String(256))
+    embedding_ref: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    embedding_model: Mapped[str | None] = mapped_column(String(160))
+    embedding_version: Mapped[str | None] = mapped_column(String(80))
+    embedding_dimension: Mapped[int | None] = mapped_column(Integer)
+    embedded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    embedding_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="PENDING", server_default="PENDING"
+    )
+    importance: Mapped[float | None] = mapped_column(Float)
+    conflict_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="NONE", server_default="NONE"
+    )
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSON, nullable=False, default=dict
+    )
+    retention_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retention_class: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="LONG_TERM", server_default="LONG_TERM"
+    )
     created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PaymentRecord(Base):

@@ -1,0 +1,4 @@
+NEW  backend/migrations/versions/20261211_0017_aisl_retention_and_chain_integrity.py
+NEW  backend/tests/test_aisl_postgres_integration.py
+EDIT backend/tests/test_migrations.py   (head revision 0016 -> 0017)
+EDIT CALLISTO_ECHO_AISL_Final_Manual_Checklist.md

@@ -1,0 +1,27 @@
+# UMCS Prompt 5 — Changed and New Files (Rebased on callisto-echo.zip Prompts 1-4)
+# Migrations: 0022 only (NEW). Migration 0020 UNCHANGED.
+# Note: Migration 0020 is UNCHANGED from the base repository.
+
+CHANGED backend/app/api/v1/endpoints/umcs.py
+CHANGED backend/app/db/models/user_data.py
+CHANGED backend/app/umcs/PROMPT3_ADAPTER_CONTRACT.md
+CHANGED backend/app/umcs/README.md
+CHANGED backend/app/umcs/extraction.py
+CHANGED backend/app/umcs/lifecycle.py
+CHANGED backend/app/umcs/models.py
+CHANGED backend/app/umcs/repository.py
+CHANGED backend/app/umcs/schemas.py
+CHANGED backend/tests/test_migrations.py
+CHANGED backend/tests/test_rls_postgres.py
+CHANGED backend/tests/test_umcs_foundation.py
+CHANGED backend/tests/test_umcs_prompt2_identity_versioning.py
+CHANGED backend/tests/test_umcs_prompt3_extraction.py
+
+NEW     backend/app/umcs/PROMPT5_CIMS_EMBEDDING_CONTRACT.md
+NEW     backend/app/umcs/embedding_engine.py
+NEW     backend/migrations/versions/20261211_0022_umcs_embedding_engine.py
+NEW     backend/tests/test_umcs_prompt5_embedding_engine.py
+NEW     backend/tests/test_umcs_prompt5_postgres_pgvector.py
+NEW     UMCS_PROMPT5_IMPLEMENTATION_REPORT.md
+NEW     FILES-CHANGED-UMCS-PROMPT5.txt
+CHANGED .github/workflows/ci.yml  (postgres service image -> pgvector/pgvector:pg18)

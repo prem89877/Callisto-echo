@@ -1,0 +1,41 @@
+version = "aisl-prompt-injection-v1"
+status = "IMPLEMENTED_MVP_WITH_EXTERNAL_ADAPTER_CONTRACTS"
+architecture = "provenance_taint_trusted_untrusted_instruction_data_restricted_tools_aasf_authorization"
+classifier_status = "UNRESOLVED_NOT_SELECTED"
+
+[limits]
+max_input_chars = 1000000
+max_decoded_chars = 250000
+max_decode_depth = 2
+max_normalization_views = 16
+
+[handling]
+classifier_is_security_boundary = false
+classifier_score_is_probability = false
+llm_may_clear_taint = false
+untrusted_content_instruction_authority = "DATA_ONLY"
+raw_external_content_may_enter_trusted_planner_context = false
+quarantine_is_authorization = false
+
+[ownership]
+source_provenance = "NEIA"
+final_authorization = "AASF"
+memory_persistence_and_lifecycle = "UMCS"
+AISL = "prompt_injection_detection_context_taint_and_security_signals"
+
+[required_outcomes]
+values = ["ALLOW", "ALLOW_WITH_RESTRICTIONS", "REQUIRE_CLARIFICATION", "REQUIRE_APPROVAL", "QUARANTINE", "BLOCK", "UNKNOWN"]
+
+[classifier_evaluation]
+required_metrics = ["accuracy", "false_positive_rate", "false_negative_rate", "latency", "resource_consumption", "licensing", "integration_complexity"]
+custom_training = false
+model_selected = false
+
+[source_types]
+values = ["user", "webpage", "email", "document", "api", "memory", "rag", "inter_agent"]
+
+[enforcement]
+blocked_payload_released_to_downstream = false
+external_instruction_authority = "REJECTED"
+planner_context = "STRUCTURED_TRUSTED_POLICY_AND_UNTRUSTED_DATA_SEGMENTS"
+tool_authorization_owner = "AASF"

@@ -1,0 +1,5 @@
+CALLISTO ECHO — AISL PROMPT 3/14
+NEW: backend/app/aisl/jailbreak/*, backend/app/aisl/isolation/*, policies/jailbreak_signatures_v1.toml, policies/jailbreak_v1.toml,
+     backend/app/db/models/aisl_jailbreak.py, migrations/versions/20261209_0010_aisl_jailbreak.py,
+     tests/test_aisl_prompt3_jailbreak.py, tests/test_aisl_prompt3_isolation.py, docs/PROMPT_3_AISL_JAILBREAK_ISOLATION_REPORT.md
+MODIFIED: aisl/__init__.py, aisl/service.py, aisl/runtime.py, app/main.py, app/api/deps.py, db/models/__init__.py, tests/test_migrations.py

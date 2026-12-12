@@ -19,6 +19,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 
+def _tenant_from_user(context: Any) -> str:
+    """MVP tenant model: tenant_id is the owning user's UUID (no cross-user tenants)."""
+    user_id = context.get_current_parameters().get("user_id")
+    if user_id is None:
+        raise ValueError("user_id is required to derive tenant_id.")
+    return str(user_id)
+
+
 class EmailOtpChallenge(Base):
     __tablename__ = "email_otp_challenges"
     __table_args__ = (CheckConstraint("attempts >= 0 AND attempts <= 5", name="attempts_range"),)
@@ -76,6 +84,9 @@ class DataClassificationRecord(Base):
             name="classification_canonical"),)
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
+    tenant_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, index=True, default=_tenant_from_user
+    )
     resource_type: Mapped[str] = mapped_column(String(80), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(128), nullable=False)
     classification: Mapped[str] = mapped_column(String(16), nullable=False)

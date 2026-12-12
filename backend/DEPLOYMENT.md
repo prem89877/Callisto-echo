@@ -43,6 +43,24 @@ Set secrets in your hosting platform's secret manager; do not bake `.env` files 
 | `AUTH_JWT_LEEWAY_SECONDS` | `10` | JWT clock skew tolerance |
 | `AUTH_VERIFY_SESSION_REMOTE` | `false` | Ask Supabase to validate active session on protected requests |
 
+### UMCS Context Assembly (Prompt 8)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `UMCS_CONTEXT_DEFAULT_MODEL` | `default` | Model id used when the client does not specify one |
+| `UMCS_CONTEXT_DEFAULT_BUDGET_TOKENS` | `32000` | Default token budget per assembly request |
+| `UMCS_CONTEXT_RESERVED_SYSTEM_TOKENS` | `4000` | Tokens reserved for system instructions |
+| `UMCS_CONTEXT_RESERVED_USER_TOKENS` | `2000` | Tokens reserved for the user command |
+| `UMCS_CONTEXT_CHARS_PER_TOKEN_APPROX` | `4` | Conservative chars-per-token estimate |
+| `UMCS_CONTEXT_REQUIRE_VERIFIED_MODEL` | `false` | Refuse to serve unverified models when true |
+
+**Unverified-quota warning:** the historical Gemini model names and limits
+recorded in the planning document (3.8 Flash / 3.6 Flash / 3 Flash / 2.5 Flash
+with RPM 5, TPM 250 000, RPD 20) are marked **UNVERIFIED** in the model
+registry. Validate each value against current official Google documentation
+before enabling them in production. Context-window capacity and API quotas
+(RPM/TPM/RPD) are distinct and may differ per model.
+
 `APP_ENV` should be set in the process environment so the matching `.env.<APP_ENV>` file is selected. Process environment variables take precedence over `.env.<APP_ENV>`, which takes precedence over `.env`. Only example env files are committed. Production requires a valid PostgreSQL URL with SSL and explicit HTTPS frontend origins. Never commit real credentials.
 
 ## Local development
@@ -107,6 +125,31 @@ python -m compileall -q app run.py
 - Production docs are disabled by default. Set `API_DOCS_ENABLED=true` only if public API schema exposure is approved.
 - If requests report the wrong scheme/client address behind a proxy, verify proxy header forwarding and narrow `UVICORN_FORWARDED_ALLOW_IPS` to trusted proxies.
 - Graceful shutdown allows in-flight work to finish up to `UVICORN_GRACEFUL_SHUTDOWN_SECONDS`; the app lifespan closes Supabase HTTP and SQLAlchemy resources.
+
+## Prompt 7 — Retrieval Performance Tuning
+
+### pgvector Configuration
+- HNSW index: `ix_umcs_embeddings_vector_hnsw` (cosine, 1536-dim)
+- Default `ef_search`: 40 (configurable via `UMCS_RETRIEVAL_DEFAULT_EF_SEARCH`)
+- Max `ef_search`: 400 (configurable via `UMCS_RETRIEVAL_MAX_EF_SEARCH`)
+- Iterative scan: enabled by default (`UMCS_RETRIEVAL_ITERATIVE_SCAN_ENABLED`)
+
+### Composite Indexes (Migration 0024)
+- `ix_memory_records_owner_status_kind`: owner + status + kind
+- `ix_memory_records_owner_category`: owner + category
+- `ix_memory_records_owner_origin`: owner + origin_type
+- Exact match reuses the existing `ix_memory_records_content_hash_owner` (owner + content_sha256); no btree on raw `content` (up to 20,000 chars)
+
+### Timeout Configuration
+- Default retrieval timeout: 5s (`UMCS_RETRIEVAL_DEFAULT_TIMEOUT_SECONDS`)
+- Max allowed: 30s
+- Prevents runaway queries under load
+
+### Tuning Recommendations
+- Increase `ef_search` for better recall at cost of latency
+- Disable iterative scan for low-latency requirements
+- Adjust `min_similarity` threshold based on embedding quality
+- Monitor `elapsed_ms` and `scanned_candidates` metrics
 
 ## Deployment status
 

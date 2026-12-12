@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
+from app.aisl.security_monitoring import PostgresAISLEventSink
 from app.auth.supabase_client import SupabaseAuthClient
 from app.db.engine import create_engine
 from app.db.session import create_session_factory
@@ -29,6 +30,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_engine(settings)
         app.state.db_engine = engine
         app.state.db_session_factory = create_session_factory(engine)
+        event_sink = PostgresAISLEventSink(app.state.db_session_factory)
+        app.state.aisl_security_event_sink = event_sink
+        for ingress_name in ("aisl_ingress", "aisl_external_ingress"):
+            ingress = getattr(app.state, ingress_name, None)
+            if ingress is not None:
+                ingress.orchestrator.event_sink = event_sink
+        gate = getattr(app.state, "aisl_gate", None)
+        if gate is not None:
+            gate.event_sink = event_sink
         logger.info("Database engine ready: %s", settings.database_url_safe)
     else:
         logger.warning("DATABASE_URL is not set; database features are unavailable.")
@@ -60,5 +70,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await engine.dispose()
             app.state.db_engine = None
             app.state.db_session_factory = None
+            app.state.aisl_security_event_sink = None
             logger.info("Database engine disposed")
         logger.info("Shutting down %s", settings.app_name)

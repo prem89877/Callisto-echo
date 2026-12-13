@@ -3,6 +3,7 @@
 This module stores notification *requests*, never deliveries. SREM owns delivery;
 CIMS owns provider adapters. All records are user scoped and contain opaque references only.
 """
+
 import uuid
 from datetime import datetime
 from typing import Any
@@ -28,14 +29,18 @@ class AASFNotificationIntent(Base):
     __tablename__ = "aasf_notification_intents"
     __table_args__ = (
         UniqueConstraint("user_id", "event_id", name="uq_aasf_notification_event_user"),
-        UniqueConstraint("user_id", "idempotency_key",
-                         name="uq_aasf_notification_idempotency_user"),
+        UniqueConstraint(
+            "user_id", "idempotency_key", name="uq_aasf_notification_idempotency_user"
+        ),
         Index("ix_aasf_notification_business_reference", "user_id", "business_reference"),
-        CheckConstraint("priority_class IN ('P0','P1','P2','P3')",
-                        name="ck_aasf_notification_priority"),
         CheckConstraint(
-                "status IN ('PENDING','DISPATCHING','ACKNOWLEDGED','UNCERTAIN','QUARANTINED',"
-                "'CANCELLED','SUPERSEDED','EXPIRED')", name="ck_aasf_notification_status"),
+            "priority_class IN ('P0','P1','P2','P3')", name="ck_aasf_notification_priority"
+        ),
+        CheckConstraint(
+            "status IN ('PENDING','DISPATCHING','ACKNOWLEDGED','UNCERTAIN','QUARANTINED',"
+            "'CANCELLED','SUPERSEDED','EXPIRED')",
+            name="ck_aasf_notification_status",
+        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
@@ -62,14 +67,20 @@ class AASFNotificationIntent(Base):
     cancellation_reason: Mapped[str | None] = mapped_column(String(240))
     supersedes_event_id: Mapped[str | None] = mapped_column(String(128))
     superseded_by_event_id: Mapped[str | None] = mapped_column(String(128))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
-                                                 nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
 
 class NotificationDeliveryFeedback(Base):
     __tablename__ = "aasf_notification_delivery_feedback"
-    __table_args__ = (CheckConstraint(
+    __table_args__ = (
+        CheckConstraint(
             "state IN ('ACCEPTED','PROVIDER_ACCEPTED','FAILED_FINAL','SUPPRESSED','EXPIRED',"
-            "'CANCELLED')", name="ck_aasf_notification_feedback_state"),)
+            "'CANCELLED')",
+            name="ck_aasf_notification_feedback_state",
+        ),
+    )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     event_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
@@ -77,6 +88,7 @@ class NotificationDeliveryFeedback(Base):
     provider_reference: Mapped[str | None] = mapped_column(String(128))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     informational_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
 
 class SecurityConsent(Base):
     __tablename__ = "security_consents"
@@ -89,6 +101,7 @@ class SecurityConsent(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     source: Mapped[str] = mapped_column(String(40), nullable=False)
     consent_event_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, default=uuid.uuid4)
+
 
 class AdministrativeAccessEvent(Base):
     __tablename__ = "administrative_access_events"
@@ -105,11 +118,14 @@ class AdministrativeAccessEvent(Base):
     approval_reference: Mapped[str | None] = mapped_column(String(128))
     access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+
 class SecurityAuditEvent(Base):
     """Structured user audit envelope; details are sanitized by the audit service."""
+
     __tablename__ = "security_audit_events"
-    __table_args__ = (UniqueConstraint("user_id", "event_sequence",
-                                       name="uq_security_audit_user_sequence"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "event_sequence", name="uq_security_audit_user_sequence"),
+    )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False, index=True)
     event_sequence: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -129,6 +145,7 @@ class SecurityAuditEvent(Base):
     retention_policy_version: Mapped[str | None] = mapped_column(String(64))
     details: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
 
 class AASFNotificationTypeRegistry(Base):
     __tablename__ = "aasf_notification_type_registry"

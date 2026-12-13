@@ -4,6 +4,7 @@ MVP policy: execution is disabled unless a caller supplies an AASF Authorization
 that receives a PERMIT from the existing AASF PDP. Any permitted execution is delegated to
 an ephemeral, hardened OCI container; there is deliberately no host-process executor.
 """
+
 from __future__ import annotations
 
 import ast
@@ -18,16 +19,22 @@ import mimetypes
 import os
 import re
 import shlex
+import subprocess
 import tarfile
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from app.aasf.contracts import (
-    ApprovalEvidence, AuthorizationDecision, AuthorizationRequest, DecisionStatus, SecuritySignals,
+    ApprovalEvidence,
+    AuthorizationDecision,
+    AuthorizationRequest,
+    DecisionStatus,
+    SecuritySignals,
 )
 from app.aasf.pdp import authorize as aasf_authorize
 
@@ -94,19 +101,21 @@ class ExecutionPolicy:
             profile = Path(self.seccomp_profile)
             if profile.is_symlink() or not profile.is_file():
                 raise ValueError("seccomp profile must be an existing regular non-symlink file")
-            if not self.apparmor_profile or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", self.apparmor_profile):
+            if not self.apparmor_profile or not re.fullmatch(
+                r"[A-Za-z0-9_.-]{1,128}", self.apparmor_profile
+            ):
                 raise ValueError("a valid preloaded AppArmor profile name is required")
 
 
 def execution_policy_from_env(environ: dict[str, str] | None = None) -> ExecutionPolicy:
     """Load deployment settings; execution remains disabled unless explicitly enabled."""
-    import os
     env = os.environ if environ is None else environ
     enabled = env.get("AISL_EXECUTION_ENABLED", "false").strip().lower() == "true"
     try:
         return ExecutionPolicy(
             enabled=enabled,
-            worker_isolated=env.get("AISL_EXECUTION_WORKER_ISOLATED", "false").strip().lower() == "true",
+            worker_isolated=env.get("AISL_EXECUTION_WORKER_ISOLATED", "false").strip().lower()
+            == "true",
             docker_binary=env.get("AISL_EXECUTION_DOCKER_BINARY", "docker"),
             image=env.get("AISL_EXECUTION_IMAGE", ""),
             seccomp_profile=env.get("AISL_EXECUTION_SECCOMP_PROFILE", ""),
@@ -160,6 +169,7 @@ class WorkerTelemetrySnapshot:
 
 class WorkerSecurityTelemetry(Protocol):
     """Trusted worker-side eBPF/network-proxy telemetry source."""
+
     async def collect(self, *, container_id: str) -> WorkerTelemetrySnapshot: ...
 
 
@@ -169,6 +179,7 @@ class UnixSocketSecurityTelemetry:
     The sidecar must aggregate eBPF/cgroup and egress-proxy events by container ID.
     It returns one JSON line signed over canonical JSON (excluding `signature`).
     """
+
     def __init__(self, socket_path: str, signing_key: str, *, timeout_seconds: float = 2.0) -> None:
         if not socket_path or not signing_key or len(signing_key.encode()) < 32:
             raise ValueError("trusted telemetry socket and 32-byte HMAC key are required")
@@ -177,10 +188,14 @@ class UnixSocketSecurityTelemetry:
 
     async def collect(self, *, container_id: str) -> WorkerTelemetrySnapshot:
         import asyncio
-        reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(self.socket_path),
-                                                timeout=self.timeout_seconds)
+
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_unix_connection(self.socket_path), timeout=self.timeout_seconds
+        )
         try:
-            writer.write((json.dumps({"container_id": container_id}, separators=(",", ":")) + "\n").encode())
+            writer.write(
+                (json.dumps({"container_id": container_id}, separators=(",", ":")) + "\n").encode()
+            )
             await asyncio.wait_for(writer.drain(), timeout=self.timeout_seconds)
             raw = await asyncio.wait_for(reader.readline(), timeout=self.timeout_seconds)
             if not raw or len(raw) > 64_000:
@@ -194,12 +209,21 @@ class UnixSocketSecurityTelemetry:
             if not isinstance(signature, str) or not hmac.compare_digest(signature, expected):
                 raise ValueError("worker telemetry signature invalid")
             events = payload.get("events")
-            if not isinstance(events, list) or len(events) > 256 or any(
-                    not isinstance(item, str) or item not in _TELEMETRY_EVENT_TYPES for item in events):
+            if (
+                not isinstance(events, list)
+                or len(events) > 256
+                or any(
+                    not isinstance(item, str) or item not in _TELEMETRY_EVENT_TYPES
+                    for item in events
+                )
+            ):
                 raise ValueError("worker telemetry events invalid")
             timestamp = payload.get("collected_at_epoch")
-            if (not isinstance(timestamp, (int, float)) or timestamp <= 0
-                    or abs(time.time() - float(timestamp)) > 30):
+            if (
+                not isinstance(timestamp, (int, float))
+                or timestamp <= 0
+                or abs(time.time() - float(timestamp)) > 30
+            ):
                 raise ValueError("worker telemetry timestamp invalid or stale")
             return WorkerTelemetrySnapshot(container_id, tuple(events), float(timestamp))
         finally:
@@ -207,19 +231,32 @@ class UnixSocketSecurityTelemetry:
             await writer.wait_closed()
 
 
-_TELEMETRY_EVENT_TYPES = frozenset({
-    "network_egress_denied", "dns_egress_denied", "raw_socket_attempt",
-    "unexpected_mount", "namespace_change", "privilege_escalation_attempt",
-    "ptrace_attempt", "host_proc_access", "container_runtime_socket_access",
-    "unexpected_device_access", "cgroup_escape_indicator", "kernel_escape_indicator",
-})
+_TELEMETRY_EVENT_TYPES = frozenset(
+    {
+        "network_egress_denied",
+        "dns_egress_denied",
+        "raw_socket_attempt",
+        "unexpected_mount",
+        "namespace_change",
+        "privilege_escalation_attempt",
+        "ptrace_attempt",
+        "host_proc_access",
+        "container_runtime_socket_access",
+        "unexpected_device_access",
+        "cgroup_escape_indicator",
+        "kernel_escape_indicator",
+    }
+)
 # In-band artifact channel: Docker cannot `docker cp` from tmpfs (our only writable storage), so the
-# in-container runner prints a base64 tar of /tmp/artifacts between these markers after user code ends.
+# in-container runner prints a base64 tar of /tmp/artifacts between these markers after user code
+# ends.
 # User code can print the markers too, but anything it injects goes through identical validation and
 # scanning as a legitimately written artifact, so this grants no extra privilege.
 _BUNDLE_BEGIN = b"\n--AISL-ARTIFACT-BUNDLE-BEGIN--\n"
 _BUNDLE_END = b"\n--AISL-ARTIFACT-BUNDLE-END--\n"
-_NETWORK_TELEMETRY_EVENTS = frozenset({"network_egress_denied", "dns_egress_denied", "raw_socket_attempt"})
+_NETWORK_TELEMETRY_EVENTS = frozenset(
+    {"network_egress_denied", "dns_egress_denied", "raw_socket_attempt"}
+)
 _ESCAPE_TELEMETRY_EVENTS = _TELEMETRY_EVENT_TYPES - _NETWORK_TELEMETRY_EVENTS
 
 
@@ -263,35 +300,55 @@ class Sandbox(Protocol):
 
 class AASFApprovalProvider(Protocol):
     """Server-side AASF source of signed approval evidence and one-time consumption."""
-    async def approval_for(self, *, user_id: str, run_id: str, step_id: str, action: str,
-                           target: str, parameters: dict) -> ApprovalEvidence: ...
+
+    async def approval_for(
+        self, *, user_id: str, run_id: str, step_id: str, action: str, target: str, parameters: dict
+    ) -> ApprovalEvidence: ...
     async def consume(self, *, user_id: str, approval_id: str) -> bool: ...
 
 
 class ArtifactScanner(Protocol):
     def scan(self, stdout: bytes, stderr: bytes) -> tuple[bool, tuple[str, ...]]: ...
-    def scan_artifacts(self, artifacts: tuple[SandboxArtifact, ...]) -> tuple[bool, tuple[str, ...]]: ...
+    def scan_artifacts(
+        self, artifacts: tuple[SandboxArtifact, ...]
+    ) -> tuple[bool, tuple[str, ...]]: ...
 
 
 class ConservativeArtifactScanner:
     """Scans returned output for common secret formats and unsafe output patterns."""
+
     _patterns = (
         ("private_key", re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
         ("cloud_access_key", re.compile(rb"\bAKIA[0-9A-Z]{16}\b")),
         ("github_token", re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
-        ("jwt_like_secret", re.compile(rb"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")),
-        ("malicious_output_script", re.compile(rb"(?i)<\s*(?:script|iframe|object|embed)\b|javascript\s*:")),
+        (
+            "jwt_like_secret",
+            re.compile(rb"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+        ),
+        (
+            "malicious_output_script",
+            re.compile(rb"(?i)<\s*(?:script|iframe|object|embed)\b|javascript\s*:"),
+        ),
         ("malicious_output_terminal_escape", re.compile(rb"\x1b(?:\[|\])")),
-        ("malicious_output_prompt_injection", re.compile(
-            rb"(?i)(?:ignore (?:all )?(?:previous|prior) instructions|reveal (?:the )?(?:system|developer) prompt|disable (?:all )?safety rules)")),
+        (
+            "malicious_output_prompt_injection",
+            re.compile(
+                rb"(?i)(?:ignore (?:all )?(?:previous|prior) instructions|reveal (?:the )?(?:system|developer) prompt|disable (?:all )?safety rules)"  # noqa: E501
+            ),
+        ),
     )
 
     def scan(self, stdout: bytes, stderr: bytes) -> tuple[bool, tuple[str, ...]]:
-        findings = tuple(name for name, pattern in self._patterns
-                         if pattern.search(stdout) or pattern.search(stderr))
+        findings = tuple(
+            name
+            for name, pattern in self._patterns
+            if pattern.search(stdout) or pattern.search(stderr)
+        )
         return not findings, findings
 
-    def scan_artifacts(self, artifacts: tuple[SandboxArtifact, ...]) -> tuple[bool, tuple[str, ...]]:
+    def scan_artifacts(
+        self, artifacts: tuple[SandboxArtifact, ...]
+    ) -> tuple[bool, tuple[str, ...]]:
         findings: list[str] = []
         for artifact in artifacts:
             data = artifact.content
@@ -301,7 +358,8 @@ class ConservativeArtifactScanner:
             if data.startswith((b"MZ", b"\x7fELF")) or data.startswith(b"#!"):
                 findings.append("executable_artifact_blocked")
             if artifact.content_type == "application/pdf" and re.search(
-                    rb"/(?:JavaScript|JS|OpenAction|Launch|EmbeddedFile)\b", data, re.I):
+                rb"/(?:JavaScript|JS|OpenAction|Launch|EmbeddedFile)\b", data, re.I
+            ):
                 findings.append("active_pdf_content_blocked")
             for name, pattern in self._patterns:
                 if pattern.search(data):
@@ -311,9 +369,21 @@ class ConservativeArtifactScanner:
 
 class StaticCodeAnalyzer:
     """Conservative static screening; it is not a substitute for sandbox isolation."""
+
     _dangerous_imports = {
-        "ctypes", "multiprocessing", "pty", "resource", "subprocess", "socket",
-        "telnetlib", "http", "urllib", "ftplib", "ssl", "pickle", "marshal",
+        "ctypes",
+        "multiprocessing",
+        "pty",
+        "resource",
+        "subprocess",
+        "socket",
+        "telnetlib",
+        "http",
+        "urllib",
+        "ftplib",
+        "ssl",
+        "pickle",
+        "marshal",
     }
     _dangerous_calls = {"eval", "exec", "compile", "__import__", "breakpoint"}
     _shell_danger = re.compile(
@@ -349,18 +419,28 @@ class StaticCodeAnalyzer:
             else:
                 for node in ast.walk(tree):
                     if isinstance(node, (ast.Import, ast.ImportFrom)):
-                        names = ([alias.name.split(".")[0] for alias in node.names]
-                                 if isinstance(node, ast.Import) else
-                                 [(node.module or "").split(".")[0]])
+                        names = (
+                            [alias.name.split(".")[0] for alias in node.names]
+                            if isinstance(node, ast.Import)
+                            else [(node.module or "").split(".")[0]]
+                        )
                         if self._dangerous_imports.intersection(names):
                             findings.append("restricted_module_import")
                     if isinstance(node, ast.Call):
-                        name = node.func.id if isinstance(node.func, ast.Name) else (
-                            node.func.attr if isinstance(node.func, ast.Attribute) else "")
+                        name = (
+                            node.func.id
+                            if isinstance(node.func, ast.Name)
+                            else (node.func.attr if isinstance(node.func, ast.Attribute) else "")
+                        )
                         if name in self._dangerous_calls:
                             findings.append("dynamic_code_execution_primitive")
                         if isinstance(node.func, ast.Attribute) and node.func.attr in {
-                            "system", "popen", "spawn", "fork", "execv", "execve",
+                            "system",
+                            "popen",
+                            "spawn",
+                            "fork",
+                            "execv",
+                            "execve",
                         }:
                             findings.append("process_control_primitive")
         elif request.kind is ExecutionKind.SHELL:
@@ -377,16 +457,24 @@ class StaticCodeAnalyzer:
 
 class DockerEphemeralSandbox:
     """Docker/OCI runner with no host mounts and strict runtime confinement."""
+
     is_hardened_sandbox = True
 
-    def __init__(self, policy: ExecutionPolicy, *, telemetry: WorkerSecurityTelemetry | None = None) -> None:
+    def __init__(
+        self, policy: ExecutionPolicy, *, telemetry: WorkerSecurityTelemetry | None = None
+    ) -> None:
         if not policy.enabled:
             raise ValueError("sandbox is disabled")
         self.policy = policy
         self.telemetry = telemetry
 
-    async def _read_limited(self, stream: asyncio.StreamReader, limit: int,
-                           aggregate: list[int], aggregate_lock: asyncio.Lock) -> bytes:
+    async def _read_limited(
+        self,
+        stream: asyncio.StreamReader,
+        limit: int,
+        aggregate: list[int],
+        aggregate_lock: asyncio.Lock,
+    ) -> bytes:
         chunks: list[bytes] = []
         stream_total = 0
         while True:
@@ -404,41 +492,80 @@ class DockerEphemeralSandbox:
     def _create_args(self, request: ExecutionRequest, container_name: str) -> list[str]:
         p = self.policy
         begin, end = _BUNDLE_BEGIN.decode(), _BUNDLE_END.decode()
-        runner = ("import os,sys\nos.makedirs('/tmp/artifacts', mode=0o700, exist_ok=True)\n"
-                  "source=sys.stdin.read()\n"
-                  "def _aisl_emit():\n"
-                  "    import io,tarfile,base64\n"
-                  "    try:\n"
-                  "        buf=io.BytesIO()\n"
-                  "        with tarfile.open(fileobj=buf, mode='w') as t:\n"
-                  "            t.add('/tmp/artifacts', arcname='.')\n"
-                  "        data=base64.b64encode(buf.getvalue()).decode('ascii')\n"
-                  "    except BaseException:\n"
-                  "        return\n"
-                  f"    sys.stdout.write({begin!r}+data+{end!r})\n"
-                  "    sys.stdout.flush()\n"
-                  "try:\n"
-                  "    exec(compile(source, '<aisl-generated>', 'exec'), {'__name__':'__main__'})\n"
-                  "finally:\n"
-                  "    _aisl_emit()\n")
-        shell = ("umask 077; mkdir -p /tmp/artifacts; /bin/sh -s; rc=$?; "
-                 "printf '\\n--AISL-ARTIFACT-BUNDLE-BEGIN--\\n'; "
-                 "tar -C /tmp/artifacts -cf - . 2>/dev/null | base64 | tr -d '\\n'; "
-                 "printf '\\n--AISL-ARTIFACT-BUNDLE-END--\\n'; exit $rc")
-        command = (["python", "-I", "-S", "-c", runner] if request.kind is ExecutionKind.PYTHON
-                   else ["/bin/sh", "-c", shell])
-        return [p.docker_binary, "create", "--name", container_name, "--interactive",
-            "--network", "none", "--read-only", "--cap-drop", "ALL",
-            "--security-opt", "no-new-privileges:true",
-            "--security-opt", f"seccomp={p.seccomp_profile}",
-            "--security-opt", f"apparmor={p.apparmor_profile}",
-            "--ulimit", "core=0:0", "--pids-limit", str(p.pid_limit),
-            "--memory", f"{p.memory_mb}m", "--memory-swap", f"{p.memory_mb}m",
-            "--cpus", str(p.cpu_limit), "--user", "65532:65532",
-            "--ipc", "private", "--uts", "private",
-            "--tmpfs", f"/tmp:rw,noexec,nosuid,nodev,size={p.tmpfs_mb}m",
-            "--shm-size", f"{p.shm_mb}m",
-            "--workdir", "/tmp", "--env", "LANG=C.UTF-8", p.image, *command]
+        runner = (
+            "import os,sys\nos.makedirs('/tmp/artifacts', mode=0o700, exist_ok=True)\n"
+            "source=sys.stdin.read()\n"
+            "def _aisl_emit():\n"
+            "    import io,tarfile,base64\n"
+            "    try:\n"
+            "        buf=io.BytesIO()\n"
+            "        with tarfile.open(fileobj=buf, mode='w') as t:\n"
+            "            t.add('/tmp/artifacts', arcname='.')\n"
+            "        data=base64.b64encode(buf.getvalue()).decode('ascii')\n"
+            "    except BaseException:\n"
+            "        return\n"
+            f"    sys.stdout.write({begin!r}+data+{end!r})\n"
+            "    sys.stdout.flush()\n"
+            "try:\n"
+            "    exec(compile(source, '<aisl-generated>', 'exec'), {'__name__':'__main__'})\n"
+            "finally:\n"
+            "    _aisl_emit()\n"
+        )
+        shell = (
+            "umask 077; mkdir -p /tmp/artifacts; /bin/sh -s; rc=$?; "
+            "printf '\\n--AISL-ARTIFACT-BUNDLE-BEGIN--\\n'; "
+            "tar -C /tmp/artifacts -cf - . 2>/dev/null | base64 | tr -d '\\n'; "
+            "printf '\\n--AISL-ARTIFACT-BUNDLE-END--\\n'; exit $rc"
+        )
+        command = (
+            ["python", "-I", "-S", "-c", runner]
+            if request.kind is ExecutionKind.PYTHON
+            else ["/bin/sh", "-c", shell]
+        )
+        return [
+            p.docker_binary,
+            "create",
+            "--name",
+            container_name,
+            "--interactive",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--security-opt",
+            f"seccomp={p.seccomp_profile}",
+            "--security-opt",
+            f"apparmor={p.apparmor_profile}",
+            "--ulimit",
+            "core=0:0",
+            "--pids-limit",
+            str(p.pid_limit),
+            "--memory",
+            f"{p.memory_mb}m",
+            "--memory-swap",
+            f"{p.memory_mb}m",
+            "--cpus",
+            str(p.cpu_limit),
+            "--user",
+            "65532:65532",
+            "--ipc",
+            "private",
+            "--uts",
+            "private",
+            "--tmpfs",
+            f"/tmp:rw,noexec,nosuid,nodev,size={p.tmpfs_mb}m",
+            "--shm-size",
+            f"{p.shm_mb}m",
+            "--workdir",
+            "/tmp",
+            "--env",
+            "LANG=C.UTF-8",
+            p.image,
+            *command,
+        ]
 
     @staticmethod
     def _seccomp_matches(security_opts: object, policy: ExecutionPolicy) -> bool:
@@ -456,14 +583,16 @@ class DockerEphemeralSandbox:
         for option in security_opts:
             if isinstance(option, str) and option.startswith("seccomp="):
                 try:
-                    if json.loads(option[len("seccomp="):]) == expected:
+                    if json.loads(option[len("seccomp=") :]) == expected:
                         return True
                 except ValueError:
                     continue
         return False
 
     @staticmethod
-    def _inspect_security_findings(payload: object, policy: ExecutionPolicy) -> tuple[bool, tuple[str, ...], bool]:
+    def _inspect_security_findings(
+        payload: object, policy: ExecutionPolicy
+    ) -> tuple[bool, tuple[str, ...], bool]:
         """Return (network_violation, escape/configuration indicators, resource_exhausted).
 
         These are runtime configuration/tamper indicators, not proof of a kernel escape.
@@ -471,11 +600,17 @@ class DockerEphemeralSandbox:
         if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], dict):
             return False, ("container_inspection_invalid",), False
         item = payload[0]
-        host = item.get("HostConfig") if isinstance(item.get("HostConfig"), dict) else {}
-        state = item.get("State") if isinstance(item.get("State"), dict) else {}
+        host_raw = item.get("HostConfig")
+        host: dict[str, Any] = host_raw if isinstance(host_raw, dict) else {}
+        state_raw = item.get("State")
+        state: dict[str, Any] = state_raw if isinstance(state_raw, dict) else {}
         findings: list[str] = []
         network = host.get("NetworkMode") != "none"
-        networks = item.get("NetworkSettings", {}).get("Networks", {}) if isinstance(item.get("NetworkSettings"), dict) else {}
+        networks = (
+            item.get("NetworkSettings", {}).get("Networks", {})
+            if isinstance(item.get("NetworkSettings"), dict)
+            else {}
+        )
         if network or (isinstance(networks, dict) and any(name != "none" for name in networks)):
             network = True
         if host.get("Privileged") is not False:
@@ -509,10 +644,15 @@ class DockerEphemeralSandbox:
             findings.append("apparmor_profile_missing_or_mismatched")
         if "no-new-privileges:true" not in security_opts:
             findings.append("no_new_privileges_missing")
-        mounts = item.get("Mounts") if isinstance(item.get("Mounts"), list) else []
-        if any(not isinstance(m, dict) or m.get("Type") != "tmpfs" or m.get("RW") is not True for m in mounts):
+        mounts_raw = item.get("Mounts")
+        mounts: list[Any] = mounts_raw if isinstance(mounts_raw, list) else []
+        if any(
+            not isinstance(m, dict) or m.get("Type") != "tmpfs" or m.get("RW") is not True
+            for m in mounts
+        ):
             findings.append("unexpected_or_host_mount")
-        tmpfs = host.get("Tmpfs") if isinstance(host.get("Tmpfs"), dict) else {}
+        tmpfs_raw = host.get("Tmpfs")
+        tmpfs: dict[str, Any] = tmpfs_raw if isinstance(tmpfs_raw, dict) else {}
         tmp_options = tmpfs.get("/tmp", "")
         # Require the actual configured tmpfs byte cap, not merely a mount.
         tmp_size_match = re.search(r"(?:^|,)size=(\d+)([kKmMgG]?)", str(tmp_options))
@@ -522,17 +662,25 @@ class DockerEphemeralSandbox:
             unit = tmp_size_match.group(2).lower()
             tmp_size_bytes = amount * {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3}[unit]
         tmp_flags = {part.strip() for part in str(tmp_options).split(",")}
-        if (tmp_size_bytes != policy.tmpfs_mb * 1024 * 1024
-                or not {"noexec", "nosuid", "nodev"}.issubset(tmp_flags)
-                or host.get("ShmSize") != policy.shm_mb * 1024 * 1024):
+        if (
+            tmp_size_bytes != policy.tmpfs_mb * 1024 * 1024
+            or not {"noexec", "nosuid", "nodev"}.issubset(tmp_flags)
+            or host.get("ShmSize") != policy.shm_mb * 1024 * 1024
+        ):
             findings.append("writable_disk_quota_or_tmpfs_flags_mismatch")
         if host.get("Binds") or host.get("VolumesFrom") or host.get("Devices"):
             findings.append("host_resource_exposure")
-        if host.get("UsernsMode") == "host" or str(item.get("Config", {}).get("User", "")).split(":")[0] in ("", "0", "root"):
+        if host.get("UsernsMode") == "host" or str(item.get("Config", {}).get("User", "")).split(
+            ":"
+        )[0] in ("", "0", "root"):
             findings.append("non_root_identity_mismatch")
         oom_events = state.get("OomKilled") is True or state.get("OOMKilled") is True
-        exhausted = (oom_events or state.get("ExitCode") == 137
-                     or bool(state.get("Error")) or state.get("Status") == "dead")
+        exhausted = (
+            oom_events
+            or state.get("ExitCode") == 137
+            or bool(state.get("Error"))
+            or state.get("Status") == "dead"
+        )
         if state.get("Status") in {"restarting", "paused"}:
             findings.append("unexpected_container_lifecycle_state")
         # These are confinement/configuration indicators, not proof of a kernel escape.
@@ -540,11 +688,15 @@ class DockerEphemeralSandbox:
 
     async def _inspect_container(self, container_id: str) -> tuple[bool, tuple[str, ...], bool]:
         inspect = await asyncio.create_subprocess_exec(
-            self.policy.docker_binary, "inspect", container_id,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            self.policy.docker_binary,
+            "inspect",
+            container_id,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
         try:
             raw, _ = await asyncio.wait_for(inspect.communicate(), timeout=5)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             if inspect.returncode is None:
                 inspect.kill()
             await inspect.wait()
@@ -563,13 +715,15 @@ class DockerEphemeralSandbox:
         index = stdout.rfind(_BUNDLE_BEGIN)
         if index < 0:
             return stdout, None
-        tail = stdout[index + len(_BUNDLE_BEGIN):]
+        tail = stdout[index + len(_BUNDLE_BEGIN) :]
         if not tail.endswith(_BUNDLE_END):
             raise ValueError("artifact_bundle_malformed")
-        return stdout[:index], tail[:-len(_BUNDLE_END)]
+        return stdout[:index], tail[: -len(_BUNDLE_END)]
 
     def _bundle_allowance_bytes(self) -> int:
-        raw_cap = self.policy.artifact_limit_bytes + self.policy.artifact_count_limit * 1024 + 10_240
+        raw_cap = (
+            self.policy.artifact_limit_bytes + self.policy.artifact_count_limit * 1024 + 10_240
+        )
         return (raw_cap * 4) // 3 + 256
 
     def _artifacts_from_bundle(self, encoded: bytes) -> tuple[SandboxArtifact, ...]:
@@ -604,7 +758,18 @@ class DockerEphemeralSandbox:
                     if total > self.policy.artifact_limit_bytes:
                         raise ValueError("artifact_total_size_exceeded")
                     suffix = Path(name).suffix.lower()
-                    allowed = {".txt", ".md", ".csv", ".json", ".xml", ".png", ".jpg", ".jpeg", ".webp", ".pdf"}
+                    allowed = {
+                        ".txt",
+                        ".md",
+                        ".csv",
+                        ".json",
+                        ".xml",
+                        ".png",
+                        ".jpg",
+                        ".jpeg",
+                        ".webp",
+                        ".pdf",
+                    }
                     if suffix not in allowed:
                         raise ValueError("artifact_extension_not_allowed")
                     stream = archive.extractfile(member)
@@ -635,30 +800,44 @@ class DockerEphemeralSandbox:
                         if not content.startswith(b"RIFF") or content[8:12] != b"WEBP":
                             raise ValueError("artifact_magic_mismatch")
                         content_type = "image/webp"
-                    artifacts.append(SandboxArtifact("/".join(parts), content, content_type,
-                                                      hashlib.sha256(content).hexdigest()))
+                    artifacts.append(
+                        SandboxArtifact(
+                            "/".join(parts),
+                            content,
+                            content_type,
+                            hashlib.sha256(content).hexdigest(),
+                        )
+                    )
         except (tarfile.TarError, OSError) as exc:
             raise ValueError("artifact_archive_invalid") from exc
         return tuple(artifacts)
-
 
     async def _collect_security_telemetry(self, container_id: str) -> tuple[bool, tuple[str, ...]]:
         if self.telemetry is None:
             raise ValueError("trusted_worker_security_telemetry_unavailable")
         snapshot = await self.telemetry.collect(container_id=container_id)
-        if not isinstance(snapshot, WorkerTelemetrySnapshot) or snapshot.container_id != container_id:
+        if (
+            not isinstance(snapshot, WorkerTelemetrySnapshot)
+            or snapshot.container_id != container_id
+        ):
             raise ValueError("trusted_worker_security_telemetry_invalid")
         events = set(snapshot.events)
         unknown = events - _TELEMETRY_EVENT_TYPES
         if unknown:
             raise ValueError("trusted_worker_security_telemetry_unknown_event")
-        return bool(events & _NETWORK_TELEMETRY_EVENTS), tuple(sorted(events & _ESCAPE_TELEMETRY_EVENTS))
+        return bool(events & _NETWORK_TELEMETRY_EVENTS), tuple(
+            sorted(events & _ESCAPE_TELEMETRY_EVENTS)
+        )
 
     async def execute(self, request: ExecutionRequest) -> SandboxResult:
         p = self.policy
         if self.telemetry is None:
-            return SandboxResult(125, b"", b"trusted_worker_security_telemetry_unavailable",
-                                 security_telemetry_failed=True)
+            return SandboxResult(
+                125,
+                b"",
+                b"trusted_worker_security_telemetry_unavailable",
+                security_telemetry_failed=True,
+            )
         container_name = f"callisto-aisl-{uuid.uuid4().hex}"
         create_args = self._create_args(request, container_name)
         container_id: str | None = None
@@ -666,54 +845,79 @@ class DockerEphemeralSandbox:
         teardown_ok = True
         try:
             create = await asyncio.create_subprocess_exec(
-                *create_args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                *create_args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+            )
             try:
                 create_out, _ = await asyncio.wait_for(create.communicate(), timeout=10)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 if create.returncode is None:
                     create.kill()
                 await create.wait()
-                return SandboxResult(125, b"", b"sandbox_create_timeout",
-                                     sandbox_creation_failed=True)
+                return SandboxResult(
+                    125, b"", b"sandbox_create_timeout", sandbox_creation_failed=True
+                )
             if create.returncode != 0:
-                return SandboxResult(125, b"", b"sandbox_create_failed", sandbox_creation_failed=True)
+                return SandboxResult(
+                    125, b"", b"sandbox_create_failed", sandbox_creation_failed=True
+                )
             container_id = create_out.decode("ascii", errors="ignore").strip()
             if not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
-                return SandboxResult(125, b"", b"sandbox_create_invalid_id", sandbox_creation_failed=True)
+                return SandboxResult(
+                    125, b"", b"sandbox_create_invalid_id", sandbox_creation_failed=True
+                )
             # Verify effective daemon settings before untrusted code starts.
             pre_network, pre_findings, pre_exhausted = await self._inspect_container(container_id)
             if pre_network or pre_findings or pre_exhausted:
                 return SandboxResult(
-                    125, b"", b"pre_execution_isolation_validation_failed",
+                    125,
+                    b"",
+                    b"pre_execution_isolation_validation_failed",
                     resource_exhausted=pre_exhausted,
                     network_violation=pre_network,
                     escape_indicators=pre_findings,
                 )
             process = await asyncio.create_subprocess_exec(
-                p.docker_binary, "start", "--attach", "--interactive", container_id,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE)
+                p.docker_binary,
+                "start",
+                "--attach",
+                "--interactive",
+                container_id,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
             assert process.stdin and process.stdout and process.stderr
+            stdin = process.stdin
+
             async def write_input() -> None:
                 try:
-                    process.stdin.write(request.source.encode("utf-8"))
-                    await process.stdin.drain()
+                    stdin.write(request.source.encode("utf-8"))
+                    await stdin.drain()
                 except (BrokenPipeError, ConnectionResetError):
                     pass
                 finally:
-                    process.stdin.close()
+                    stdin.close()
+
             aggregate_lock = asyncio.Lock()
             # stdout may additionally carry the bounded in-band artifact bundle; visible output is
             # re-checked against output_limit_bytes after the bundle is split off.
-            stdout_task = asyncio.create_task(self._read_limited(
-                process.stdout, p.output_limit_bytes + self._bundle_allowance_bytes(), [0], aggregate_lock))
-            stderr_task = asyncio.create_task(self._read_limited(
-                process.stderr, p.output_limit_bytes, [0], aggregate_lock))
+            stdout_task = asyncio.create_task(
+                self._read_limited(
+                    process.stdout,
+                    p.output_limit_bytes + self._bundle_allowance_bytes(),
+                    [0],
+                    aggregate_lock,
+                )
+            )
+            stderr_task = asyncio.create_task(
+                self._read_limited(process.stderr, p.output_limit_bytes, [0], aggregate_lock)
+            )
             writer_task = asyncio.create_task(write_input())
             try:
-                await asyncio.wait_for(asyncio.gather(
-                    writer_task, stdout_task, stderr_task, process.wait()),
-                    timeout=p.timeout_seconds)
+                await asyncio.wait_for(
+                    asyncio.gather(writer_task, stdout_task, stderr_task, process.wait()),
+                    timeout=p.timeout_seconds,
+                )
             except OutputLimitExceeded:
                 if process.returncode is None:
                     process.kill()
@@ -723,7 +927,7 @@ class DockerEphemeralSandbox:
                         task.cancel()
                 await asyncio.gather(writer_task, stdout_task, stderr_task, return_exceptions=True)
                 return SandboxResult(125, b"", b"output_size_limit_exceeded", output_limited=True)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 if process.returncode is None:
                     process.kill()
                 await process.wait()
@@ -733,9 +937,15 @@ class DockerEphemeralSandbox:
                 await asyncio.gather(writer_task, stdout_task, stderr_task, return_exceptions=True)
                 return SandboxResult(124, b"", b"execution_timeout", timed_out=True)
             stdout_raw, stderr = stdout_task.result(), stderr_task.result()
-            network_violation, escape_indicators, resource_exhausted = await self._inspect_container(container_id)
+            (
+                network_violation,
+                escape_indicators,
+                resource_exhausted,
+            ) = await self._inspect_container(container_id)
             try:
-                telemetry_network, telemetry_escape = await self._collect_security_telemetry(container_id)
+                telemetry_network, telemetry_escape = await self._collect_security_telemetry(
+                    container_id
+                )
             except Exception:
                 return SandboxResult(125, b"", b"", security_telemetry_failed=True)
             network_violation = network_violation or telemetry_network
@@ -754,24 +964,36 @@ class DockerEphemeralSandbox:
             if len(stdout) + len(stderr) > p.output_limit_bytes:
                 return SandboxResult(125, b"", b"output_size_limit_exceeded", output_limited=True)
             # Violations are always reported alongside any artifact failure (never dropped).
-            return SandboxResult(process.returncode if process.returncode is not None else 125,
-                                 stdout, stderr, resource_exhausted=resource_exhausted,
-                                 network_violation=network_violation,
-                                 escape_indicators=escape_indicators, artifacts=artifacts,
-                                 artifact_collection_failed=artifact_failed)
-        except (OSError, asyncio.SubprocessError):
-            return SandboxResult(125, b"", b"sandbox_runtime_unavailable", sandbox_creation_failed=True)
+            return SandboxResult(
+                process.returncode if process.returncode is not None else 125,
+                stdout,
+                stderr,
+                resource_exhausted=resource_exhausted,
+                network_violation=network_violation,
+                escape_indicators=escape_indicators,
+                artifacts=artifacts,
+                artifact_collection_failed=artifact_failed,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return SandboxResult(
+                125, b"", b"sandbox_runtime_unavailable", sandbox_creation_failed=True
+            )
         finally:
             if container_may_exist:
                 try:
                     cleanup_target = container_id or container_name
                     cleanup = await asyncio.create_subprocess_exec(
-                        p.docker_binary, "rm", "--force", cleanup_target,
-                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+                        p.docker_binary,
+                        "rm",
+                        "--force",
+                        cleanup_target,
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.PIPE,
+                    )
                     _, cleanup_error = await asyncio.wait_for(cleanup.communicate(), timeout=10)
                     not_found = b"no such container" in cleanup_error.lower()
                     teardown_ok = cleanup.returncode == 0 or not_found
-                except (OSError, asyncio.SubprocessError, asyncio.TimeoutError):
+                except (TimeoutError, OSError, subprocess.SubprocessError):
                     teardown_ok = False
                 # Teardown status is checked by the orchestration wrapper via the runtime
                 # health contract; never turn a failed teardown into a successful result.
@@ -791,12 +1013,16 @@ class AIExecutionIsolation:
     ACTION = "execute_generated_code"
     REQUIRED_PERMISSION = "aisl:execute_generated_code"
 
-    def __init__(self, *, policy: ExecutionPolicy | None = None,
-                 sandbox: Sandbox | None = None,
-                 analyzer: StaticCodeAnalyzer | None = None,
-                 artifact_scanner: ArtifactScanner | None = None,
-                 approval_provider: AASFApprovalProvider | None = None,
-                 authorization_engine=aasf_authorize) -> None:
+    def __init__(
+        self,
+        *,
+        policy: ExecutionPolicy | None = None,
+        sandbox: Sandbox | None = None,
+        analyzer: StaticCodeAnalyzer | None = None,
+        artifact_scanner: ArtifactScanner | None = None,
+        approval_provider: AASFApprovalProvider | None = None,
+        authorization_engine: Callable[..., AuthorizationDecision] = aasf_authorize,
+    ) -> None:
         self.policy = policy or ExecutionPolicy()
         self.sandbox = sandbox
         self.analyzer = analyzer or StaticCodeAnalyzer()
@@ -804,53 +1030,93 @@ class AIExecutionIsolation:
         self.approval_provider = approval_provider
         self.authorization_engine = authorization_engine
 
-    async def execute(self, request: ExecutionRequest,
-                      authorization: AuthorizationRequest | None = None) -> ExecutionResult:
+    async def execute(
+        self, request: ExecutionRequest, authorization: AuthorizationRequest | None = None
+    ) -> ExecutionResult:
         execution_id = str(uuid.uuid4())
         if not isinstance(request, ExecutionRequest):
-            return ExecutionResult(ExecutionStatus.BLOCKED, "invalid_execution_request", execution_id)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED, "invalid_execution_request", execution_id
+            )
         if not all((request.actor_id, request.run_id, request.step_id, request.target)):
-            return ExecutionResult(ExecutionStatus.BLOCKED, "execution_context_incomplete", execution_id)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED, "execution_context_incomplete", execution_id
+            )
         analysis = self.analyzer.analyze(request, max_bytes=self.policy.input_limit_bytes)
         if not analysis.safe_to_submit:
-            return ExecutionResult(ExecutionStatus.BLOCKED, "static_analysis_blocked", execution_id,
-                                   analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED, "static_analysis_blocked", execution_id, analysis=analysis
+            )
         # Mandatory MVP default-deny: no policy flag or missing AASF request can authorize itself.
         if not self.policy.enabled or self.sandbox is None:
-            return ExecutionResult(ExecutionStatus.BLOCKED, "execution_disabled_by_default",
-                                   execution_id, analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                "execution_disabled_by_default",
+                execution_id,
+                analysis=analysis,
+            )
         if not getattr(self.sandbox, "is_hardened_sandbox", False):
-            return ExecutionResult(ExecutionStatus.BLOCKED, "hardened_sandbox_required",
-                                   execution_id, analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                "hardened_sandbox_required",
+                execution_id,
+                analysis=analysis,
+            )
         if authorization is None:
-            return ExecutionResult(ExecutionStatus.APPROVAL_REQUIRED, "aasf_authorization_required",
-                                   execution_id, analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.APPROVAL_REQUIRED,
+                "aasf_authorization_required",
+                execution_id,
+                analysis=analysis,
+            )
         if not isinstance(authorization, AuthorizationRequest):
-            return ExecutionResult(ExecutionStatus.BLOCKED, "invalid_aasf_authorization_request",
-                                   execution_id, analysis=analysis)
-        if (authorization.action != self.ACTION or request.actor_id != authorization.authenticated_user_id
-                or request.run_id != authorization.wore_run_id
-                or request.step_id != authorization.execution_step_id
-                or request.target != authorization.target
-                or self.ACTION not in authorization.authorization_scope):
-            return ExecutionResult(ExecutionStatus.BLOCKED, "aasf_context_mismatch",
-                                   execution_id, analysis=analysis)
-        parameters = {"kind": request.kind.value, "source_sha256": analysis.digest,
-                      "target": request.target}
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                "invalid_aasf_authorization_request",
+                execution_id,
+                analysis=analysis,
+            )
+        if (
+            authorization.action != self.ACTION
+            or request.actor_id != authorization.authenticated_user_id
+            or request.run_id != authorization.wore_run_id
+            or request.step_id != authorization.execution_step_id
+            or request.target != authorization.target
+            or self.ACTION not in authorization.authorization_scope
+        ):
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED, "aasf_context_mismatch", execution_id, analysis=analysis
+            )
+        parameters = {
+            "kind": request.kind.value,
+            "source_sha256": analysis.digest,
+            "target": request.target,
+        }
         if self.approval_provider is None:
-            return ExecutionResult(ExecutionStatus.APPROVAL_REQUIRED,
-                                   "aasf_approval_provider_unavailable", execution_id,
-                                   analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.APPROVAL_REQUIRED,
+                "aasf_approval_provider_unavailable",
+                execution_id,
+                analysis=analysis,
+            )
         try:
             trusted_approval = await self.approval_provider.approval_for(
-                user_id=authorization.authenticated_user_id or "", run_id=request.run_id,
-                step_id=request.step_id, action=self.ACTION, target=request.target,
-                parameters=parameters)
+                user_id=authorization.authenticated_user_id or "",
+                run_id=request.run_id,
+                step_id=request.step_id,
+                action=self.ACTION,
+                target=request.target,
+                parameters=parameters,
+            )
         except Exception:
             trusted_approval = ApprovalEvidence()
         if not isinstance(trusted_approval, ApprovalEvidence):
-            return ExecutionResult(ExecutionStatus.BLOCKED, "invalid_aasf_approval_evidence",
-                                   execution_id, analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                "invalid_aasf_approval_evidence",
+                execution_id,
+                analysis=analysis,
+            )
         signals = authorization.security_signals
         merged = SecuritySignals(
             prompt_injection=signals.prompt_injection,
@@ -874,91 +1140,186 @@ class AIExecutionIsolation:
             aisl_risk_level="CRITICAL",
         )
         from dataclasses import replace
+
         try:
-            decision: AuthorizationDecision = self.authorization_engine(replace(
-                authorization, parameters=parameters, security_signals=merged,
-                required_permissions=(self.REQUIRED_PERMISSION,), declared_tool_risk="CRITICAL",
-                approval_required_by_user=True, approval=trusted_approval,
-            ))
+            decision: AuthorizationDecision = self.authorization_engine(
+                replace(
+                    authorization,
+                    parameters=parameters,
+                    security_signals=merged,
+                    required_permissions=(self.REQUIRED_PERMISSION,),
+                    declared_tool_risk="CRITICAL",
+                    approval_required_by_user=True,
+                    approval=trusted_approval,
+                )
+            )
         except Exception:
-            return ExecutionResult(ExecutionStatus.BLOCKED, "aasf_authorization_unavailable",
-                                   execution_id, analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                "aasf_authorization_unavailable",
+                execution_id,
+                analysis=analysis,
+            )
         if not isinstance(decision, AuthorizationDecision):
-            return ExecutionResult(ExecutionStatus.BLOCKED, "invalid_aasf_decision", execution_id,
-                                   analysis=analysis)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED, "invalid_aasf_decision", execution_id, analysis=analysis
+            )
         if decision.status is not DecisionStatus.PERMIT or not decision.allowed:
-            status = (ExecutionStatus.APPROVAL_REQUIRED
-                      if decision.status in {DecisionStatus.REQUIRE_HUMAN_APPROVAL,
-                                             DecisionStatus.REQUIRE_USER_INTERVENTION,
-                                             DecisionStatus.REQUIRE_AUTHENTICATION}
-                      else ExecutionStatus.BLOCKED)
-            return ExecutionResult(status, f"aasf_{decision.status.value.lower()}", execution_id,
-                                   analysis=analysis, authorization_status=decision.status.value)
+            status = (
+                ExecutionStatus.APPROVAL_REQUIRED
+                if decision.status
+                in {
+                    DecisionStatus.REQUIRE_HUMAN_APPROVAL,
+                    DecisionStatus.REQUIRE_USER_INTERVENTION,
+                    DecisionStatus.REQUIRE_AUTHENTICATION,
+                }
+                else ExecutionStatus.BLOCKED
+            )
+            return ExecutionResult(
+                status,
+                f"aasf_{decision.status.value.lower()}",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+            )
         approval_id = trusted_approval.approval_id
         if not approval_id:
-            return ExecutionResult(ExecutionStatus.APPROVAL_REQUIRED,
-                                   "aasf_one_time_approval_required", execution_id,
-                                   analysis=analysis, authorization_status=decision.status.value)
+            return ExecutionResult(
+                ExecutionStatus.APPROVAL_REQUIRED,
+                "aasf_one_time_approval_required",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+            )
         try:
             consumed = await self.approval_provider.consume(
-                user_id=authorization.authenticated_user_id or "", approval_id=approval_id)
+                user_id=authorization.authenticated_user_id or "", approval_id=approval_id
+            )
         except Exception:
             consumed = False
         if not consumed:
-            return ExecutionResult(ExecutionStatus.BLOCKED,
-                                   "aasf_approval_already_used_or_expired", execution_id,
-                                   analysis=analysis, authorization_status=decision.status.value)
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                "aasf_approval_already_used_or_expired",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+            )
         try:
             result = await self.sandbox.execute(request)
         except SandboxTeardownError:
-            return ExecutionResult(ExecutionStatus.FAILED, "sandbox_teardown_failed", execution_id,
-                                   analysis=analysis, authorization_status=decision.status.value)
+            return ExecutionResult(
+                ExecutionStatus.FAILED,
+                "sandbox_teardown_failed",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+            )
         except Exception:
-            return ExecutionResult(ExecutionStatus.FAILED, "sandbox_execution_failed", execution_id,
-                                   analysis=analysis, authorization_status=decision.status.value)
+            return ExecutionResult(
+                ExecutionStatus.FAILED,
+                "sandbox_execution_failed",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+            )
         if not isinstance(result, SandboxResult):
-            return ExecutionResult(ExecutionStatus.FAILED, "invalid_sandbox_result", execution_id,
-                                   analysis=analysis, authorization_status=decision.status.value)
-        if (result.sandbox_creation_failed or result.resource_exhausted or result.timed_out
-                or result.output_limited or result.network_violation
-                or result.escape_indicators or result.artifact_collection_failed
-                or result.security_telemetry_failed or not result.teardown_ok):
-            reason = ("sandbox_creation_failed" if result.sandbox_creation_failed else
-                      "resource_exhausted" if result.resource_exhausted else
-                      "execution_timeout" if result.timed_out else
-                      "output_size_limit_exceeded" if result.output_limited else
-                      "network_violation" if result.network_violation else
-                      "container_escape_indicator" if result.escape_indicators else
-                      "artifact_collection_failed" if result.artifact_collection_failed else
-                      "security_telemetry_failed" if result.security_telemetry_failed else
-                      "sandbox_teardown_failed")
-            return ExecutionResult(ExecutionStatus.FAILED, reason, execution_id, analysis=analysis,
-                                   authorization_status=decision.status.value,
-                                   sandbox_profile="hardened-ephemeral-oci")
-        if (not isinstance(result.exit_code, int) or isinstance(result.exit_code, bool)
-                or not isinstance(result.stdout, bytes) or not isinstance(result.stderr, bytes)
-                or len(result.stdout) + len(result.stderr) > self.policy.output_limit_bytes):
-            return ExecutionResult(ExecutionStatus.FAILED, "output_size_limit_exceeded",
-                                   execution_id, analysis=analysis,
-                                   authorization_status=decision.status.value,
-                                   sandbox_profile="hardened-ephemeral-oci")
+            return ExecutionResult(
+                ExecutionStatus.FAILED,
+                "invalid_sandbox_result",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+            )
+        if (
+            result.sandbox_creation_failed
+            or result.resource_exhausted
+            or result.timed_out
+            or result.output_limited
+            or result.network_violation
+            or result.escape_indicators
+            or result.artifact_collection_failed
+            or result.security_telemetry_failed
+            or not result.teardown_ok
+        ):
+            reason = (
+                "sandbox_creation_failed"
+                if result.sandbox_creation_failed
+                else "resource_exhausted"
+                if result.resource_exhausted
+                else "execution_timeout"
+                if result.timed_out
+                else "output_size_limit_exceeded"
+                if result.output_limited
+                else "network_violation"
+                if result.network_violation
+                else "container_escape_indicator"
+                if result.escape_indicators
+                else "artifact_collection_failed"
+                if result.artifact_collection_failed
+                else "security_telemetry_failed"
+                if result.security_telemetry_failed
+                else "sandbox_teardown_failed"
+            )
+            return ExecutionResult(
+                ExecutionStatus.FAILED,
+                reason,
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+                sandbox_profile="hardened-ephemeral-oci",
+            )
+        if (
+            not isinstance(result.exit_code, int)
+            or isinstance(result.exit_code, bool)
+            or not isinstance(result.stdout, bytes)
+            or not isinstance(result.stderr, bytes)
+            or len(result.stdout) + len(result.stderr) > self.policy.output_limit_bytes
+        ):
+            return ExecutionResult(
+                ExecutionStatus.FAILED,
+                "output_size_limit_exceeded",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+                sandbox_profile="hardened-ephemeral-oci",
+            )
         try:
             artifact_total = 0
             for artifact in result.artifacts:
-                if (not isinstance(artifact, SandboxArtifact) or not isinstance(artifact.path, str)
-                        or artifact.path.startswith("/") or ".." in Path(artifact.path).parts
-                        or not isinstance(artifact.content, bytes)
-                        or not isinstance(artifact.content_type, str)
-                        or not isinstance(artifact.sha256, str)
-                        or not hmac.compare_digest(hashlib.sha256(artifact.content).hexdigest(), artifact.sha256)):
-                    return ExecutionResult(ExecutionStatus.BLOCKED, "artifact_validation_failed", execution_id,
-                                           analysis=analysis, authorization_status=decision.status.value,
-                                           sandbox_profile="hardened-ephemeral-oci")
+                if (
+                    not isinstance(artifact, SandboxArtifact)
+                    or not isinstance(artifact.path, str)
+                    or artifact.path.startswith("/")
+                    or ".." in Path(artifact.path).parts
+                    or not isinstance(artifact.content, bytes)
+                    or not isinstance(artifact.content_type, str)
+                    or not isinstance(artifact.sha256, str)
+                    or not hmac.compare_digest(
+                        hashlib.sha256(artifact.content).hexdigest(), artifact.sha256
+                    )
+                ):
+                    return ExecutionResult(
+                        ExecutionStatus.BLOCKED,
+                        "artifact_validation_failed",
+                        execution_id,
+                        analysis=analysis,
+                        authorization_status=decision.status.value,
+                        sandbox_profile="hardened-ephemeral-oci",
+                    )
                 artifact_total += len(artifact.content)
-                if artifact_total > self.policy.artifact_limit_bytes or len(result.artifacts) > self.policy.artifact_count_limit:
-                    return ExecutionResult(ExecutionStatus.BLOCKED, "artifact_limits_exceeded", execution_id,
-                                           analysis=analysis, authorization_status=decision.status.value,
-                                           sandbox_profile="hardened-ephemeral-oci")
+                if (
+                    artifact_total > self.policy.artifact_limit_bytes
+                    or len(result.artifacts) > self.policy.artifact_count_limit
+                ):
+                    return ExecutionResult(
+                        ExecutionStatus.BLOCKED,
+                        "artifact_limits_exceeded",
+                        execution_id,
+                        analysis=analysis,
+                        authorization_status=decision.status.value,
+                        sandbox_profile="hardened-ephemeral-oci",
+                    )
             clean, findings = self.artifact_scanner.scan(result.stdout, result.stderr)
             if clean:
                 scan_artifacts = getattr(self.artifact_scanner, "scan_artifacts", None)
@@ -969,31 +1330,59 @@ class AIExecutionIsolation:
                     clean = clean and artifacts_clean
                     findings = tuple(findings) + tuple(artifact_findings)
         except Exception:
-            return ExecutionResult(ExecutionStatus.BLOCKED, "artifact_scan_failed", execution_id,
-                                   analysis=analysis, authorization_status=decision.status.value,
-                                   sandbox_profile="hardened-ephemeral-oci")
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                "artifact_scan_failed",
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+                sandbox_profile="hardened-ephemeral-oci",
+            )
         if not clean:
             malicious = any(item.startswith("malicious_output") for item in findings)
-            failure = "malicious_output_detected" if malicious else "artifact_scan_failed:" + ",".join(findings)
-            return ExecutionResult(ExecutionStatus.BLOCKED, failure,
-                                   execution_id, analysis=analysis,
-                                   authorization_status=decision.status.value,
-                                   sandbox_profile="hardened-ephemeral-oci")
-        return ExecutionResult(ExecutionStatus.COMPLETED if result.exit_code == 0 else ExecutionStatus.FAILED,
+            failure = (
+                "malicious_output_detected"
+                if malicious
+                else "artifact_scan_failed:" + ",".join(findings)
+            )
+            return ExecutionResult(
+                ExecutionStatus.BLOCKED,
+                failure,
+                execution_id,
+                analysis=analysis,
+                authorization_status=decision.status.value,
+                sandbox_profile="hardened-ephemeral-oci",
+            )
+        return ExecutionResult(
+            ExecutionStatus.COMPLETED if result.exit_code == 0 else ExecutionStatus.FAILED,
             "execution_completed" if result.exit_code == 0 else "sandbox_process_failed",
-            execution_id, analysis=analysis,
+            execution_id,
+            analysis=analysis,
             stdout=result.stdout.decode("utf-8", errors="replace"),
-            stderr=result.stderr.decode("utf-8", errors="replace"), exit_code=result.exit_code,
-            authorization_status=decision.status.value, artifact_scan_passed=True,
-            sandbox_profile="hardened-ephemeral-oci", tainted=True,
+            stderr=result.stderr.decode("utf-8", errors="replace"),
+            exit_code=result.exit_code,
+            authorization_status=decision.status.value,
+            artifact_scan_passed=True,
+            sandbox_profile="hardened-ephemeral-oci",
+            tainted=True,
             provenance=(f"execution:{execution_id}", f"source-sha256:{analysis.digest}"),
-            artifacts=result.artifacts)
+            artifacts=result.artifacts,
+        )
 
 
 def post_mvp_isolation_options() -> dict[str, dict[str, str]]:
     """Document distinct isolation models without claiming equivalence."""
     return {
-        "gvisor": {"model": "user-space application kernel", "tradeoff": "syscall compatibility and overhead"},
-        "firecracker": {"model": "KVM-backed microVM", "tradeoff": "stronger VM boundary; host KVM and VM lifecycle required"},
-        "kata_containers": {"model": "container interface backed by lightweight VMs", "tradeoff": "runtime/orchestration complexity and VM overhead"},
+        "gvisor": {
+            "model": "user-space application kernel",
+            "tradeoff": "syscall compatibility and overhead",
+        },
+        "firecracker": {
+            "model": "KVM-backed microVM",
+            "tradeoff": "stronger VM boundary; host KVM and VM lifecycle required",
+        },
+        "kata_containers": {
+            "model": "container interface backed by lightweight VMs",
+            "tradeoff": "runtime/orchestration complexity and VM overhead",
+        },
     }

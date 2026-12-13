@@ -24,9 +24,7 @@ def test_transaction_pooler_disables_prepared_statements(make_settings: Settings
 
 def test_engine_uses_configured_pool(make_settings: SettingsFactory, sqlite_url: str) -> None:
     engine = create_engine(
-        make_settings(
-            database_url=sqlite_url, db_pool_size=3, db_max_overflow=4, db_pool_timeout=7
-        )
+        make_settings(database_url=sqlite_url, db_pool_size=3, db_max_overflow=4, db_pool_timeout=7)
     )
     try:
         assert engine.pool.size() == 3  # type: ignore[attr-defined]

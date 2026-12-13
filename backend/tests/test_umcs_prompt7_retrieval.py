@@ -1,4 +1,5 @@
 """Prompt 7 retrieval pipeline tests (database-free; PostgreSQL behaviour is out of scope here)."""
+
 from __future__ import annotations
 
 import asyncio

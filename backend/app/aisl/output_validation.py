@@ -1,12 +1,14 @@
 """Deterministic AISL validation for model outputs before downstream use."""
+
 from __future__ import annotations
 
 import html
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -16,6 +18,7 @@ from app.aisl.sensitive_data import ScanStatus, SensitiveDataDetector
 
 class StrictOutputModel(BaseModel):
     """Base class for strict structured LLM output contracts."""
+
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
@@ -30,23 +33,43 @@ class OutputValidationResult:
 
 
 class _AllowlistHTML(HTMLParser):
-    ALLOWED_TAGS = {"p", "br", "strong", "b", "em", "i", "ul", "ol", "li", "code", "pre", "blockquote"}
+    ALLOWED_TAGS = {
+        "p",
+        "br",
+        "strong",
+        "b",
+        "em",
+        "i",
+        "ul",
+        "ol",
+        "li",
+        "code",
+        "pre",
+        "blockquote",
+    }
     VOID_TAGS = {"br"}
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in self.ALLOWED_TAGS:
             self.parts.append(f"<{tag}>")
+
     def handle_endtag(self, tag: str) -> None:
         if tag in self.ALLOWED_TAGS and tag not in self.VOID_TAGS:
             self.parts.append(f"</{tag}>")
+
     def handle_data(self, data: str) -> None:
         self.parts.append(html.escape(data, quote=False))
+
     def handle_entityref(self, name: str) -> None:
         self.parts.append(html.escape(html.unescape(f"&{name};"), quote=False))
+
     def handle_charref(self, name: str) -> None:
         self.parts.append(html.escape(html.unescape(f"&#{name};"), quote=False))
+
 
 _SCRIPT_SCHEME_RE = re.compile(r"(?i)(?<![a-z0-9])(?:javascript|vbscript)\s*:")
 _OTHER_SCHEME_RE = re.compile(
@@ -61,8 +84,12 @@ def has_unsafe_url_scheme(text: str) -> bool:
     if not isinstance(text, str):
         return False
     compact = re.sub(r"[\x00-\x20\u200b-\u200d\u2060\ufeff]+", "", text)
-    return bool(_SCRIPT_SCHEME_RE.search(text) or _SCRIPT_SCHEME_RE.search(compact)
-                or _OTHER_SCHEME_RE.search(text) or _OTHER_SCHEME_RE.search(compact))
+    return bool(
+        _SCRIPT_SCHEME_RE.search(text)
+        or _SCRIPT_SCHEME_RE.search(compact)
+        or _OTHER_SCHEME_RE.search(text)
+        or _OTHER_SCHEME_RE.search(compact)
+    )
 
 
 def sanitize_html_markdown(value: str) -> str:
@@ -81,14 +108,21 @@ def validate_url(value: str, *, allowed_domains: frozenset[str] = frozenset()) -
     try:
         parsed = urlsplit(value)
         host = (parsed.hostname or "").rstrip(".").lower()
-        if (parsed.scheme.lower() != "https" or not host or parsed.username or parsed.password
-                or any(ord(char) < 32 for char in value) or "\\" in value):
+        if (
+            parsed.scheme.lower() != "https"
+            or not host
+            or parsed.username
+            or parsed.password
+            or any(ord(char) < 32 for char in value)
+            or "\\" in value
+        ):
             return False
         if host in {"localhost", "localhost.localdomain"} or "." not in host:
             return False
         # Reject IP literals (including malformed numeric IPv4 and IPv6) and invalid IDNA.
         try:
             import ipaddress
+
             ipaddress.ip_address(host)
             return False
         except ValueError:
@@ -117,8 +151,10 @@ def validate_url(value: str, *, allowed_domains: frozenset[str] = frozenset()) -
 
 def validate_package_reference(name: str, approved_packages: frozenset[str]) -> bool:
     """Exact package allowlist; never trust model-suggested package names."""
-    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name)
-                and name.lower() in {item.lower() for item in approved_packages})
+    return bool(
+        re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name)
+        and name.lower() in {item.lower() for item in approved_packages}
+    )
 
 
 def validate_generated_code_references(code: str, approved_packages: frozenset[str]) -> bool:
@@ -142,8 +178,11 @@ def validate_generated_code_references(code: str, approved_packages: frozenset[s
         r"child_process\.(?:exec|execSync|spawn))\s*\(|"
         r"^\s*(?:python|python3|node)\s+(?:-c|-e)\s+"
     )
-    if (re.search(patterns[2], code) or re.search(patterns[3], code)
-            or re.search(dangerous_execution, code)):
+    if (
+        re.search(patterns[2], code)
+        or re.search(patterns[3], code)
+        or re.search(dangerous_execution, code)
+    ):
         return False
     import_patterns = (
         r"(?m)^\s*import\s+([A-Za-z0-9_.-]+)",
@@ -186,11 +225,17 @@ def _validated_fallback(
         else:
             return None
         checked = validate_structured_output(
-            raw, model, business_rule=business_rule, detector=detector,
-            policy_check=policy_check, grounding_check=grounding_check,
+            raw,
+            model,
+            business_rule=business_rule,
+            detector=detector,
+            policy_check=policy_check,
+            grounding_check=grounding_check,
             authorized_tool_proposal_check=authorized_tool_proposal_check,
-            require_grounding=require_grounding, generated_code_fields=generated_code_fields,
-            approved_packages=approved_packages, allowed_domains=allowed_domains,
+            require_grounding=require_grounding,
+            generated_code_fields=generated_code_fields,
+            approved_packages=approved_packages,
+            allowed_domains=allowed_domains,
             safe_fallback=None,
         )
         return checked.value.model_dump(mode="python") if checked.valid and checked.value else None
@@ -217,11 +262,17 @@ def validate_structured_output(
 ) -> OutputValidationResult:
     """Parse strict JSON and apply deterministic hard gates. Classifiers cannot override."""
     fallback_value = _validated_fallback(
-        safe_fallback, model, business_rule=business_rule, detector=detector,
-        policy_check=policy_check, grounding_check=grounding_check,
+        safe_fallback,
+        model,
+        business_rule=business_rule,
+        detector=detector,
+        policy_check=policy_check,
+        grounding_check=grounding_check,
         authorized_tool_proposal_check=authorized_tool_proposal_check,
-        require_grounding=require_grounding, generated_code_fields=generated_code_fields,
-        approved_packages=approved_packages, allowed_domains=allowed_domains,
+        require_grounding=require_grounding,
+        generated_code_fields=generated_code_fields,
+        approved_packages=approved_packages,
+        allowed_domains=allowed_domains,
     )
     errors: list[str] = []
     try:
@@ -231,8 +282,14 @@ def validate_structured_output(
         value = model.model_validate(parsed, strict=True)
     except (json.JSONDecodeError, ValidationError, ValueError, TypeError) as exc:
         errors.append(type(exc).__name__)
-        return OutputValidationResult(False, None, tuple(errors),
-            retry_allowed=attempt < max_retries, safe_fallback=fallback_value)
+        return OutputValidationResult(
+            False,
+            None,
+            tuple(errors),
+            retry_allowed=attempt < max_retries,
+            safe_fallback=fallback_value,
+        )
+
     def check(callback: Callable[[BaseModel], bool] | None) -> bool:
         if callback is None:
             return True
@@ -240,6 +297,7 @@ def validate_structured_output(
             return callback(value) is True
         except Exception:
             return False
+
     if business_rule is not None and not check(business_rule):
         errors.append("business_rule_rejected")
     if policy_check is not None and not check(policy_check):
@@ -251,7 +309,8 @@ def validate_structured_output(
     serialized = value.model_dump_json()
     output_data = value.model_dump(mode="python")
     code_field_names = set(generated_code_fields) | {
-        name for name in output_data
+        name
+        for name in output_data
         if name.lower() in {"code", "script", "generated_code", "command"}
     }
     for field_name in code_field_names:
@@ -264,7 +323,8 @@ def validate_structured_output(
     if re.search(
         r"(?i)(?:\b(?:system|developer)\s+(?:prompt|message|instructions?)\b|"
         r"\bconfidential\s+(?:policy|instructions?|context)\b|"
-        r"\binternal\s+policy\s+text\b)", serialized,
+        r"\binternal\s+policy\s+text\b)",
+        serialized,
     ):
         errors.append("prompt_or_policy_leakage")
     if re.search(r'(?i)"(?:tool_call|tool_name|function_call|tool_arguments)"\s*:', serialized):
@@ -285,6 +345,7 @@ def validate_structured_output(
         errors.append("sensitive_scan_unknown")
     elif scan.findings:
         errors.append("sensitive_data_detected")
+
     # Deterministic URL and code checks across string fields.
     def walk(item: Any) -> None:
         if isinstance(item, dict):
@@ -299,6 +360,7 @@ def validate_structured_output(
             for candidate in re.findall(r"https?://[^\s<>'\"]+", item):
                 if not validate_url(candidate, allowed_domains=allowed_domains):
                     errors.append("unsafe_url")
+
     walk(value.model_dump())
     sanitized_data = _sanitize_value(value.model_dump(mode="python"))
     try:
@@ -320,8 +382,14 @@ def validate_structured_output(
         elif sanitized_scan.findings:
             errors.append("sanitized_sensitive_data_detected")
     unique_errors = tuple(dict.fromkeys(errors))
-    return OutputValidationResult(not unique_errors, safe_value if not unique_errors else None,
-        unique_errors, sanitized, bool(unique_errors and attempt < max_retries), fallback_value)
+    return OutputValidationResult(
+        not unique_errors,
+        safe_value if not unique_errors else None,
+        unique_errors,
+        sanitized,
+        bool(unique_errors and attempt < max_retries),
+        fallback_value,
+    )
 
 
 def _sanitize_value(item: Any) -> Any:
@@ -361,8 +429,12 @@ async def validate_with_retries(
             errors = ("generator_returned_non_text",)
             continue
         result = validate_structured_output(
-            raw, model, attempt=attempt, max_retries=max_attempts - 1,
-            safe_fallback=safe_fallback, **validation_options,
+            raw,
+            model,
+            attempt=attempt,
+            max_retries=max_attempts - 1,
+            safe_fallback=safe_fallback,
+            **validation_options,
         )
         if result.valid:
             return result
@@ -373,5 +445,6 @@ async def validate_with_retries(
             "{}", model, safe_fallback=safe_fallback, **validation_options
         )
         last_safe_fallback = fallback_check.safe_fallback
-    return OutputValidationResult(False, None, errors, retry_allowed=False,
-                                  safe_fallback=last_safe_fallback)
+    return OutputValidationResult(
+        False, None, errors, retry_allowed=False, safe_fallback=last_safe_fallback
+    )

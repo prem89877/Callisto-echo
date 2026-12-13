@@ -1,8 +1,12 @@
 """Versioned AISL policy records and append-only change audit."""
+
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, JSON, String, Text, func
+
+from sqlalchemy import JSON, Boolean, DateTime, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.base import Base
+
 
 class AislSecurityPolicy(Base):
     __tablename__ = "aisl_security_policies"
@@ -20,7 +24,10 @@ class AislSecurityPolicy(Base):
     reviewer_id: Mapped[str | None] = mapped_column(String(128))
     approver_id: Mapped[str | None] = mapped_column(String(128))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
 
 class AislSecurityPolicyAudit(Base):
     __tablename__ = "aisl_security_policy_audit"
@@ -32,7 +39,10 @@ class AislSecurityPolicyAudit(Base):
     actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
     checksum_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     detail: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
 
 class AislContractMigrationRecord(Base):
     __tablename__ = "aisl_contract_migration_records"

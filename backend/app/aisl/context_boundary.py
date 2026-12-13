@@ -1,4 +1,5 @@
 """Safe context assembly contracts for NEIA → AISL → Context Builder → Planner."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -6,13 +7,18 @@ from typing import Protocol
 
 from app.aisl.detection import AISLPromptInjectionDetector
 from app.aisl.types import (
-    AISLInspectionRequest, AISLInspectionResult, AISLOutcome, TaintLevel, TaintMetadata,
+    AISLInspectionRequest,
+    AISLInspectionResult,
+    AISLOutcome,
+    TaintLevel,
+    TaintMetadata,
 )
 
 
 @dataclass(frozen=True, slots=True)
 class NEIAInspectedContent:
     """NEIA adapter output; raw page remains evidence, never planner instructions."""
+
     source_request: AISLInspectionRequest
     compact_ir: str
     compact_ir_taint: TaintMetadata
@@ -52,8 +58,13 @@ class ContextSegment:
         ):
             raise ValueError("trusted instruction segments require platform policy provenance")
         if self.trust_zone == "TRUSTED_INSTRUCTIONS" and any(
-            label in {TaintLevel.UNTRUSTED, TaintLevel.EXTERNAL, TaintLevel.USER_SUPPLIED,
-                      TaintLevel.DERIVED_FROM_UNTRUSTED}
+            label
+            in {
+                TaintLevel.UNTRUSTED,
+                TaintLevel.EXTERNAL,
+                TaintLevel.USER_SUPPLIED,
+                TaintLevel.DERIVED_FROM_UNTRUSTED,
+            }
             for label in self.taint.labels
         ):
             raise ValueError("tainted content cannot enter trusted instruction context")
@@ -74,31 +85,56 @@ class AISLContextBoundary:
         result = inspected.inspection_result
         if result.taint != req.taint or result.provenance != req.provenance:
             raise ValueError("NEIA inspection result provenance/taint mismatch")
-        if result.outcome not in {AISLOutcome.ALLOW, AISLOutcome.ALLOW_WITH_RESTRICTIONS,
-                                  AISLOutcome.REQUIRE_CLARIFICATION, AISLOutcome.REQUIRE_APPROVAL}:
+        if result.outcome not in {
+            AISLOutcome.ALLOW,
+            AISLOutcome.ALLOW_WITH_RESTRICTIONS,
+            AISLOutcome.REQUIRE_CLARIFICATION,
+            AISLOutcome.REQUIRE_APPROVAL,
+        }:
             raise ValueError("NEIA content is not eligible for context assembly")
         # Inspect the raw webpage too; caller must supply NEIA's raw-source inspection result.
         compact_request = AISLInspectionRequest(
-            content=inspected.compact_ir, content_ref=req.content_ref + ":compact-ir",
-            source_kind="neia_compact_ir", provenance=replace(
-                req.provenance, source_kind="neia_compact_ir", content_sha256=None,
-                integrity_reference=req.provenance.content_sha256 or req.provenance.integrity_reference),
+            content=inspected.compact_ir,
+            content_ref=req.content_ref + ":compact-ir",
+            source_kind="neia_compact_ir",
+            provenance=replace(
+                req.provenance,
+                source_kind="neia_compact_ir",
+                content_sha256=None,
+                integrity_reference=req.provenance.content_sha256
+                or req.provenance.integrity_reference,
+            ),
             taint=inspected.compact_ir_taint.derive("aisl_compact_ir_scan"),
-            run_id=req.run_id, step_id=req.step_id)
+            run_id=req.run_id,
+            step_id=req.step_id,
+        )
         compact_findings = await self.detector.inspect(compact_request)
         if compact_findings:
             raise ValueError("NEIA compact IR contains suspicious instructions")
-        return ContextSegment(inspected.compact_ir, "UNTRUSTED_DATA", "DATA_ONLY",
-                              inspected.compact_ir_taint, req.provenance.source_id or req.content_ref)
+        return ContextSegment(
+            inspected.compact_ir,
+            "UNTRUSTED_DATA",
+            "DATA_ONLY",
+            inspected.compact_ir_taint,
+            req.provenance.source_id or req.content_ref,
+        )
 
     @staticmethod
-    def assemble(trusted_instructions: TrustedInstruction,
-                 untrusted_segments: tuple[ContextSegment, ...]) -> tuple[ContextSegment, ...]:
+    def assemble(
+        trusted_instructions: TrustedInstruction, untrusted_segments: tuple[ContextSegment, ...]
+    ) -> tuple[ContextSegment, ...]:
         if not isinstance(trusted_instructions, TrustedInstruction):
             raise ValueError("trusted instruction context must originate from a platform policy")
-        if any(segment.trust_zone != "UNTRUSTED_DATA" or
-               segment.instruction_authority != "DATA_ONLY" for segment in untrusted_segments):
+        if any(
+            segment.trust_zone != "UNTRUSTED_DATA" or segment.instruction_authority != "DATA_ONLY"
+            for segment in untrusted_segments
+        ):
             raise ValueError("untrusted context cannot be promoted into instruction context")
-        trusted = ContextSegment(trusted_instructions.text, "TRUSTED_INSTRUCTIONS", "SYSTEM_POLICY",
-                                 TaintMetadata(labels=()), "platform-policy")
+        trusted = ContextSegment(
+            trusted_instructions.text,
+            "TRUSTED_INSTRUCTIONS",
+            "SYSTEM_POLICY",
+            TaintMetadata(labels=()),
+            "platform-policy",
+        )
         return (trusted, *untrusted_segments)

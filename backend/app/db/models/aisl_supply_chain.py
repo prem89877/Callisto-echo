@@ -1,8 +1,12 @@
 """AISL model security validation metadata; provider identity remains owned by CIMS."""
+
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, Float, Integer, JSON, String, func
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.db.base import Base
+
 
 class AislModelSecurityRecord(Base):
     __tablename__ = "aisl_model_security_registry"
@@ -18,15 +22,24 @@ class AislModelSecurityRecord(Base):
     configuration_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     context_limit: Mapped[int] = mapped_column(Integer, nullable=False)
     supports_tool_calling: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    validation_status: Mapped[str] = mapped_column(String(32), nullable=False, default="NOT_VALIDATED")
-    approved_use_case_recommendations: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    validation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="NOT_VALIDATED"
+    )
+    approved_use_case_recommendations: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list
+    )
     evaluation_results: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     artifact_sha256: Mapped[str | None] = mapped_column(String(64))
     dependency_findings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     provider_risk: Mapped[str] = mapped_column(String(24), nullable=False, default="UNKNOWN")
     last_validation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
 
 class AislSupplyChainReview(Base):
     __tablename__ = "aisl_supply_chain_reviews"
@@ -40,6 +53,7 @@ class AislSupplyChainReview(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False)
     requires_regression: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
 
 class AislClassifierEvaluation(Base):
     __tablename__ = "aisl_classifier_evaluations"

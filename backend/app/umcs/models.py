@@ -1,4 +1,5 @@
 """UMCS persistence models. Embeddings are derived data, never the content source of truth."""
+
 from __future__ import annotations
 
 import uuid
@@ -65,7 +66,7 @@ class EmbeddingMigration(Base):
     __table_args__ = (
         UniqueConstraint("id", "user_id", "tenant_id", name="uq_umcs_embedding_migration_owner"),
         CheckConstraint(
-            "status IN ('PLANNED','RUNNING','PARTIAL','COMPLETED','ACTIVATED','FAILED','ROLLED_BACK')",
+            "status IN ('PLANNED','RUNNING','PARTIAL','COMPLETED','ACTIVATED','FAILED','ROLLED_BACK')",  # noqa: E501
             name="status_valid",
         ),
         CheckConstraint("target_dimensions > 0", name="dimensions_positive"),
@@ -266,7 +267,9 @@ class ConversationContext(Base):
     source_ref: Mapped[str | None] = mapped_column(String(256))
     task_ref: Mapped[str | None] = mapped_column(String(128))
     run_ref: Mapped[str | None] = mapped_column(String(128))
-    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False, default=dict)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSON, nullable=False, default=dict
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

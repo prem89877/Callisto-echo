@@ -27,8 +27,20 @@ def _jwt(role: str) -> str:
 
 @pytest.mark.parametrize(
     "key",
-    ["cookies", "Cookie", "localStorage", "local-storage", "session_storage", "password",
-     "otp", "refreshToken", "storage_state", "user_data_dir", "card_number", "cvv"],
+    [
+        "cookies",
+        "Cookie",
+        "localStorage",
+        "local-storage",
+        "session_storage",
+        "password",
+        "otp",
+        "refreshToken",
+        "storage_state",
+        "user_data_dir",
+        "card_number",
+        "cvv",
+    ],
 )
 def test_forbidden_keys_detected(key: str) -> None:
     assert is_forbidden_key(key)

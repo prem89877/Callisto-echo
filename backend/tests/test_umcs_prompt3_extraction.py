@@ -6,6 +6,7 @@ conflict detector, AASF callback, ownership/provenance verifiers) are fakes: the
 for adapters that are NOT wired in this repository. AISL (``MemorySecurityGate`` +
 ``injection_findings``) is the real implementation.
 """
+
 from __future__ import annotations
 
 import ast
@@ -84,9 +85,7 @@ class FakeExtractor:
 class FakeEmbedder:
     def __init__(self, result: Any = None, error: Exception | None = None) -> None:
         self.result = (
-            result
-            if result is not None
-            else CIMSVector("test-embed", "1", 1536, list(VECTOR))
+            result if result is not None else CIMSVector("test-embed", "1", 1536, list(VECTOR))
         )
         self.error = error
         self.calls = 0
@@ -303,7 +302,13 @@ def test_direct_prompt2_create_route_is_not_a_dead_503() -> None:
 
 def test_memory_read_exposes_content_hash_and_source_trust() -> None:
     fields = MemoryRead.model_fields
-    assert {"content_hash", "content_sha256", "source_trust", "trust_status", "embedding_status"} <= set(fields)
+    assert {
+        "content_hash",
+        "content_sha256",
+        "source_trust",
+        "trust_status",
+        "embedding_status",
+    } <= set(fields)
     assert MemoryRecord.__table__.c.keys().count("content_hash") == 0
     assert "source_trust" in MemoryRecord.__table__.c
 
@@ -435,12 +440,12 @@ async def test_web_content_never_becomes_user_preference_or_fact_but_evidence_is
                 candidate(
                     origin_type=OriginType.WEB,
                     memory_type=MemoryKind.USER_PREFERENCE,
-                    source_ref="https://example.com/a",
+                    source_ref="web:example.com-a",
                 ),
                 candidate(
                     origin_type=OriginType.WEB,
                     memory_type=MemoryKind.USER_FACT,
-                    source_ref="https://example.com/b",
+                    source_ref="web:example.com-b",
                 ),
             ]
         )
@@ -453,7 +458,7 @@ async def test_web_content_never_becomes_user_preference_or_fact_but_evidence_is
                     content="The museum opens at nine on weekdays",
                     origin_type=OriginType.WEB,
                     memory_type=MemoryKind.EXTERNAL_EVIDENCE,
-                    source_ref="https://example.com/museum",
+                    source_ref="web:example.com-museum",
                 )
             ]
         )
@@ -753,9 +758,7 @@ async def test_foreign_conflict_record_from_detector_fails_closed() -> None:
     async with harness() as h:
         foreign = Harness(h.engine, h.factory)
         stranger = await foreign.seed_memory("Someone else's fact")
-        results = await h.run(
-            [candidate()], conflict_detector=FakeConflictDetector(stranger)
-        )
+        results = await h.run([candidate()], conflict_detector=FakeConflictDetector(stranger))
         assert results[0].status == ExtractionStatus.FAILED
         assert results[0].reason == "conflict_detector_invalid_result"
         counts = await h.counts()
@@ -838,7 +841,7 @@ async def test_origin_and_source_trust_are_separate_and_only_provenance_verifier
                         content="The shop closes at eight",
                         memory_type=MemoryKind.EXTERNAL_EVIDENCE,
                         origin_type=OriginType.WEB,
-                        source_ref="https://example.com/shop",
+                        source_ref="web:example.com-shop",
                     )
                 ],
                 verify_provenance=verifies,
@@ -849,7 +852,7 @@ async def test_origin_and_source_trust_are_separate_and_only_provenance_verifier
         assert record.origin_type == "WEB" and record.source_trust == "VERIFIED"
         assert record.trust_status == "UNVERIFIED"
         assert record.provenance is not None and record.provenance["source_trust"] == "VERIFIED"
-        assert verified_calls[0]["source_id"] == "https://example.com/shop"
+        assert verified_calls[0]["source_id"] == "web:example.com-shop"
         assert verified_calls[0]["tenant_id"] == str(h.owner)
 
         refused = (

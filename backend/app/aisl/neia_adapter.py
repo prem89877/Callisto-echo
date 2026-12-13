@@ -4,6 +4,7 @@ NEIA remains the owner of browser inspection, capture and compact-IR production.
 This adapter ensures AISL scans both raw captured content and the compact IR before
 Context Builder receives a data-only segment.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,6 +26,7 @@ class NEIAPageSnapshot:
 
 class NEIACapturePort(Protocol):
     """PROPOSED adapter contract; concrete NEIA capture API is not in this repository."""
+
     async def capture_and_inspect(self, source_id: str) -> NEIAPageSnapshot: ...
 
 
@@ -51,24 +53,32 @@ class AISLNEIAAdapter:
 
     async def scan_snapshot(self, snapshot: NEIAPageSnapshot) -> AISLNEIAResult:
         raw = await self.ingress.inspect(
-            content=snapshot.raw_content, source_id=snapshot.source_id,
-            source_kind=AISLSourceKind.WEBPAGE, owner=snapshot.owner,
+            content=snapshot.raw_content,
+            source_id=snapshot.source_id,
+            source_kind=AISLSourceKind.WEBPAGE,
+            owner=snapshot.owner,
             source_uri=snapshot.source_uri,
         )
         if raw.result.outcome not in {
-            AISLOutcome.ALLOW, AISLOutcome.ALLOW_WITH_RESTRICTIONS,
-            AISLOutcome.REQUIRE_CLARIFICATION, AISLOutcome.REQUIRE_APPROVAL,
+            AISLOutcome.ALLOW,
+            AISLOutcome.ALLOW_WITH_RESTRICTIONS,
+            AISLOutcome.REQUIRE_CLARIFICATION,
+            AISLOutcome.REQUIRE_APPROVAL,
         }:
             return AISLNEIAResult(raw.result.outcome, None, None)
         compact = await self.ingress.inspect(
-            content=snapshot.compact_ir, source_id=f"{snapshot.source_id}:compact-ir",
-            source_kind=AISLSourceKind.WEBPAGE, owner=snapshot.owner,
+            content=snapshot.compact_ir,
+            source_id=f"{snapshot.source_id}:compact-ir",
+            source_kind=AISLSourceKind.WEBPAGE,
+            owner=snapshot.owner,
             source_uri=snapshot.source_uri,
             metadata={"derived_from": snapshot.source_id, "representation": "NEIA_COMPACT_IR"},
         )
         if compact.result.outcome not in {
-            AISLOutcome.ALLOW, AISLOutcome.ALLOW_WITH_RESTRICTIONS,
-            AISLOutcome.REQUIRE_CLARIFICATION, AISLOutcome.REQUIRE_APPROVAL,
+            AISLOutcome.ALLOW,
+            AISLOutcome.ALLOW_WITH_RESTRICTIONS,
+            AISLOutcome.REQUIRE_CLARIFICATION,
+            AISLOutcome.REQUIRE_APPROVAL,
         }:
             return AISLNEIAResult(raw.result.outcome, compact.result.outcome, None)
         # The compact IR has its own capture ID plus a derivation reference. Preserve
@@ -77,6 +87,7 @@ class AISLNEIAAdapter:
             return AISLNEIAResult(raw.result.outcome, None, None)
         compact_taint = raw.payload.taint.derive("neia_compact_ir")
         from dataclasses import replace
+
         inspected = NEIAInspectedContent(
             source_request=replace(raw.request, source_kind="webpage"),
             compact_ir=snapshot.compact_ir,

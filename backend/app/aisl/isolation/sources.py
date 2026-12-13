@@ -6,6 +6,7 @@ classification but never its authority: free text from an authenticated API, int
 memory or RAG store is still EXTERNAL_CONTENT and stays tainted.
 Hierarchy: SYSTEM_POLICY > DEVELOPER_POLICY > USER_INSTRUCTION > EXTERNAL_CONTENT.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,7 +40,7 @@ class SourceClass(StrEnum):
 
 class TrustClassification(StrEnum):
     UNVERIFIED = "UNVERIFIED"
-    AUTHENTICATED = "AUTHENTICATED"          # identity of the sender is verified
+    AUTHENTICATED = "AUTHENTICATED"  # identity of the sender is verified
     PLATFORM_INTERNAL = "PLATFORM_INTERNAL"  # produced inside the platform
 
 
@@ -109,15 +110,20 @@ class SourceClassification:
 
 def classify_source(desc: SourceDescriptor) -> SourceClassification:
     """Authority is derived from the source CLASS only; trust flags cannot raise it."""
-    trust = (TrustClassification.PLATFORM_INTERNAL if desc.platform_internal else
-             TrustClassification.AUTHENTICATED if desc.authenticated else
-             TrustClassification.UNVERIFIED)
+    trust = (
+        TrustClassification.PLATFORM_INTERNAL
+        if desc.platform_internal
+        else TrustClassification.AUTHENTICATED
+        if desc.authenticated
+        else TrustClassification.UNVERIFIED
+    )
     if desc.source_class is SourceClass.USER:
         authority, taint = InstructionAuthority.USER_INSTRUCTION, TaintLevel.USER_SUPPLIED
     else:
         authority, taint = InstructionAuthority.EXTERNAL_CONTENT, TaintLevel.EXTERNAL
-    return SourceClassification(authority, trust, _SECTION[desc.source_class], taint,
-                                not desc.provenance_verified)
+    return SourceClassification(
+        authority, trust, _SECTION[desc.source_class], taint, not desc.provenance_verified
+    )
 
 
 def outranks(a: InstructionAuthority, b: InstructionAuthority) -> bool:

@@ -206,16 +206,21 @@ async def logout(
         if scope == "global":
             await revoke_user_verifications(session, user_id=_user.id)
         elif _user.session_id is not None and scope == "local":
-            await revoke_session_verification(session, user_id=_user.id,
-                                              session_id=_user.session_id)
+            await revoke_session_verification(
+                session, user_id=_user.id, session_id=_user.session_id
+            )
         elif scope == "others" and _user.session_id is not None:
             # Keep the current session's window; revoke every other session's window.
             await session.execute(text("SELECT set_config('app.callisto_internal', 'true', true)"))
-            await session.execute(update(SensitiveVerification).where(
-                SensitiveVerification.user_id == _user.id,
-                SensitiveVerification.session_id != _user.session_id,
-                SensitiveVerification.status == "ACTIVE").values(
-                    status="REVOKED", expires_at=datetime.now(UTC)))
+            await session.execute(
+                update(SensitiveVerification)
+                .where(
+                    SensitiveVerification.user_id == _user.id,
+                    SensitiveVerification.session_id != _user.session_id,
+                    SensitiveVerification.status == "ACTIVE",
+                )
+                .values(status="REVOKED", expires_at=datetime.now(UTC))
+            )
         elif scope == "others":
             # Current session unknown: fail closed and revoke all windows.
             await revoke_user_verifications(session, user_id=_user.id)

@@ -1,4 +1,5 @@
 """Typed, immutable contracts for the AASF policy decision point."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -14,11 +15,13 @@ class DecisionStatus(StrEnum):
     REQUIRE_CLARIFICATION = "REQUIRE_CLARIFICATION"
     REQUIRE_USER_INTERVENTION = "REQUIRE_USER_INTERVENTION"
 
+
 class RiskLevel(StrEnum):
     LOW = "LOW"
     MEDIUM = "MEDIUM"
     HIGH = "HIGH"
     CRITICAL = "CRITICAL"
+
 
 class SideEffect(StrEnum):
     READ_ONLY = "read_only"
@@ -31,6 +34,7 @@ class SideEffect(StrEnum):
     PRIVACY = "privacy_sensitive"
     TIME_LIMITED = "time_limited"
     COST = "cost_generating"
+
 
 @dataclass(frozen=True, slots=True)
 class SecuritySignals:
@@ -54,6 +58,7 @@ class SecuritySignals:
     dlp_findings: tuple[str, ...] = ()
     aisl_risk_level: str | None = None  # AISL signal; AASF independently classifies and authorizes
 
+
 @dataclass(frozen=True, slots=True)
 class ApprovalEvidence:
     required: bool = False
@@ -65,6 +70,7 @@ class ApprovalEvidence:
     standing_scope: tuple[str, ...] = ()
     standing_expires_at_epoch: float | None = None
     approval_id: str | None = None  # set by the server store; consumed once at execution
+
 
 @dataclass(frozen=True, slots=True)
 class AuthorizationRequest:
@@ -98,12 +104,14 @@ class AuthorizationRequest:
     required_permissions: tuple[str, ...] = ()
     declared_tool_risk: str | None = None
 
+
 @dataclass(frozen=True, slots=True)
 class RiskAssessment:
     level: RiskLevel
     factors: tuple[str, ...]
     side_effects: tuple[SideEffect, ...]
     recovery_options: tuple[str, ...]
+
 
 @dataclass(frozen=True, slots=True)
 class AuthorizationDecision:

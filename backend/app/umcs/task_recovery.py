@@ -14,6 +14,7 @@ must implement an adapter. Nothing here invents a TOME/WORE/SREM endpoint.
 
 This module is standard-library only so the recovery logic is testable without a database.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -63,7 +64,7 @@ def ensure_distinct_identifiers(**identifiers: str | None) -> None:
 
 
 # --- Contract DTOs (adapter-facing; UNRESOLVED CONTRACT) ----------------------------------
-class StepState(str, Enum):
+class StepState(str, Enum):  # noqa: UP042 - keep str() of members unchanged
     COMPLETED = "COMPLETED"
     PENDING = "PENDING"
     IN_FLIGHT = "IN_FLIGHT"
@@ -71,7 +72,7 @@ class StepState(str, Enum):
     AWAITING_APPROVAL = "AWAITING_APPROVAL"
 
 
-class ExternalVerdict(str, Enum):
+class ExternalVerdict(str, Enum):  # noqa: UP042 - keep str() of members unchanged
     CONFIRMED_DONE = "CONFIRMED_DONE"
     CONFIRMED_NOT_DONE = "CONFIRMED_NOT_DONE"
     UNKNOWN = "UNKNOWN"
@@ -175,14 +176,14 @@ class UMCSContextPort(Protocol):
 
 
 # --- Result model -------------------------------------------------------------------------
-class RecoveryStatus(str, Enum):
+class RecoveryStatus(str, Enum):  # noqa: UP042 - keep str() of members unchanged
     RECONSTRUCTED = "RECONSTRUCTED"  # task + checkpoint + context rebuilt and verified
     CONTEXT_ONLY = "CONTEXT_ONLY"  # task has no execution run; only context rebuilt
     DEGRADED = "DEGRADED"  # execution state is safe, memory part fell back
     BLOCKED = "BLOCKED"  # not safe to continue; nothing was repeated
 
 
-class StepAdvice(str, Enum):
+class StepAdvice(str, Enum):  # noqa: UP042 - keep str() of members unchanged
     DO_NOT_REPEAT = "DO_NOT_REPEAT"
     MAY_PROCEED = "MAY_PROCEED"
     RETRY_WITH_SAME_IDEMPOTENCY_KEY = "RETRY_WITH_SAME_IDEMPOTENCY_KEY"
@@ -250,7 +251,7 @@ class RecoveryResult:
             RecoveryStatus.RECONSTRUCTED: "Picked the task back up. Nothing was repeated.",
             RecoveryStatus.CONTEXT_ONLY: "Picked the task back up.",
             RecoveryStatus.DEGRADED: "Picked the task back up with limited memory.",
-            RecoveryStatus.BLOCKED: "I couldn't safely continue this task yet. Nothing was repeated.",
+            RecoveryStatus.BLOCKED: "I couldn't safely continue this task yet. Nothing was repeated.",  # noqa: E501
         }
         return {
             "status": self.status.value,
@@ -271,9 +272,7 @@ async def _bounded(coro: Awaitable[T], timeout: float) -> T:
     return await asyncio.wait_for(coro, timeout=timeout)
 
 
-def _blocked(
-    user_task_id: str | None, reason: str, **extra: Any
-) -> RecoveryResult:
+def _blocked(user_task_id: str | None, reason: str, **extra: Any) -> RecoveryResult:
     logger.warning("UMCS recovery blocked: %s", reason)
     return RecoveryResult(
         status=RecoveryStatus.BLOCKED,
@@ -464,7 +463,9 @@ async def recover_task_context(
             )
         except Exception as exc:
             logger.warning("UMCS recovery checkpoint lookup failed (%s)", type(exc).__name__)
-            return _blocked(task_id, CHECKPOINT_LOOKUP_FAILED, run_id=run.run_id, tome_task=tome_task)
+            return _blocked(
+                task_id, CHECKPOINT_LOOKUP_FAILED, run_id=run.run_id, tome_task=tome_task
+            )
         if checkpoint is None:
             return _blocked(task_id, CHECKPOINT_MISSING, run_id=run.run_id, tome_task=tome_task)
         invalid = validate_checkpoint(checkpoint, run_id=run.run_id)
@@ -592,8 +593,19 @@ class SREMOwnershipViolation(ValueError):
 
 _SREM_OWNED_KEYS = frozenset(
     {
-        "schedule", "recurrence", "rrule", "cron", "trigger", "trigger_at", "next_run_at",
-        "fire_at", "remind_at", "delivery", "delivery_status", "delivery_channel", "snooze",
+        "schedule",
+        "recurrence",
+        "rrule",
+        "cron",
+        "trigger",
+        "trigger_at",
+        "next_run_at",
+        "fire_at",
+        "remind_at",
+        "delivery",
+        "delivery_status",
+        "delivery_channel",
+        "snooze",
     }
 )
 

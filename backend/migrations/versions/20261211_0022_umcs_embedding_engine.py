@@ -86,11 +86,11 @@ def upgrade() -> None:
         "memory_records",
         sa.Column("embedding_status", sa.String(16), nullable=False, server_default="PENDING"),
     )
-    op.create_check_constraint(
-        "ck_memory_records_embedding_status_valid",
-        "memory_records",
-        "embedding_status IN ('PENDING','READY','FAILED')",
-    )
+    with op.batch_alter_table("memory_records") as batch:
+        batch.create_check_constraint(
+            "ck_memory_records_embedding_status_valid",
+            "embedding_status IN ('PENDING','READY','FAILED')",
+        )
     op.create_table(
         "umcs_embedding_migrations",
         sa.Column("id", sa.Uuid(), primary_key=True, nullable=False),

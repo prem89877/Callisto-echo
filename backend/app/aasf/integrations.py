@@ -3,6 +3,7 @@
 No integration accepts authorization decisions from an LLM or webpage. Deployments must
 supply trusted adapters; absent integrations fail closed.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -75,8 +76,7 @@ class AISLProvider(Protocol):
 
 class ApprovalProvider(Protocol):
     async def approval_for(
-        self, *, user_id: str, run_id: str, step_id: str,
-        action: str, target: str, parameters: dict
+        self, *, user_id: str, run_id: str, step_id: str, action: str, target: str, parameters: dict
     ) -> ApprovalEvidence: ...
 
     async def consume(self, *, user_id: str, approval_id: str) -> bool: ...
@@ -94,8 +94,7 @@ class IntentLedger(Protocol):
     ) -> bool: ...
 
     async def finish_execution(
-        self, *, user_id: str, run_id: str, step_id: str,
-        fingerprint: str, completed: bool
+        self, *, user_id: str, run_id: str, step_id: str, fingerprint: str, completed: bool
     ) -> None: ...
 
     async def state_for(
@@ -103,9 +102,15 @@ class IntentLedger(Protocol):
     ) -> str: ...
 
     async def record_decision(
-        self, *, user_id: str, run_id: str, step_id: str, fingerprint: str,
-        decision: str, side_effects: tuple[str, ...] = (),
-        recovery_options: tuple[str, ...] = ()
+        self,
+        *,
+        user_id: str,
+        run_id: str,
+        step_id: str,
+        fingerprint: str,
+        decision: str,
+        side_effects: tuple[str, ...] = (),
+        recovery_options: tuple[str, ...] = (),
     ) -> None: ...
 
 
@@ -115,13 +120,16 @@ class WOREExecutor(Protocol):
 
 class OrderQuoteProvider(Protocol):
     """Trusted merchant/cart quote; caller must revalidate it immediately before execution."""
-    async def quote_total_components(self, *, user_id: str, target: str,
-                                      action: str, parameters: dict) -> dict | None: ...
+
+    async def quote_total_components(
+        self, *, user_id: str, target: str, action: str, parameters: dict
+    ) -> dict | None: ...
 
 
 class HighValuePolicyProvider(Protocol):
-    async def requires_human_approval(self, *, total_minor: int, currency: str,
-                                      user_id: str, action_category: str) -> bool | None: ...
+    async def requires_human_approval(
+        self, *, total_minor: int, currency: str, user_id: str, action_category: str
+    ) -> bool | None: ...
 
 
 class SensitiveVerificationProvider(Protocol):
@@ -136,49 +144,67 @@ class IntegrationUnavailable(RuntimeError):
     """Raised when a required trusted integration is not configured."""
 
 
-def merge_security_signals(existing: SecuritySignals, inspected: SecuritySignals) -> SecuritySignals:
+def merge_security_signals(
+    existing: SecuritySignals, inspected: SecuritySignals
+) -> SecuritySignals:
     """Merge AISL PEP evidence with a fresh gateway scan; signals can only accumulate."""
     risk_order = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
-    risk_values = [value.upper() for value in (existing.aisl_risk_level,
-                                                inspected.aisl_risk_level) if value]
+    risk_values = [
+        value.upper() for value in (existing.aisl_risk_level, inspected.aisl_risk_level) if value
+    ]
+    risk_signal: str | None
     if any(value not in risk_order for value in risk_values):
         risk_signal = next(value for value in risk_values if value not in risk_order)
     else:
         risk_signal = max(risk_values, key=lambda value: risk_order[value]) if risk_values else None
     class_order = {"PUBLIC": 0, "INTERNAL": 1, "CONFIDENTIAL": 2, "SECRET": 3}
-    class_values = [value.upper() for value in (existing.data_classification,
-                                                 inspected.data_classification) if value]
+    class_values = [
+        value.upper()
+        for value in (existing.data_classification, inspected.data_classification)
+        if value
+    ]
+    classification: str | None
     if any(value not in class_order for value in class_values):
         classification = "UNKNOWN"
     else:
-        classification = max(class_values, key=lambda value: class_order[value]) if class_values else None
-    provenance_values = {value for value in (existing.source_provenance,
-                                               inspected.source_provenance) if value}
+        classification = (
+            max(class_values, key=lambda value: class_order[value]) if class_values else None
+        )
+    provenance_values = {
+        value for value in (existing.source_provenance, inspected.source_provenance) if value
+    }
     provenance = next(iter(provenance_values)) if len(provenance_values) == 1 else None
     return SecuritySignals(
         prompt_injection=existing.prompt_injection or inspected.prompt_injection,
         malicious_content=existing.malicious_content or inspected.malicious_content,
-        untrusted_content_present=(existing.untrusted_content_present
-                                   or inspected.untrusted_content_present),
+        untrusted_content_present=(
+            existing.untrusted_content_present or inspected.untrusted_content_present
+        ),
         signal_ids=tuple(dict.fromkeys((*existing.signal_ids, *inspected.signal_ids))),
-        threat_categories=tuple(dict.fromkeys((*existing.threat_categories,
-                                               *inspected.threat_categories))),
+        threat_categories=tuple(
+            dict.fromkeys((*existing.threat_categories, *inspected.threat_categories))
+        ),
         source_provenance=provenance,
         hidden_instruction=existing.hidden_instruction or inspected.hidden_instruction,
-        credential_theft_attempt=(existing.credential_theft_attempt
-                                  or inspected.credential_theft_attempt),
-        unauthorized_tool_execution=(existing.unauthorized_tool_execution
-                                     or inspected.unauthorized_tool_execution),
-        approval_bypass_attempt=(existing.approval_bypass_attempt
-                                 or inspected.approval_bypass_attempt),
-        unauthorized_data_transfer=(existing.unauthorized_data_transfer
-                                    or inspected.unauthorized_data_transfer),
+        credential_theft_attempt=(
+            existing.credential_theft_attempt or inspected.credential_theft_attempt
+        ),
+        unauthorized_tool_execution=(
+            existing.unauthorized_tool_execution or inspected.unauthorized_tool_execution
+        ),
+        approval_bypass_attempt=(
+            existing.approval_bypass_attempt or inspected.approval_bypass_attempt
+        ),
+        unauthorized_data_transfer=(
+            existing.unauthorized_data_transfer or inspected.unauthorized_data_transfer
+        ),
         malicious_redirect=existing.malicious_redirect or inspected.malicious_redirect,
         unexpected_download=existing.unexpected_download or inspected.unexpected_download,
         data_classification=classification,
         classification_reason=(inspected.classification_reason or existing.classification_reason),
-        classification_policy_version=(inspected.classification_policy_version
-                                       or existing.classification_policy_version),
+        classification_policy_version=(
+            inspected.classification_policy_version or existing.classification_policy_version
+        ),
         taint_labels=tuple(dict.fromkeys((*existing.taint_labels, *inspected.taint_labels))),
         dlp_findings=tuple(dict.fromkeys((*existing.dlp_findings, *inspected.dlp_findings))),
         aisl_risk_level=risk_signal,
@@ -200,8 +226,9 @@ class AASFExecutionGateway:
     threshold_policies: HighValuePolicyProvider | None = None
     sensitive_verifications: SensitiveVerificationProvider | None = None
 
-    async def _evaluate(self, request: AuthorizationRequest) -> tuple[AuthorizationDecision,
-                                                                      AuthorizationRequest]:
+    async def _evaluate(
+        self, request: AuthorizationRequest
+    ) -> tuple[AuthorizationDecision, AuthorizationRequest]:
         if (
             self.aisl is None
             or self.ledger is None
@@ -230,11 +257,13 @@ class AASFExecutionGateway:
         )
         if user_context is None:
             raise PermissionError(
-                    "No active user authorization grant for this run, step and target")
+                "No active user authorization grant for this run, step and target"
+            )
         instruction, scope, flow, authorized_parameters = user_context
         if request.action not in scope:
             raise PermissionError(
-                    "Requested action is outside the persisted user authorization scope")
+                "Requested action is outside the persisted user authorization scope"
+            )
 
         policy_parameters = dict(request.parameters)
         high_value_order = False
@@ -245,8 +274,11 @@ class AASFExecutionGateway:
                 high_value_order = True  # missing trusted quote/policy fails closed
             else:
                 quote = await self.order_quotes.quote_total_components(
-                    user_id=user_id, target=target, action=request.action,
-                    parameters=request.parameters)
+                    user_id=user_id,
+                    target=target,
+                    action=request.action,
+                    parameters=request.parameters,
+                )
                 if not isinstance(quote, dict):
                     high_value_order = True
                 else:
@@ -256,7 +288,8 @@ class AASFExecutionGateway:
                             taxes_minor=quote.get("taxes_minor", 0),
                             delivery_minor=quote.get("delivery_minor", 0),
                             service_minor=quote.get("service_minor", 0),
-                            discounts_minor=quote.get("discounts_minor", 0))
+                            discounts_minor=quote.get("discounts_minor", 0),
+                        )
                         currency = str(quote.get("currency", "INR")).upper()
                     except (ValueError, TypeError):
                         raise IntegrationUnavailable("Trusted order quote is invalid") from None
@@ -266,32 +299,44 @@ class AASFExecutionGateway:
                     else:
                         order_quote_validated = True
                     policy_parameters["trusted_order_quote"] = {
-                        "currency": currency, "total_payable_minor": total_minor,
+                        "currency": currency,
+                        "total_payable_minor": total_minor,
                         "quote_reference": quote_reference,
                     }
                     threshold_result = await self.threshold_policies.requires_human_approval(
-                        total_minor=total_minor, currency=currency, user_id=user_id,
-                        action_category=action_category)
+                        total_minor=total_minor,
+                        currency=currency,
+                        user_id=user_id,
+                        action_category=action_category,
+                    )
                     high_value_order = threshold_result is not False
 
         signals = await self.aisl.inspect(
-            run_id=run_id, step_id=step_id, target=target,
-            action=request.action, parameters=policy_parameters
+            run_id=run_id,
+            step_id=step_id,
+            target=target,
+            action=request.action,
+            parameters=policy_parameters,
         )
         sensitive_read = request.action in {"read_sensitive_record", "sensitive_record_read"}
         sensitive_active = False
         if sensitive_read and (signals.data_classification or "").upper() == "SECRET":
             if self.sensitive_verifications is not None and request.session_id:
                 sensitive_active = await self.sensitive_verifications.is_active(
-                    user_id=user_id, session_id=request.session_id)
+                    user_id=user_id, session_id=request.session_id
+                )
         fingerprint = parameter_fingerprint(request.action, target, policy_parameters)
         session_state = await self.sessions.state_for(user_id=user_id, target=target)
         intent_state = await self.ledger.state_for(
             user_id=user_id, run_id=run_id, step_id=step_id, fingerprint=fingerprint
         )
         approval = await self.approvals.approval_for(
-            user_id=user_id, run_id=run_id, step_id=step_id,
-            action=request.action, target=target, parameters=policy_parameters
+            user_id=user_id,
+            run_id=run_id,
+            step_id=step_id,
+            action=request.action,
+            target=target,
+            parameters=policy_parameters,
         )
         trusted_request = replace(
             request,
@@ -306,15 +351,20 @@ class AASFExecutionGateway:
             order_quote_required=action_category is not None,
             sensitive_verification_active=sensitive_active,
             security_signals=merge_security_signals(
-                request.security_signals, signals.to_policy_signals()),
+                request.security_signals, signals.to_policy_signals()
+            ),
             session_state=session_state,
             action_intent_state=intent_state,
-            parameters_changed=critical_parameters_changed(policy_parameters,
-                                                           authorized_parameters),
+            parameters_changed=critical_parameters_changed(
+                policy_parameters, authorized_parameters
+            ),
         )
         decision = authorize(trusted_request)
         await self.ledger.record_decision(
-            user_id=user_id, run_id=run_id, step_id=step_id, fingerprint=fingerprint,
+            user_id=user_id,
+            run_id=run_id,
+            step_id=step_id,
+            fingerprint=fingerprint,
             decision=decision.status.value,
             side_effects=tuple(item.value for item in decision.risk.side_effects),
             recovery_options=decision.risk.recovery_options,
@@ -334,16 +384,18 @@ class AASFExecutionGateway:
             raise PermissionError(
                 f"AASF denied execution: {decision.status.value}:{decision.reason_code}"
             )
-        fingerprint = parameter_fingerprint(trusted_request.action, trusted_request.target,
-                                            trusted_request.parameters)
+        fingerprint = parameter_fingerprint(
+            trusted_request.action, trusted_request.target, trusted_request.parameters
+        )
         user_id = request.authenticated_user_id or ""
         run_id = request.wore_run_id or ""
         step_id = request.execution_step_id or ""
         if request.action in PAYMENT_ACTIONS:
             raise PermissionError("PAYMENT_BOUNDARY: user must pay on the merchant page")
-        external = bool(set(decision.risk.side_effects) - {SideEffect.READ_ONLY,
-                                                           SideEffect.REVERSIBLE,
-                                                          SideEffect.PRIVACY})
+        external = bool(
+            set(decision.risk.side_effects)
+            - {SideEffect.READ_ONLY, SideEffect.REVERSIBLE, SideEffect.PRIVACY}
+        )
         approval_id = trusted_request.approval.approval_id
         action_id = None
         active_actions: ActionLedger | None = None
@@ -352,27 +404,40 @@ class AASFExecutionGateway:
                 raise PermissionError("Action Intent Ledger is required for external actions")
             active_actions = self.actions
             # Recorded first, so a duplicate neither runs nor burns the approval.
-            action_id = await active_actions.record(build_record(
-                user_id=user_id, run_id=run_id, step_id=step_id, action=request.action,
-                target=request.target or "", parameters=trusted_request.parameters,
-                parameter_hash=fingerprint,
-                approval_ref=approval_id,
-                intent=trusted_request.original_user_instruction or ""))
+            action_id = await active_actions.record(
+                build_record(
+                    user_id=user_id,
+                    run_id=run_id,
+                    step_id=step_id,
+                    action=request.action,
+                    target=request.target or "",
+                    parameters=trusted_request.parameters,
+                    parameter_hash=fingerprint,
+                    approval_ref=approval_id,
+                    intent=trusted_request.original_user_instruction or "",
+                )
+            )
         claimed = False
         try:
             # Claim the persisted intent before consuming a one-time approval. A concurrent
             # duplicate must not burn the user's approval when it loses the claim race.
             claimed = await ledger.claim_execution(
-                user_id=user_id, run_id=run_id, step_id=step_id, fingerprint=fingerprint)
+                user_id=user_id, run_id=run_id, step_id=step_id, fingerprint=fingerprint
+            )
             if not claimed:
                 raise PermissionError("AASF intent already claimed or no longer executable")
-            if approval_id and not await approvals.consume(user_id=user_id,
-                                                           approval_id=approval_id):
+            if approval_id and not await approvals.consume(
+                user_id=user_id, approval_id=approval_id
+            ):
                 # The claim is now terminal/uncertain rather than reusable: fail closed.
                 # No external action has been sent, and a fresh authorization is required.
                 await ledger.finish_execution(
-                    user_id=user_id, run_id=run_id, step_id=step_id,
-                    fingerprint=fingerprint, completed=False)
+                    user_id=user_id,
+                    run_id=run_id,
+                    step_id=step_id,
+                    fingerprint=fingerprint,
+                    completed=False,
+                )
                 raise PermissionError("AASF approval already used, revoked or expired")
         except PermissionError:
             if action_id and active_actions is not None:  # nothing was sent
@@ -389,8 +454,12 @@ class AASFExecutionGateway:
             if action_id and active_actions is not None:
                 completed = await active_actions.reconcile(user_id, action_id) == "CONFIRMED"
             await ledger.finish_execution(
-                user_id=user_id, run_id=run_id, step_id=step_id,
-                fingerprint=fingerprint, completed=completed)
+                user_id=user_id,
+                run_id=run_id,
+                step_id=step_id,
+                fingerprint=fingerprint,
+                completed=completed,
+            )
         if action_id and not completed:
             raise RuntimeError("OUTCOME_NOT_CONFIRMED: check the ledger; do not retry blindly")
         return result

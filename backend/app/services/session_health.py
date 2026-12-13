@@ -4,6 +4,7 @@ Consumes allow-listed observations from a trusted Local Browser runtime. It does
 browser storage, receive credentials, make network requests, or call an LLM. The LLM may be
 *told* the final state; it never produces it. Standard library only.
 """
+
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -216,11 +217,7 @@ class RecoveryCheck:
 def recovery_blockers(assessment: SessionAssessment, check: RecoveryCheck) -> tuple[str, ...]:
     """Names of every unmet guard (empty tuple = may resume). Safe to write to the audit log."""
     blockers = [] if assessment.state is SessionState.ACTIVE else ["session_not_active"]
-    blockers += [
-        f.name
-        for f in fields(check)
-        if not getattr(check, f.name)
-    ]
+    blockers += [f.name for f in fields(check) if not getattr(check, f.name)]
     return tuple(blockers)
 
 

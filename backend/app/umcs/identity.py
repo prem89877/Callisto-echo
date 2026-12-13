@@ -1,4 +1,5 @@
 """UMCS identity helpers (monotonic RFC 9562 UUIDv7; Python 3.11 compatible)."""
+
 from __future__ import annotations
 
 import secrets

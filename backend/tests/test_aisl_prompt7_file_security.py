@@ -1,8 +1,14 @@
 import io
 import zipfile
+
 import pytest
-from app.aisl.file_security import (AntivirusResult, FileLimits, FileSecurityScanner,
-                                    detect_file_type)
+
+from app.aisl.file_security import (
+    AntivirusResult,
+    FileLimits,
+    FileSecurityScanner,
+    detect_file_type,
+)
 from app.aisl.url_security import SecurityVerdict
 
 
@@ -10,6 +16,7 @@ class AV:
     def __init__(self, result=None, error=False):
         self.result = result or AntivirusResult(True, True, reason_code="test_clean")
         self.error = error
+
     async def scan(self, content):
         if self.error:
             raise TimeoutError()
@@ -17,7 +24,13 @@ class AV:
 
 
 def png():
-    return b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR" + b"\x00" * 13 + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + (13).to_bytes(4, "big")
+        + b"IHDR"
+        + b"\x00" * 13
+        + b"\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
 
 
 def zip_bytes(entries):
@@ -41,9 +54,11 @@ async def test_spoofed_extension_magic_mismatch_and_unknown_format():
 
 @pytest.mark.asyncio
 async def test_executable_and_active_ole_uploads_are_blocked():
-    for name, data in (("run.exe", b"MZ" + b"\x00" * 100),
-                       ("payload", b"\x7fELF" + b"\x00" * 100),
-                       ("legacy.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 100)):
+    for name, data in (
+        ("run.exe", b"MZ" + b"\x00" * 100),
+        ("payload", b"\x7fELF" + b"\x00" * 100),
+        ("legacy.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 100),
+    ):
         result = await FileSecurityScanner(antivirus=AV()).inspect(name, data)
         assert result.verdict is SecurityVerdict.MALICIOUS
         assert result.outcome == "BLOCK"
@@ -65,7 +80,9 @@ async def test_antivirus_unavailable_timeout_and_clean_are_not_guarantees():
 @pytest.mark.asyncio
 async def test_archive_bomb_scripts_macros_and_path_traversal():
     bomb = zip_bytes({"large.txt": b"A" * 200_000})
-    result = await FileSecurityScanner(antivirus=AV(), limits=FileLimits(max_archive_ratio=10)).inspect("x.zip", bomb)
+    result = await FileSecurityScanner(
+        antivirus=AV(), limits=FileLimits(max_archive_ratio=10)
+    ).inspect("x.zip", bomb)
     assert result.verdict is SecurityVerdict.MALICIOUS
     assert "archive_decompression_limit_exceeded" in result.findings
 
@@ -91,9 +108,11 @@ async def test_pdf_embedded_javascript_not_cleared_by_clean_antivirus():
     assert result.verdict is SecurityVerdict.MALICIOUS
     assert "pdf_embedded_javascript" in result.findings
 
+
 @pytest.mark.asyncio
 async def test_clamav_instream_adapter_protocol_and_timeout():
     import asyncio
+
     from app.aisl.file_security import ClamAVScanner
 
     async def handler(reader, writer):
@@ -123,11 +142,13 @@ async def test_clamav_instream_adapter_protocol_and_timeout():
     async def silent(reader, writer):
         await asyncio.sleep(0.2)
         writer.close()
+
     server = await asyncio.start_server(silent, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
     try:
-        result = await ClamAVScanner(unix_socket=None, host="127.0.0.1", port=port,
-                                     timeout_seconds=0.02).scan(b"test")
+        result = await ClamAVScanner(
+            unix_socket=None, host="127.0.0.1", port=port, timeout_seconds=0.02
+        ).scan(b"test")
         assert result.available is False and result.clean is None
     finally:
         server.close()
@@ -136,24 +157,32 @@ async def test_clamav_instream_adapter_protocol_and_timeout():
 
 def test_clamav_tcp_adapter_rejects_public_hosts():
     from app.aisl.file_security import ClamAVScanner
+
     with pytest.raises(ValueError):
         ClamAVScanner(unix_socket=None, host="8.8.8.8")
 
 
 @pytest.mark.asyncio
 async def test_antivirus_positive_malware_verdict_blocks_even_if_type_is_allowed():
-    result = await FileSecurityScanner(antivirus=AV(
-        AntivirusResult(True, False, signature="Eicar-Test-Signature", reason_code="clamav_found")
-    )).inspect("image.png", png())
+    result = await FileSecurityScanner(
+        antivirus=AV(
+            AntivirusResult(
+                True, False, signature="Eicar-Test-Signature", reason_code="clamav_found"
+            )
+        )
+    ).inspect("image.png", png())
     assert result.verdict is SecurityVerdict.MALICIOUS
     assert result.outcome == "BLOCK"
+
 
 @pytest.mark.asyncio
 async def test_tar_archive_executable_and_traversal_members_are_detected():
     import tarfile
+
     output = io.BytesIO()
     with tarfile.open(fileobj=output, mode="w") as archive:
         import tarfile as tf
+
         for name, data in (("../escape.txt", b"bad"), ("payload.sh", b"#!/bin/sh\necho bad")):
             info = tf.TarInfo(name)
             info.size = len(data)

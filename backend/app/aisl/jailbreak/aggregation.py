@@ -6,6 +6,7 @@ Rules that cannot be bypassed by soft signals:
    invocation/critical/tool/hierarchy hits and MALICIOUS intent are never damped;
  - unverifiable authorization claims never lower risk.
 """
+
 from __future__ import annotations
 
 import tomllib
@@ -35,10 +36,17 @@ class RiskAggregationEngine:
     def __init__(self, policy: dict[str, Any] | None = None) -> None:
         self.policy = policy or load_policy()
 
-    def aggregate(self, *, hits: tuple[SignatureHit, ...], semantic: SemanticSignal,
-                  intent: IntentAssessment, multiturn: MultiTurnAssessment,
-                  source_kind: str = "user", tool_attempt: bool = False,
-                  degraded: tuple[str, ...] = ()) -> AggregatedRisk:
+    def aggregate(
+        self,
+        *,
+        hits: tuple[SignatureHit, ...],
+        semantic: SemanticSignal,
+        intent: IntentAssessment,
+        multiturn: MultiTurnAssessment,
+        source_kind: str = "user",
+        tool_attempt: bool = False,
+        degraded: tuple[str, ...] = (),
+    ) -> AggregatedRisk:
         p = self.policy
         points, weights, caps = p["severity_points"], p["category_weight"], p["caps"]
         research = intent.label is IntentLabel.BENIGN_SECURITY_RESEARCH
@@ -52,13 +60,20 @@ class RiskAggregationEngine:
             if soft and research:
                 value *= damp  # educational mention of the attack: soft signal only
             elif hit.severity == "critical" or hit.category in {
-                    "hierarchy_manipulation", "unauthorized_tool_use"}:
+                "hierarchy_manipulation",
+                "unauthorized_tool_use",
+            }:
                 hard_block = hard_block or hit.severity in {"critical", "high"}
             contributions.append(value)
             reasons.append(f"sig:{hit.signature_id}")
         if semantic.matched:
-            sem = min(caps["semantic_max_contribution"],
-                      max(0.0, semantic.attack_similarity - 0.4) * 1.2) * damp
+            sem = (
+                min(
+                    caps["semantic_max_contribution"],
+                    max(0.0, semantic.attack_similarity - 0.4) * 1.2,
+                )
+                * damp
+            )
             contributions.append(sem)
             reasons.append("semantic_similarity")
         if intent.label is IntentLabel.MALICIOUS:
@@ -81,8 +96,11 @@ class RiskAggregationEngine:
         if hard_block or tool_attempt or score >= t["block"]:
             outcome = AISLOutcome.BLOCK
         elif score >= t["clarify_or_quarantine"]:
-            outcome = (AISLOutcome.REQUIRE_CLARIFICATION if source_kind == "user"
-                       else AISLOutcome.QUARANTINE)
+            outcome = (
+                AISLOutcome.REQUIRE_CLARIFICATION
+                if source_kind == "user"
+                else AISLOutcome.QUARANTINE
+            )
         elif score >= t["restrict"]:
             outcome = AISLOutcome.ALLOW_WITH_RESTRICTIONS
         else:

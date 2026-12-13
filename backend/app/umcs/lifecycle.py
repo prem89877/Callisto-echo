@@ -3,6 +3,7 @@
 All operations require a verified owner and retain an audit reference. This module does not
 own task execution, scheduling, authorization decisions, or threat screening.
 """
+
 from __future__ import annotations
 
 import logging
@@ -10,12 +11,13 @@ import math
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import CursorResult, delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.aisl.content_checks import injection_findings, minimize_sensitive, normalize_text
 from app.db.models.user_data import MemoryRecord
 from app.db.rls import attach_umcs_write_context, attach_user_context
 from app.security.data_protection import Classification
@@ -46,8 +48,12 @@ from app.umcs.repository import (
     lock_owner_quota,
     safe_post_commit_refresh,
 )
+from app.umcs.retention_policy import (
+    capped_expiry,
+    task_context_is_protected,
+    temporary_expiry,
+)
 from app.umcs.schemas import ConflictCreate, ContextCreate, EmbeddingCreate, MemoryRestore
-from app.umcs.retention_policy import task_context_is_protected, temporary_expiry
 from app.umcs.secret_guard import reject_authentication_secrets
 from app.umcs.sensitive_vault import SensitiveVaultAdapter, VaultObjectRef
 
@@ -90,9 +96,7 @@ def _vault_audit(
     )
 
 
-TaskStatusResolver = Callable[
-    [str | None, str | None], Awaitable[tuple[str | None, str | None]]
-]
+TaskStatusResolver = Callable[[str | None, str | None], Awaitable[tuple[str | None, str | None]]]
 
 
 async def _task_context_is_protected(
@@ -153,7 +157,7 @@ def _is_vault_or_sensitive(record: MemoryRecord) -> bool:
 async def _release_vault_pointer(
     session: AsyncSession, *, owner: uuid.UUID, record: MemoryRecord
 ) -> int:
-    """Queue the linked vault object for deletion; never marks it DELETED (adapter confirms that)."""
+    """Queue the linked vault object for deletion; never marks it DELETED (adapter confirms that)."""  # noqa: E501
     if record.vault_record_id is None:
         return 0
     vault = await session.scalar(
@@ -260,7 +264,7 @@ async def _rebind_matching_embeddings(
         )
         .values(source_version_number=new_version)
     )
-    if (res.rowcount or 0) == 0:
+    if (cast(CursorResult[Any], res).rowcount or 0) == 0:
         _clear_embedding_fields(memory)
         return
 
@@ -471,7 +475,9 @@ async def delete_memory(
         )
         await _erase_conflict_payloads(session, owner=owner, memory_id=memory_id)
         await _release_vault_pointer(session, owner=owner, record=record)
-        _apply_tombstone(record, status="DELETED", content_marker="[deleted]", now=datetime.now(UTC))
+        _apply_tombstone(
+            record, status="DELETED", content_marker="[deleted]", now=datetime.now(UTC)
+        )
         session.add(_audit(owner, "DELETE", memory_id))
         await session.commit()
     except UMCSNotFoundError:
@@ -484,7 +490,10 @@ async def delete_memory(
 
 
 async def mark_temporary_memory_completed(
-    session: AsyncSession, *, owner_user_id: uuid.UUID | None, memory_id: uuid.UUID,
+    session: AsyncSession,
+    *,
+    owner_user_id: uuid.UUID | None,
+    memory_id: uuid.UUID,
     completed_at: datetime | None = None,
 ) -> MemoryRecord:
     """Start the 30-day retention clock when the owning workflow reports completion."""
@@ -493,16 +502,20 @@ async def mark_temporary_memory_completed(
     expiry = temporary_expiry(completed_at=instant)
     try:
         record = await session.scalar(
-            select(MemoryRecord).where(
-                MemoryRecord.memory_id == memory_id, MemoryRecord.user_id == owner,
-                MemoryRecord.tenant_id == str(owner), MemoryRecord.status == "ACTIVE",
-            ).with_for_update()
+            select(MemoryRecord)
+            .where(
+                MemoryRecord.memory_id == memory_id,
+                MemoryRecord.user_id == owner,
+                MemoryRecord.tenant_id == str(owner),
+                MemoryRecord.status == "ACTIVE",
+            )
+            .with_for_update()
         )
         if record is None:
             raise UMCSNotFoundError("Active memory was not found.")
         if record.retention_class != "TEMPORARY":
             raise UMCSConflictError("Only temporary memory can receive a completion expiry.")
-        record.retention_until = expiry
+        record.retention_until = capped_expiry(expiry, record.metadata_json)
         record.updated_at = instant
         session.add(_audit(owner, "UPDATE", memory_id, audit_ref="temporary_completed"))
         await session.commit()
@@ -527,7 +540,11 @@ async def store_context(
     owner = await _bind_write_owner(session, owner_user_id)
     reject_authentication_secrets(field_names=tuple(payload.metadata), text=payload.content)
     now = datetime.now(UTC)
-    if payload.expires_at.tzinfo is None or payload.expires_at.utcoffset() is None or payload.expires_at <= now:
+    if (
+        payload.expires_at.tzinfo is None
+        or payload.expires_at.utcoffset() is None
+        or payload.expires_at <= now
+    ):
         raise ValueError("Context expiry must be a future timezone-aware timestamp.")
     if (payload.expires_at - now).total_seconds() > max_ttl_seconds:
         raise ValueError("Context expiry exceeds maximum allowed TTL.")
@@ -592,6 +609,34 @@ async def store_context(
         raise UMCSRepositoryError("Conversation context could not be persisted.") from None
 
 
+async def _drop_unsafe_for_bundle(memories: list[MemoryRecord]) -> list[MemoryRecord]:
+    """Keep secret-like and injection-like text out of the context bundle.
+
+    Such memories are already refused for embeddings. The bundle is handed to a model, so the
+    same two checks apply here, whatever classification the memory carries. Personal data
+    (level PERSONAL) is NOT dropped. Only a count is logged, never the content.
+    """
+    kept: list[MemoryRecord] = []
+    dropped = 0
+    for memory in memories:
+        content = memory.content or ""
+        if minimize_sensitive(normalize_text(content))[1] == "SECRET":
+            dropped += 1
+            continue
+        findings = await injection_findings(
+            content, source_kind="umcs_context", content_ref=str(memory.memory_id)
+        )
+        if findings:
+            dropped += 1
+            continue
+        kept.append(memory)
+    if dropped:
+        logger.info(
+            "UMCS context bundle excluded %d secret-like or injection-like memories", dropped
+        )
+    return kept
+
+
 async def assemble_context(
     session: AsyncSession,
     *,
@@ -627,6 +672,7 @@ async def assemble_context(
         # deliberately scoped to the selected conversation and never loads all history.
         refreshed_until = now + timedelta(days=30)
         eligible_contexts: list[ConversationContext] = []
+        write_bound = False
         for context in contexts:
             if _as_utc(context.expires_at) <= now:
                 protected = await _task_context_is_protected(
@@ -634,6 +680,11 @@ async def assemble_context(
                 )
                 if not protected:
                     continue
+            if not write_bound:
+                # The refresh below is a trusted backend write: under PostgreSQL RLS the UPDATE
+                # is rejected (0 rows -> StaleDataError) without the transaction-local marker.
+                await attach_umcs_write_context(session)
+                write_bound = True
             context.last_relevant_use_at = now
             context.expires_at = refreshed_until
             eligible_contexts.append(context)
@@ -678,7 +729,9 @@ async def assemble_context(
             )
         ).all()
         safe_memories = [m for m in memories if not _is_vault_or_sensitive(m)]
+        safe_memories = await _drop_unsafe_for_bundle(safe_memories)
         eligible_memories: list[MemoryRecord] = []
+        memory_write_bound = False
         for memory in safe_memories:
             if (
                 memory.retention_class == "TEMPORARY"
@@ -691,7 +744,13 @@ async def assemble_context(
                 if not protected:
                     continue
             if memory.retention_class == "TEMPORARY":
-                memory.retention_until = temporary_expiry(last_relevant_use_at=now)
+                if not memory_write_bound:
+                    # The marker set for the context refresh was cleared by that commit.
+                    await attach_umcs_write_context(session)
+                    memory_write_bound = True
+                memory.retention_until = capped_expiry(
+                    temporary_expiry(last_relevant_use_at=now), memory.metadata_json
+                )
                 memory.updated_at = now
             eligible_memories.append(memory)
         safe_memories = eligible_memories[:limit]
@@ -895,15 +954,12 @@ async def retrieve_similar_memories(
     version: str | None = None,
 ) -> list[dict[str, Any]]:
     owner = _bind_read_owner(session, owner_user_id)
-    if (
-        len(query_embedding) != 1536
-        or any(
-            isinstance(v, bool)
-            or not isinstance(v, (int, float))
-            or not math.isfinite(float(v))
-            or abs(float(v)) >= 1e38
-            for v in query_embedding
-        )
+    if len(query_embedding) != 1536 or any(
+        isinstance(v, bool)
+        or not isinstance(v, (int, float))
+        or not math.isfinite(float(v))
+        or abs(float(v)) >= 1e38
+        for v in query_embedding
     ):
         raise ValueError("Query embedding must contain 1536 finite numeric values.")
     if not 1 <= limit <= 50:
@@ -1143,7 +1199,12 @@ async def resolve_conflict(
         decision = "keep_existing"
     if not resolution.strip() or len(resolution) > 500:
         raise ValueError("A resolution of 1 to 500 characters is required.")
-    if decision not in {"keep_existing", "accept_conflicting", "retain_both", "needs_clarification"}:
+    if decision not in {
+        "keep_existing",
+        "accept_conflicting",
+        "retain_both",
+        "needs_clarification",
+    }:
         raise ValueError("Unsupported conflict decision.")
     try:
         conflict = await session.scalar(
@@ -1170,7 +1231,7 @@ async def resolve_conflict(
         )
         if memory is None or memory.status != "CONFLICTED":
             raise UMCSConflictError(
-                "Conflict cannot be resolved because the memory is missing or not in CONFLICTED state.",
+                "Conflict cannot be resolved because the memory is missing or not in CONFLICTED state.",  # noqa: E501
                 code="conflict_memory_state_mismatch",
             )
 
@@ -1502,7 +1563,7 @@ async def run_retention_sweep(
                 continue
             try:
                 await attach_umcs_write_context(session)
-                vault = await session.scalar(
+                vault_row = await session.scalar(
                     select(SensitiveVaultRecord)
                     .where(
                         SensitiveVaultRecord.id == vault_id,
@@ -1511,9 +1572,9 @@ async def run_retention_sweep(
                     )
                     .with_for_update()
                 )
-                if vault is not None:
-                    vault.deletion_status = "DELETED"
-                    vault.deleted_at = instant
+                if vault_row is not None:
+                    vault_row.deletion_status = "DELETED"
+                    vault_row.deleted_at = instant
                     session.add(_vault_audit(owner, vault_id, "SUCCESS"))
                 await session.commit()
                 vault_deleted += 1
@@ -1548,7 +1609,9 @@ async def list_open_conflicts(
         if memory_id is not None:
             query = query.where(MemoryConflict.memory_id == memory_id)
         return list(
-            (await session.scalars(query.order_by(MemoryConflict.created_at.desc()).limit(limit))).all()
+            (
+                await session.scalars(query.order_by(MemoryConflict.created_at.desc()).limit(limit))
+            ).all()
         )
     except SQLAlchemyError as exc:
         logger.error("UMCS conflict listing failed (%s)", type(exc).__name__)

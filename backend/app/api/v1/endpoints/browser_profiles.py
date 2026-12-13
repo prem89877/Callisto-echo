@@ -166,9 +166,7 @@ async def create_profile(
 )
 async def list_profiles(user: CurrentUserDep, session: UserDbSessionDep) -> list[BrowserProfile]:
     result = await session.execute(
-        owned_select(BrowserProfile, user.id).order_by(
-            BrowserProfile.created_at, BrowserProfile.id
-        )
+        owned_select(BrowserProfile, user.id).order_by(BrowserProfile.created_at, BrowserProfile.id)
     )
     return list(result.scalars().all())
 

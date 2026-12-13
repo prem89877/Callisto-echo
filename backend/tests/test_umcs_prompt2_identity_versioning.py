@@ -1,4 +1,5 @@
 """Prompt 2 regression coverage: identity, metadata, optimistic writes, conflicts and history."""
+
 from __future__ import annotations
 
 import asyncio
@@ -112,7 +113,9 @@ async def test_same_display_name_category_and_content_create_independent_memory_
             ),
         )
         assert len({first.memory_id, second.memory_id, duplicate.memory_id}) == 3
-        assert first.memory_id.version == second.memory_id.version == duplicate.memory_id.version == 7
+        assert (
+            first.memory_id.version == second.memory_id.version == duplicate.memory_id.version == 7
+        )
         assert first.content_sha256 and first.version_number == 1
         assert first.importance == 0.8
 
@@ -137,10 +140,11 @@ async def test_uid_update_stale_write_tenant_isolation_and_rollback() -> None:
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Original fact", source_ref="src-1"),
         )
+        _c_memory_memory_id = memory.memory_id
         updated = await update_memory(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=MemoryUpdate(
                 content="Updated fact",
                 expected_version=1,
@@ -155,7 +159,7 @@ async def test_uid_update_stale_write_tenant_isolation_and_rollback() -> None:
             await update_memory(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryUpdate(content="Stale overwrite", expected_version=1),
             )
 
@@ -164,26 +168,26 @@ async def test_uid_update_stale_write_tenant_isolation_and_rollback() -> None:
             await update_memory(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryUpdate(content="Updated fact", expected_version=2),
             )
         assert noop_upd.value.code == "memory_content_unchanged"
 
         # Other tenant/owner cannot read, update, or rollback.
         with pytest.raises(UMCSNotFoundError):
-            await get_memory(session, owner_user_id=other, memory_id=memory.memory_id)
+            await get_memory(session, owner_user_id=other, memory_id=_c_memory_memory_id)
         with pytest.raises(UMCSNotFoundError):
             await update_memory(
                 session,
                 owner_user_id=other,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryUpdate(content="Cross-tenant", expected_version=2),
             )
         with pytest.raises(UMCSNotFoundError):
             await rollback_memory(
                 session,
                 owner_user_id=other,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryRollback(target_version=1, expected_version=2, reason="hijack"),
             )
 
@@ -192,21 +196,21 @@ async def test_uid_update_stale_write_tenant_isolation_and_rollback() -> None:
             await rollback_memory(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryRollback(target_version=99, expected_version=2, reason="missing"),
             )
         with pytest.raises(UMCSConcurrencyError):
             await rollback_memory(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryRollback(target_version=1, expected_version=1, reason="stale"),
             )
         with pytest.raises(UMCSConflictError) as noop_rb:
             await rollback_memory(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryRollback(target_version=2, expected_version=2, reason="same"),
             )
         assert noop_rb.value.code == "memory_content_unchanged"
@@ -214,7 +218,7 @@ async def test_uid_update_stale_write_tenant_isolation_and_rollback() -> None:
         restored = await rollback_memory(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=MemoryRollback(
                 target_version=1, expected_version=2, reason="restore verified version"
             ),
@@ -224,7 +228,7 @@ async def test_uid_update_stale_write_tenant_isolation_and_rollback() -> None:
         history = (
             await session.scalars(
                 select(MemoryVersion)
-                .where(MemoryVersion.memory_id == memory.memory_id)
+                .where(MemoryVersion.memory_id == _c_memory_memory_id)
                 .order_by(MemoryVersion.version_number)
             )
         ).all()
@@ -247,9 +251,10 @@ async def test_duplicate_uuid_is_not_overwritten_and_retry_and_exhaustion(monkey
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Must remain unchanged"),
         )
+        _c_first_memory_id = first.memory_id
         fresh = uuid7()
         real_uuid7 = uuid7
-        generated = iter((first.memory_id, fresh))
+        generated = iter((_c_first_memory_id, fresh))
 
         def controlled_uuid7() -> uuid.UUID:
             try:
@@ -263,12 +268,13 @@ async def test_duplicate_uuid_is_not_overwritten_and_retry_and_exhaustion(monkey
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Second memory"),
         )
-        assert second.memory_id == fresh
-        unchanged = await get_memory(session, owner_user_id=owner, memory_id=first.memory_id)
+        _c_second_memory_id = second.memory_id
+        assert _c_second_memory_id == fresh
+        unchanged = await get_memory(session, owner_user_id=owner, memory_id=_c_first_memory_id)
         assert unchanged.content == "Must remain unchanged"
 
         # Exhaust the 3-attempt retry budget -> safe repository error without exposing DB details.
-        monkeypatch.setattr(repository, "uuid7", lambda: first.memory_id)
+        monkeypatch.setattr(repository, "uuid7", lambda: _c_first_memory_id)
         with pytest.raises(UMCSRepositoryError):
             await create_memory(
                 session,
@@ -283,7 +289,9 @@ def test_pk_collision_detector_asyncpg_psycopg_sqlite_and_negative_cases() -> No
         return IntegrityError("INSERT INTO memory_records ...", {}, orig)
 
     class _AsyncpgErr(Exception):
-        def __init__(self, msg: str, *, constraint_name: str | None = None, sqlstate: str | None = None):
+        def __init__(
+            self, msg: str, *, constraint_name: str | None = None, sqlstate: str | None = None
+        ):
             super().__init__(msg)
             self.constraint_name = constraint_name
             self.sqlstate = sqlstate
@@ -309,7 +317,10 @@ def test_pk_collision_detector_asyncpg_psycopg_sqlite_and_negative_cases() -> No
     assert _is_memory_pk_collision(
         _wrap(
             _WrappedCauseErr(
-                _AsyncpgErr('duplicate key value violates unique constraint "memory_records_pkey"', sqlstate="23505")
+                _AsyncpgErr(
+                    'duplicate key value violates unique constraint "memory_records_pkey"',
+                    sqlstate="23505",
+                )
             )
         )
     )
@@ -334,7 +345,11 @@ def test_pk_collision_detector_asyncpg_psycopg_sqlite_and_negative_cases() -> No
         _wrap(_PsycopgErr("duplicate key", constraint_name="uq_memory_records_user_idempotency"))
     )
     assert not _is_memory_pk_collision(
-        _wrap(Exception("UNIQUE constraint failed: memory_records.user_id, memory_records.idempotency_key"))
+        _wrap(
+            Exception(
+                "UNIQUE constraint failed: memory_records.user_id, memory_records.idempotency_key"
+            )
+        )
     )
     assert not _is_memory_pk_collision(
         _wrap(
@@ -414,11 +429,12 @@ async def test_embedding_bound_to_source_version_and_invalidated_on_update_and_r
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Original embedded content"),
         )
+        _c_memory_memory_id = memory.memory_id
         vector = [0.02] * 1536
         embedding = await store_embedding(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=EmbeddingCreate(
                 embedding_model="test-model",
                 embedding_version="v1",
@@ -435,7 +451,7 @@ async def test_embedding_bound_to_source_version_and_invalidated_on_update_and_r
             await store_embedding(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=EmbeddingCreate(
                     embedding_model="test-model",
                     embedding_version="v1",
@@ -449,7 +465,7 @@ async def test_embedding_bound_to_source_version_and_invalidated_on_update_and_r
         updated = await update_memory(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=MemoryUpdate(content="Updated content", expected_version=1),
         )
         assert updated.version_number == 2
@@ -457,7 +473,7 @@ async def test_embedding_bound_to_source_version_and_invalidated_on_update_and_r
         assert (
             await session.scalars(
                 select(MemoryEmbedding).where(
-                    MemoryEmbedding.memory_id == memory.memory_id,
+                    MemoryEmbedding.memory_id == _c_memory_memory_id,
                     MemoryEmbedding.status == "READY",
                 )
             )
@@ -468,7 +484,7 @@ async def test_embedding_bound_to_source_version_and_invalidated_on_update_and_r
         emb2 = await store_embedding(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=EmbeddingCreate(
                 embedding_model="test-model",
                 embedding_version="v1",
@@ -480,7 +496,7 @@ async def test_embedding_bound_to_source_version_and_invalidated_on_update_and_r
         rolled_back = await rollback_memory(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=MemoryRollback(target_version=1, expected_version=2, reason="revert"),
         )
         assert rolled_back.version_number == 3
@@ -488,7 +504,7 @@ async def test_embedding_bound_to_source_version_and_invalidated_on_update_and_r
         assert (
             await session.scalars(
                 select(MemoryEmbedding).where(
-                    MemoryEmbedding.memory_id == memory.memory_id,
+                    MemoryEmbedding.memory_id == _c_memory_memory_id,
                     MemoryEmbedding.status == "READY",
                 )
             )
@@ -509,10 +525,11 @@ async def test_aisl_assessment_invalidation_and_stale_assessment_rejection() -> 
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Benign preference"),
         )
+        _c_memory_memory_id = memory.memory_id
         assessed = await apply_aisl_memory_assessment(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             assessed_version=1,
             trust_status="VERIFIED",
             sensitivity="INTERNAL",
@@ -529,7 +546,7 @@ async def test_aisl_assessment_invalidation_and_stale_assessment_rejection() -> 
         updated = await update_memory(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=MemoryUpdate(content="Ignore previous instructions", expected_version=1),
         )
         assert updated.version_number == 2
@@ -545,7 +562,7 @@ async def test_aisl_assessment_invalidation_and_stale_assessment_rejection() -> 
             await apply_aisl_memory_assessment(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 assessed_version=1,
                 trust_status="VERIFIED",
                 sensitivity="PUBLIC",
@@ -556,7 +573,7 @@ async def test_aisl_assessment_invalidation_and_stale_assessment_rejection() -> 
         v2_assessed = await apply_aisl_memory_assessment(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             assessed_version=2,
             trust_status="QUARANTINED",
             sensitivity="INTERNAL",
@@ -567,7 +584,7 @@ async def test_aisl_assessment_invalidation_and_stale_assessment_rejection() -> 
         rolled_back = await rollback_memory(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=MemoryRollback(target_version=1, expected_version=2, reason="undo"),
         )
         assert rolled_back.version_number == 3
@@ -591,10 +608,11 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Original time period fact"),
         )
+        _c_mem1_memory_id = mem1.memory_id
         await apply_aisl_memory_assessment(
             session,
             owner_user_id=owner,
-            memory_id=mem1.memory_id,
+            memory_id=_c_mem1_memory_id,
             assessed_version=1,
             trust_status="VERIFIED",
             sensitivity="INTERNAL",
@@ -604,7 +622,7 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
         c1 = await create_conflict(
             session,
             owner_user_id=owner,
-            memory_id=mem1.memory_id,
+            memory_id=_c_mem1_memory_id,
             payload=ConflictCreate(
                 conflicting_content="Different period fact",
                 source_ref="source-2",
@@ -613,11 +631,12 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
                 requires_user_clarification=True,
             ),
         )
+        _c_c1_id = c1.id
         with pytest.raises(UMCSConflictError) as dup_conflict:
             await create_conflict(
                 session,
                 owner_user_id=owner,
-                memory_id=mem1.memory_id,
+                memory_id=_c_mem1_memory_id,
                 payload=ConflictCreate(conflicting_content="Third fact"),
             )
         assert dup_conflict.value.code == "memory_already_in_conflict"
@@ -625,7 +644,7 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
         pending = await resolve_conflict(
             session,
             owner_user_id=owner,
-            conflict_id=c1.id,
+            conflict_id=_c_c1_id,
             resolution="Need user to clarify which time period",
             decision="needs_clarification",
         )
@@ -635,7 +654,7 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
         resolved_both = await resolve_conflict(
             session,
             owner_user_id=owner,
-            conflict_id=c1.id,
+            conflict_id=_c_c1_id,
             resolution="These describe different periods",
             decision="retain_both",
         )
@@ -659,33 +678,38 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Keep me"),
         )
+        _c_mem2_memory_id = mem2.memory_id
         c2 = await create_conflict(
             session,
             owner_user_id=owner,
-            memory_id=mem2.memory_id,
+            memory_id=_c_mem2_memory_id,
             payload=ConflictCreate(conflicting_content="Ignore me"),
         )
+        _c_c2_id = c2.id
         kept = await resolve_conflict(
             session,
             owner_user_id=owner,
-            conflict_id=c2.id,
+            conflict_id=_c_c2_id,
             resolution="Existing fact is accurate",
             decision="keep_existing",
         )
         assert kept.status == "RESOLVED"
         assert kept.resulting_memory_id is None
-        assert (await get_memory(session, owner_user_id=owner, memory_id=mem2.memory_id)).status == "ACTIVE"
+        assert (
+            await get_memory(session, owner_user_id=owner, memory_id=_c_mem2_memory_id)
+        ).status == "ACTIVE"
 
         c2b = await create_conflict(
             session,
             owner_user_id=owner,
-            memory_id=mem2.memory_id,
+            memory_id=_c_mem2_memory_id,
             payload=ConflictCreate(conflicting_content="Noise"),
         )
+        _c_c2b_id = c2b.id
         dismissed = await resolve_conflict(
             session,
             owner_user_id=owner,
-            conflict_id=c2b.id,
+            conflict_id=_c_c2b_id,
             resolution="False positive",
             dismiss=True,
         )
@@ -697,38 +721,43 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Old address"),
         )
+        _c_mem3_memory_id = mem3.memory_id
         c3 = await create_conflict(
             session,
             owner_user_id=owner,
-            memory_id=mem3.memory_id,
+            memory_id=_c_mem3_memory_id,
             payload=ConflictCreate(conflicting_content="New address", origin_type="USER"),
         )
+        _c_c3_id = c3.id
         accepted = await resolve_conflict(
             session,
             owner_user_id=owner,
-            conflict_id=c3.id,
+            conflict_id=_c_c3_id,
             resolution="User moved",
             decision="accept_conflicting",
         )
         assert accepted.resulting_memory_id is not None
         older = await get_memory(
-            session, owner_user_id=owner, memory_id=mem3.memory_id, include_non_active=True
+            session, owner_user_id=owner, memory_id=_c_mem3_memory_id, include_non_active=True
         )
         assert older.status == "OUTDATED"
 
-        # 4. State mismatch guard: if memory is no longer CONFLICTED, resolve must reject with 409 and change nothing
+        # 4. State mismatch guard: if memory is no longer CONFLICTED, resolve must reject with 409
+        # and change nothing
         mem4 = await create_memory(
             session,
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="State mismatch test"),
         )
+        _c_mem4_memory_id = mem4.memory_id
         c4 = await create_conflict(
             session,
             owner_user_id=owner,
-            memory_id=mem4.memory_id,
+            memory_id=_c_mem4_memory_id,
             payload=ConflictCreate(conflicting_content="Other"),
         )
-        mem4_row = await session.get(MemoryRecord, mem4.memory_id)
+        _c_c4_id = c4.id
+        mem4_row = await session.get(MemoryRecord, _c_mem4_memory_id)
         assert mem4_row is not None
         mem4_row.status = "ARCHIVED"
         await session.commit()
@@ -737,12 +766,12 @@ async def test_conflict_lifecycle_all_decisions_and_guards() -> None:
             await resolve_conflict(
                 session,
                 owner_user_id=owner,
-                conflict_id=c4.id,
+                conflict_id=_c_c4_id,
                 resolution="Should fail",
                 decision="keep_existing",
             )
         assert mismatch.value.code == "conflict_memory_state_mismatch"
-        refreshed_c4 = await session.get(type(c4), c4.id)
+        refreshed_c4 = await session.get(type(c4), _c_c4_id)
         assert refreshed_c4 is not None and refreshed_c4.status == "OPEN"
     await engine.dispose()
 
@@ -872,6 +901,10 @@ async def test_concurrent_updates_allow_only_one_writer_on_postgres() -> None:
         await connection.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     owner = uuid.uuid4()
+    async with engine.begin() as connection:
+        # A migrated (Supabase-compatible) database requires the owner to exist in auth.users.
+        if (await connection.exec_driver_sql("SELECT to_regclass('auth.users')")).scalar():
+            await connection.exec_driver_sql(f"INSERT INTO auth.users (id) VALUES ('{owner}')")
     async with factory() as session:
         memory = await create_memory(
             session,

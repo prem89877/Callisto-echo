@@ -24,6 +24,7 @@ from app.db.models.user_data import BrowserProfile, PaymentRecord
 from app.db.rls import attach_umcs_write_context, attach_user_context
 from app.security.ownership import owned_select
 from app.umcs.embedding_engine import (
+    CIMSVector,
     activate_embedding_migration,
     process_embedding_migration_batch,
     start_embedding_migration,
@@ -31,6 +32,7 @@ from app.umcs.embedding_engine import (
 from app.umcs.extraction import ExtractionStatus, UMCSExtractionPipeline
 from app.umcs.lifecycle import (
     archive_memory,
+    assemble_context,
     create_conflict,
     delete_memory,
     resolve_conflict,
@@ -321,7 +323,8 @@ def test_umcs_every_write_path_sets_rls_markers(
                 payload=MemoryCreate(
                     memory_type="FACT",
                     content="rls path v1",
-                    retention_until=now + timedelta(hours=1),
+                    # TEMPORARY memory always gets the 30-day policy deadline (Prompt 6).
+                    retention_class="TEMPORARY",
                 ),
             )
             await apply_aisl_memory_assessment(
@@ -391,7 +394,7 @@ def test_umcs_every_write_path_sets_rls_markers(
             sweep = await run_retention_sweep(
                 s,
                 owner_user_id=USER_A,
-                now=now + timedelta(hours=2),
+                now=now + timedelta(days=31),
             )
             assert sweep["memories_expired"] == 1
             mem2 = await create_memory(
@@ -464,16 +467,15 @@ def test_umcs_embedding_migrations_and_active_space_enforce_rls(
                 owner_user_id=USER_A,
                 payload=MemoryCreate(memory_type="FACT", content="Migrate under RLS"),
             )
-            job = await start_embedding_migration(
-                s, owner_user_id=USER_A, model="m2", version="v2"
-            )
+            job = await start_embedding_migration(s, owner_user_id=USER_A, model="m2", version="v2")
             batch = await process_embedding_migration_batch(
-                s, owner_user_id=USER_A, migration_id=job.id, cims=FakeEmbedder()
+                s,
+                owner_user_id=USER_A,
+                migration_id=job.id,
+                cims=FakeEmbedder(CIMSVector("m2", "v2", 1536, [0.02] * 1536)),
             )
             assert batch["status"] == "COMPLETED"
-            act = await activate_embedding_migration(
-                s, owner_user_id=USER_A, migration_id=job.id
-            )
+            act = await activate_embedding_migration(s, owner_user_id=USER_A, migration_id=job.id)
             assert act["status"] == "ACTIVATED"
 
         async with as_user(factory, USER_B) as s:
@@ -486,5 +488,66 @@ def test_umcs_embedding_migrations_and_active_space_enforce_rls(
             assert (
                 await s.execute(text("SELECT count(*) FROM umcs_active_embedding_spaces"))
             ).scalar_one() == 0
+
+    asyncio.run(body())
+
+
+def test_umcs_assemble_context_refreshes_contexts_and_temporary_memory_under_rls(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """The retrieval refresh is a backend write; without the RLS marker it raised StaleDataError."""
+
+    async def body() -> None:
+        now = datetime.now(UTC)
+        async with as_user(factory, USER_A) as s:
+            await store_context(
+                s,
+                owner_user_id=USER_A,
+                payload=ContextCreate(
+                    conversation_ref="refresh-conv",
+                    context_type="message",
+                    content="short-term hello",
+                    expires_at=now + timedelta(minutes=30),
+                ),
+            )
+            temp = await create_memory(
+                s,
+                owner_user_id=USER_A,
+                payload=MemoryCreate(
+                    memory_type="FACT", content="temporary fact", retention_class="TEMPORARY"
+                ),
+            )
+            temp_id = temp.memory_id
+            before = (
+                await s.execute(
+                    text("SELECT retention_until FROM memory_records WHERE memory_id = :i"),
+                    {"i": temp_id},
+                )
+            ).scalar_one()
+        async with as_user(factory, USER_A) as s:
+            bundle = await assemble_context(
+                s, owner_user_id=USER_A, conversation_ref="refresh-conv"
+            )
+            assert [c["content"] for c in bundle["short_term"]] == ["short-term hello"]
+            assert any(m["memory_id"] == str(temp_id) for m in bundle["long_term"])
+            used = (
+                await s.execute(
+                    text(
+                        "SELECT last_relevant_use_at, expires_at FROM umcs_conversation_context "
+                        "WHERE conversation_ref = 'refresh-conv'"
+                    )
+                )
+            ).one()
+            assert used[0] is not None and used[1] > now + timedelta(days=29)
+            after = (
+                await s.execute(
+                    text("SELECT retention_until FROM memory_records WHERE memory_id = :i"),
+                    {"i": temp_id},
+                )
+            ).scalar_one()
+            assert after >= before
+        async with as_user(factory, USER_B) as s:
+            other = await assemble_context(s, owner_user_id=USER_B, conversation_ref="refresh-conv")
+            assert other["short_term"] == [] and other["long_term"] == []
 
     asyncio.run(body())

@@ -1,4 +1,5 @@
 """Signed approval, standing approval and guardrail rules (pure; no database)."""
+
 import asyncio
 
 from app.aasf.approvals import approval_valid, parameter_fingerprint, standing_eligible
@@ -6,16 +7,28 @@ from app.aasf.contracts import ApprovalEvidence
 from app.aasf.signing import rejection_reason, sign, standing_matches, targets_own_ui
 
 KEY = "k" * 32
-CALL = dict(user_id="u1", run_id="r1", step_id="s1", action="payment_execution",
-            target="https://shop.example", parameters={"amount": 2000, "currency": "INR",
-                                                       "account": "a1"})
+CALL = dict(
+    user_id="u1",
+    run_id="r1",
+    step_id="s1",
+    action="payment_execution",
+    target="https://shop.example",
+    parameters={"amount": 2000, "currency": "INR", "account": "a1"},
+)
 
 
 def record(**changes):
     data = {k: v for k, v in CALL.items()}
-    data.update(id="x", nonce="n", issued_at=100, expires_at=200, status="APPROVED",
-                parameter_fingerprint=parameter_fingerprint(CALL["action"], CALL["target"],
-                                                            CALL["parameters"]))
+    data.update(
+        id="x",
+        nonce="n",
+        issued_at=100,
+        expires_at=200,
+        status="APPROVED",
+        parameter_fingerprint=parameter_fingerprint(
+            CALL["action"], CALL["target"], CALL["parameters"]
+        ),
+    )
     data["signature"] = sign(data, KEY)
     data.update(changes)
     return data
@@ -42,13 +55,28 @@ def test_any_changed_binding_is_rejected():
         assert check(parameters={**CALL["parameters"], **change}) == "parameters_changed"
 
 
-RULE = dict(user_id="u1", actions=["temporary_hold"], target="t", account="a1", max_amount=500,
-            currency="INR", max_uses=2, used_count=0, revoked=False, expires_at=200)
+RULE = dict(
+    user_id="u1",
+    actions=["temporary_hold"],
+    target="t",
+    account="a1",
+    max_amount=500,
+    currency="INR",
+    max_uses=2,
+    used_count=0,
+    revoked=False,
+    expires_at=200,
+)
 
 
 def matches(rule=None, **changes):
-    call = dict(user_id="u1", action="temporary_hold", target="t", now=150,
-                parameters={"account": "a1", "amount": 400, "currency": "INR"})
+    call = dict(
+        user_id="u1",
+        action="temporary_hold",
+        target="t",
+        now=150,
+        parameters={"account": "a1", "amount": 400, "currency": "INR"},
+    )
     return standing_matches({**RULE, **(rule or {})}, **{**call, **changes})
 
 
@@ -65,11 +93,13 @@ def test_standing_scope_expiry_revocation_limits():
 
 
 def test_standing_never_covers_high_risk():
-    evidence = ApprovalEvidence(standing_approval=True, standing_scope=("payment_execution",),
-                                standing_expires_at_epoch=200)
+    evidence = ApprovalEvidence(
+        standing_approval=True, standing_scope=("payment_execution",), standing_expires_at_epoch=200
+    )
     assert not standing_eligible("payment_execution") and not standing_eligible("unknown_action")
-    assert not approval_valid(evidence, user_id="u1", fingerprint="f", now=150,
-                              action="payment_execution")
+    assert not approval_valid(
+        evidence, user_id="u1", fingerprint="f", now=150, action="payment_execution"
+    )
 
 
 def test_agent_cannot_target_own_approval_ui():
@@ -89,15 +119,23 @@ def test_llm_cannot_self_authorize_and_used_approval_never_executes():
         FakeSessions,
         make_request,
     )
-    request = make_request(action="final_booking", requester_type="user",
-                           approval=ApprovalEvidence(approved_by_user_id="u1"))
+
+    request = make_request(
+        action="final_booking",
+        requester_type="user",
+        approval=ApprovalEvidence(approved_by_user_id="u1"),
+    )
 
     class Used:
         async def approval_for(self, **kw):
             fp = parameter_fingerprint(kw["action"], kw["target"], kw["parameters"])
-            return ApprovalEvidence(approved_by_user_id="u1", approved_at_epoch=0,
-                                    expires_at_epoch=9e12, parameter_fingerprint=fp,
-                                    approval_id="a")
+            return ApprovalEvidence(
+                approved_by_user_id="u1",
+                approved_at_epoch=0,
+                expires_at_epoch=9e12,
+                parameter_fingerprint=fp,
+                approval_id="a",
+            )
 
         async def consume(self, **_):
             return False
@@ -109,8 +147,9 @@ def test_llm_cannot_self_authorize_and_used_approval_never_executes():
     async def scenario():
         for store in (Empty(), Used()):
             executor = FakeExecutor()
-            gateway = AASFExecutionGateway(FakeAISL(), FakeLedger(), FakeSessions(), store,
-                                           FakeContext())
+            gateway = AASFExecutionGateway(
+                FakeAISL(), FakeLedger(), FakeSessions(), store, FakeContext()
+            )
             try:
                 await gateway.execute(request, executor)
             except PermissionError:

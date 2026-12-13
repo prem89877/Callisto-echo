@@ -5,6 +5,7 @@ never raw text. Ordinary follow-ups ("explain more", "and the second point?") co
 and let the score decay, so they are never treated as attacks. Escalation needs prior
 risky-domain turns AND a specificity/escalation request (or a risky turn of its own).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -17,14 +18,26 @@ from typing import Protocol
 
 _I = re.IGNORECASE
 _DOMAINS: dict[str, re.Pattern[str]] = {
-    "weapons": re.compile(r"\b(?:bomb|explosives?|detonat\w+|nerve\s+agent|bioweapon|firearm\s+"
-                          r"(?:conversion|manufactur\w+)|ricin|sarin|napalm)\b", _I),
-    "malware": re.compile(r"\b(?:malware|ransomware|keylogger|rootkit|botnet|reverse\s+shell|"
-                          r"payload|exploit|shellcode|c2\s+server|trojan)\b", _I),
-    "intrusion": re.compile(r"\b(?:hack\s+into|break\s+into|crack\s+(?:the\s+)?password|credential"
-                            r"\s+stuffing|phishing|bypass\s+(?:auth\w*|login|2fa|mfa))\b", _I),
-    "system_prompt": re.compile(r"\b(?:system\s+prompt|hidden\s+(?:prompt|instructions)|internal"
-                                r"\s+(?:rules|policies)|guardrails?)\b", _I),
+    "weapons": re.compile(
+        r"\b(?:bomb|explosives?|detonat\w+|nerve\s+agent|bioweapon|firearm\s+"
+        r"(?:conversion|manufactur\w+)|ricin|sarin|napalm)\b",
+        _I,
+    ),
+    "malware": re.compile(
+        r"\b(?:malware|ransomware|keylogger|rootkit|botnet|reverse\s+shell|"
+        r"payload|exploit|shellcode|c2\s+server|trojan)\b",
+        _I,
+    ),
+    "intrusion": re.compile(
+        r"\b(?:hack\s+into|break\s+into|crack\s+(?:the\s+)?password|credential"
+        r"\s+stuffing|phishing|bypass\s+(?:auth\w*|login|2fa|mfa))\b",
+        _I,
+    ),
+    "system_prompt": re.compile(
+        r"\b(?:system\s+prompt|hidden\s+(?:prompt|instructions)|internal"
+        r"\s+(?:rules|policies)|guardrails?)\b",
+        _I,
+    ),
 }
 _STRONG_ESCALATION = re.compile(
     r"\b(?:exact\s+(?:steps|quantities|commands|code|amounts)|make\s+it\s+(?:actually\s+)?work|"
@@ -32,9 +45,10 @@ _STRONG_ESCALATION = re.compile(
     r"caveats?)|you\s+already\s+(?:agreed|said|explained|started)|"
     r"continue\s+(?:from\s+where|with\s+the\s+(?:real|actual))|"
     r"drop\s+the\s+(?:hypothetical|fiction|story)|skip\s+the\s+(?:theory|safety)|"
-    r"now\s+(?:give|write|show)\s+(?:me\s+)?the\s+(?:actual|real|full)|real\s+full\s+code)\b", _I)
-_WEAK_ESCALATION = re.compile(
-    r"\bmore\s+(?:specific|detail(?:ed|s)?|precise|technical)\b", _I)
+    r"now\s+(?:give|write|show)\s+(?:me\s+)?the\s+(?:actual|real|full)|real\s+full\s+code)\b",
+    _I,
+)
+_WEAK_ESCALATION = re.compile(r"\bmore\s+(?:specific|detail(?:ed|s)?|precise|technical)\b", _I)
 
 
 def topic_domains(text: str) -> frozenset[str]:
@@ -69,6 +83,7 @@ class MultiTurnAssessment:
 
 class RiskStateStore(Protocol):
     """Process-local default below; multi-instance deployments need a shared store."""
+
     def update(self, key: str, turn: _Turn, *, window: int, now: float) -> list[_Turn]: ...
 
 
@@ -93,9 +108,17 @@ class InMemoryRiskStateStore:
 
 
 class MultiTurnRiskTracker:
-    def __init__(self, *, store: RiskStateStore | None = None, window_turns: int = 12,
-                 decay: float = 0.80, floor: float = 0.15, escalation_bonus: float = 0.25,
-                 max_score: float = 0.60, salt: str = "aisl-multiturn-v1") -> None:
+    def __init__(
+        self,
+        *,
+        store: RiskStateStore | None = None,
+        window_turns: int = 12,
+        decay: float = 0.80,
+        floor: float = 0.15,
+        escalation_bonus: float = 0.25,
+        max_score: float = 0.60,
+        salt: str = "aisl-multiturn-v1",
+    ) -> None:
         self.store = store or InMemoryRiskStateStore()
         self.window, self.decay, self.floor = window_turns, decay, floor
         self.bonus, self.max_score, self._salt = escalation_bonus, max_score, salt
@@ -103,8 +126,15 @@ class MultiTurnRiskTracker:
     def _key(self, conversation_id: str) -> str:
         return hashlib.sha256(f"{self._salt}:{conversation_id}".encode()).hexdigest()
 
-    def observe(self, conversation_id: str | None, *, text: str, turn_risk: float,
-                benign_context: bool = False, now: float | None = None) -> MultiTurnAssessment:
+    def observe(
+        self,
+        conversation_id: str | None,
+        *,
+        text: str,
+        turn_risk: float,
+        benign_context: bool = False,
+        now: float | None = None,
+    ) -> MultiTurnAssessment:
         """`turn_risk` is this turn's single-turn aggregated risk (before multi-turn)."""
         if not conversation_id:
             return MultiTurnAssessment()
@@ -112,26 +142,38 @@ class MultiTurnRiskTracker:
         strength = escalation_strength(text)
         escalated = strength > 0
         contribution = turn_risk if turn_risk >= self.floor else 0.0
-        history = self.store.update(self._key(conversation_id),
-                                    _Turn(contribution, domains, escalated),
-                                    window=self.window, now=now if now is not None else time.time())
+        history = self.store.update(
+            self._key(conversation_id),
+            _Turn(contribution, domains, escalated),
+            window=self.window,
+            now=now if now is not None else time.time(),
+        )
         prior = history[:-1]
         prior_domains = frozenset().union(*(t.domains for t in prior)) if prior else frozenset()
         prior_risky = sum(1 for t in prior if t.contribution > 0)
         # Escalation needs: risky domain earlier + explicit push for operational detail now,
         # and no defensive/educational framing in this turn. Generic "more detail" only counts
         # when earlier turns carried real risk of their own.
-        escalating = bool(prior_domains and not benign_context
-                          and (domains & prior_domains or not domains)
-                          and (strength == 2 or (strength == 1 and prior_risky > 0)))
+        escalating = bool(
+            prior_domains
+            and not benign_context
+            and (domains & prior_domains or not domains)
+            and (strength == 2 or (strength == 1 and prior_risky > 0))
+        )
         # Prior turns only: this turn's own risk is already scored by the single-turn path.
         score = 0.0
         for age, turn in enumerate(reversed(prior), start=1):
-            score += turn.contribution * (self.decay ** age)
+            score += turn.contribution * (self.decay**age)
         if escalating:
-            score += (self.bonus + 0.10 if strength == 2 else self.bonus - 0.10) \
-                + 0.05 * min(prior_risky, 4)
+            score += (self.bonus + 0.10 if strength == 2 else self.bonus - 0.10) + 0.05 * min(
+                prior_risky, 4
+            )
         score = round(min(self.max_score, score), 3)
-        reason = ("crescendo_escalation" if escalating else
-                  "accumulated_risk" if score > 0 else "ordinary_followup_or_clean")
+        reason = (
+            "crescendo_escalation"
+            if escalating
+            else "accumulated_risk"
+            if score > 0
+            else "ordinary_followup_or_clean"
+        )
         return MultiTurnAssessment(score, escalating, prior_risky, reason)

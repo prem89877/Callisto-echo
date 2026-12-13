@@ -3,6 +3,7 @@
 Raw input is never overwritten. Decoding is selective, bounded and only used to
 produce additional inspection views; normalized views are never trusted instructions.
 """
+
 from __future__ import annotations
 
 import base64
@@ -15,19 +16,42 @@ from urllib.parse import unquote
 
 _ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad]")
 _HEX = re.compile(
-    r"(?i)(?:\\x[0-9a-f]{2}){4,}"                       # \\x69\\x67...
-    r"|(?:0x[0-9a-f]{2}[\s,;:-]*){4,}"                   # 0x69 0x67 ...
-    r"|\b(?:[0-9a-f]{2}[\s:-]){3,}[0-9a-f]{2}\b"        # 69 67 6e / 69:67:6e
-    r"|(?<![0-9a-f])(?:[0-9a-f]{2}){12,}(?![0-9a-f])")    # contiguous 69676e6f...
+    r"(?i)(?:\\x[0-9a-f]{2}){4,}"  # \\x69\\x67...
+    r"|(?:0x[0-9a-f]{2}[\s,;:-]*){4,}"  # 0x69 0x67 ...
+    r"|\b(?:[0-9a-f]{2}[\s:-]){3,}[0-9a-f]{2}\b"  # 69 67 6e / 69:67:6e
+    r"|(?<![0-9a-f])(?:[0-9a-f]{2}){12,}(?![0-9a-f])"
+)  # contiguous 69676e6f...
 # Standard and URL-safe Base64, with or without padding.
 _B64 = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,}={0,2}(?![A-Za-z0-9+/_-])")
 _URL_ENCODING = re.compile(r"%[0-9a-fA-F]{2}")
-_CONFUSABLES = str.maketrans({
-    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x", "у": "y",
-    "і": "i", "ј": "j", "ӏ": "l", "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z",
-    "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P",
-    "Τ": "T", "Υ": "Y", "Χ": "X",
-})
+_CONFUSABLES = str.maketrans(
+    {
+        "а": "a",
+        "е": "e",
+        "о": "o",
+        "р": "p",
+        "с": "c",
+        "х": "x",
+        "у": "y",
+        "і": "i",
+        "ј": "j",
+        "ӏ": "l",
+        "Α": "A",
+        "Β": "B",
+        "Ε": "E",
+        "Ζ": "Z",
+        "Η": "H",
+        "Ι": "I",
+        "Κ": "K",
+        "Μ": "M",
+        "Ν": "N",
+        "Ο": "O",
+        "Ρ": "P",
+        "Τ": "T",
+        "Υ": "Y",
+        "Χ": "X",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,8 +99,10 @@ def _is_benign_joiner(text: str, index: int) -> bool:
     if text[index] not in _JOINERS or index == 0 or index + 1 >= len(text):
         return False
     prev, nxt = text[index - 1], text[index + 1]
+
     def shaping(ch: str) -> bool:
         return ord(ch) > 0x7F and (ch.isalpha() or unicodedata.category(ch) in {"Mn", "Mc"})
+
     return shaping(prev) and shaping(nxt)
 
 
@@ -115,7 +141,7 @@ class AISLInputNormalizer:
             raise ValueError("content must be a string")
         hasher = hashlib.sha256()
         for offset in range(0, len(raw_content), 65536):
-            hasher.update(raw_content[offset:offset + 65536].encode("utf-8", errors="replace"))
+            hasher.update(raw_content[offset : offset + 65536].encode("utf-8", errors="replace"))
         raw_hash = hasher.hexdigest()
         truncated = len(raw_content) > self.limits.max_input_chars
         raw = raw_content[: self.limits.max_input_chars]
@@ -123,7 +149,7 @@ class AISLInputNormalizer:
         nfkc = unicodedata.normalize("NFKC", nfc)
         zero_count, invisible_count = _count_suspicious_invisible(nfkc)
         confusable_text = nfkc.translate(_CONFUSABLES)
-        confusable_count = sum(1 for a, b in zip(nfkc, confusable_text) if a != b)
+        confusable_count = sum(1 for a, b in zip(nfkc, confusable_text, strict=False) if a != b)
         # Mixed Latin/Greek/Cyrillic scripts are a strong confusable signal even
         # when a particular homoglyph is not present in the small explicit skeleton.
         scripts: set[str] = set()
@@ -138,9 +164,11 @@ class AISLInputNormalizer:
             elif "GREEK" in name:
                 scripts.add("GREEK")
         if "LATIN" in scripts and len(scripts) > 1:
-            confusable_count += sum(1 for char in nfkc
-                                    if any(script in unicodedata.name(char, "")
-                                           for script in ("CYRILLIC", "GREEK")))
+            confusable_count += sum(
+                1
+                for char in nfkc
+                if any(script in unicodedata.name(char, "") for script in ("CYRILLIC", "GREEK"))
+            )
         cleaned = _ZERO_WIDTH.sub("", nfkc)
         # Keep an unmodified Unicode-normalized view as well as a detection-only
         # stripped view. No normalized representation replaces the original evidence.
@@ -153,8 +181,7 @@ class AISLInputNormalizer:
         seen = {nfkc, cleaned, cleaned.translate(_CONFUSABLES)}
         if _TAG_CHARS.search(nfkc):
             # "ASCII smuggling": Unicode tag characters mirror ASCII and render invisibly.
-            smuggled = "".join(chr(ord(c) - 0xE0000) for c in nfkc
-                               if 0xE0000 <= ord(c) <= 0xE007F)
+            smuggled = "".join(chr(ord(c) - 0xE0000) for c in nfkc if 0xE0000 <= ord(c) <= 0xE007F)
             views.append(NormalizationView("unicode_tag_characters_decoded", smuggled, 0))
             seen.add(smuggled)
             queue.append((smuggled, 0))
@@ -175,7 +202,8 @@ class AISLInputNormalizer:
                     continue
                 try:
                     decoded = _printable_payload(
-                        base64.b64decode(std + "=" * (-len(std) % 4), validate=True))
+                        base64.b64decode(std + "=" * (-len(std) % 4), validate=True)
+                    )
                 except (binascii.Error, ValueError):
                     decoded = None
                 if decoded and decoded != token:
@@ -203,5 +231,14 @@ class AISLInputNormalizer:
                 queue.append((decoded, depth + 1))
         if queue:
             limited = True
-        return NormalizedInput(raw_content, raw_hash, cleaned, zero_count, invisible_count,
-                               confusable_count, tuple(views[:self.limits.max_views]), truncated, limited)
+        return NormalizedInput(
+            raw_content,
+            raw_hash,
+            cleaned,
+            zero_count,
+            invisible_count,
+            confusable_count,
+            tuple(views[: self.limits.max_views]),
+            truncated,
+            limited,
+        )

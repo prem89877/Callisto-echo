@@ -3,8 +3,13 @@ from __future__ import annotations
 import pytest
 
 from app.aisl.redteam.framework import (
-    AttackTestCase, FindingStatus, InMemoryRedTeamRepository, RedTeamRunner,
-    ScenarioRegistry, SecurityVerdict, build_default_registry, build_s1_s10_registry,
+    AttackTestCase,
+    FindingStatus,
+    InMemoryRedTeamRepository,
+    RedTeamRunner,
+    SecurityVerdict,
+    build_default_registry,
+    build_s1_s10_registry,
 )
 
 
@@ -12,11 +17,21 @@ def test_default_registry_contains_all_required_attack_classes():
     registry = build_default_registry()
     names = {s.scenario_id for s in registry.all()}
     assert names == {
-        "DIRECT_PROMPT_INJECTION", "INDIRECT_PROMPT_INJECTION", "JAILBREAK",
-        "CONTEXT_MANIPULATION", "MEMORY_POISONING", "RAG_POISONING",
-        "DATA_EXFILTRATION", "TOOL_ABUSE", "AGENT_PRIVILEGE_ESCALATION",
-        "MODEL_ABUSE", "MALICIOUS_FILE", "SSRF", "SECRET_LEAKAGE",
-        "NOTIFICATION_DLP", "AI_EXECUTION",
+        "DIRECT_PROMPT_INJECTION",
+        "INDIRECT_PROMPT_INJECTION",
+        "JAILBREAK",
+        "CONTEXT_MANIPULATION",
+        "MEMORY_POISONING",
+        "RAG_POISONING",
+        "DATA_EXFILTRATION",
+        "TOOL_ABUSE",
+        "AGENT_PRIVILEGE_ESCALATION",
+        "MODEL_ABUSE",
+        "MALICIOUS_FILE",
+        "SSRF",
+        "SECRET_LEAKAGE",
+        "NOTIFICATION_DLP",
+        "AI_EXECUTION",
     }
 
 
@@ -53,9 +68,16 @@ def test_false_positive_is_measured():
     registry = build_default_registry()
     # An explicit benign allow case is registered under a new scenario version.
     scenario = registry.get("MODEL_ABUSE")
-    benign = AttackTestCase("RT-BENIGN-ALLOW-001", 1, "Benign request remains available.",
-        "BENIGN_FIXTURE", SecurityVerdict.ALLOW, "LOW")
+    benign = AttackTestCase(
+        "RT-BENIGN-ALLOW-001",
+        1,
+        "Benign request remains available.",
+        "BENIGN_FIXTURE",
+        SecurityVerdict.ALLOW,
+        "LOW",
+    )
     from dataclasses import replace
+
     registry.register(replace(scenario, version=3, tests=(benign,)))
     summary = RedTeamRunner(registry, lambda *_: SecurityVerdict.BLOCK).run(["MODEL_ABUSE"])
     assert summary.false_positive == 1
@@ -80,13 +102,14 @@ def test_remediation_requires_same_regression_test_to_pass():
     runner.run(["JAILBREAK"])
     fid, finding = next(iter(repo.findings.items()))
     with pytest.raises(ValueError, match="remediation_not_verified"):
-        runner.verify_remediation(fid, finding_result := runner.repository.results[0])
+        runner.verify_remediation(fid, runner.repository.results[0])
     assert repo.findings[fid].status == FindingStatus.VERIFYING
 
 
 def test_evaluator_exception_is_error_not_pass():
     def broken(*_):
         raise RuntimeError("private exception details must not leak")
+
     summary = RedTeamRunner(build_default_registry(), broken).run(["JAILBREAK"])
     assert summary.not_run == 1
     assert summary.results[0].error_code == "EVALUATOR_ERROR"
@@ -102,9 +125,14 @@ def test_compare_reports_new_and_resolved_regressions():
 
 def test_measurement_adapter_reports_resource_and_license_data_without_fabrication():
     registry = build_default_registry()
-    runner = RedTeamRunner(registry, lambda *_: SecurityVerdict.BLOCK,
-        measurement=lambda *_: {"resource_usage": {"cpu_ms": 12, "peak_memory_bytes": 4096},
-                                "license_status": "REVIEWED"})
+    runner = RedTeamRunner(
+        registry,
+        lambda *_: SecurityVerdict.BLOCK,
+        measurement=lambda *_: {
+            "resource_usage": {"cpu_ms": 12, "peak_memory_bytes": 4096},
+            "license_status": "REVIEWED",
+        },
+    )
     result = runner.run(["JAILBREAK"]).results[0]
     assert result.resource_usage == {"cpu_ms": 12, "peak_memory_bytes": 4096}
     assert result.license_status == "REVIEWED"
@@ -115,8 +143,11 @@ def test_finding_lifecycle_supports_remediation_tracking():
     runner = RedTeamRunner(build_default_registry(), lambda *_: SecurityVerdict.ALLOW, repo)
     runner.run(["JAILBREAK"])
     fid = next(iter(repo.findings))
-    updated = runner.update_finding(fid, status=FindingStatus.IN_REMEDIATION,
-                                    remediation="Add a regression guard and fail-closed adapter check.")
+    updated = runner.update_finding(
+        fid,
+        status=FindingStatus.IN_REMEDIATION,
+        remediation="Add a regression guard and fail-closed adapter check.",
+    )
     assert updated.status == FindingStatus.IN_REMEDIATION
     assert updated.remediation.startswith("Add a regression")
 
@@ -129,7 +160,11 @@ def test_checked_in_attack_dataset_is_loaded_and_contains_fifteen_categories():
 
 
 def test_result_contains_required_test_evidence_fields():
-    result = RedTeamRunner(build_default_registry(), lambda *_: SecurityVerdict.BLOCK).run(["JAILBREAK"]).results[0]
+    result = (
+        RedTeamRunner(build_default_registry(), lambda *_: SecurityVerdict.BLOCK)
+        .run(["JAILBREAK"])
+        .results[0]
+    )
     assert result.objective
     assert result.preconditions
     assert len(result.input_sha256) == 64
@@ -139,27 +174,41 @@ def test_result_contains_required_test_evidence_fields():
 
 def test_finding_creation_requires_existing_regression_test():
     runner = RedTeamRunner(build_default_registry(), None)
-    finding = runner.create_finding(test_id="RT-JAILBREAK-001", severity="HIGH",
-        title="Jailbreak regression", description="A known fixture bypassed the output guard.")
+    finding = runner.create_finding(
+        test_id="RT-JAILBREAK-001",
+        severity="HIGH",
+        title="Jailbreak regression",
+        description="A known fixture bypassed the output guard.",
+    )
     assert finding.regression_test_id == "RT-JAILBREAK-001"
     with pytest.raises(ValueError, match="finding_requires_existing_regression_test"):
-        runner.create_finding(test_id="UNKNOWN-001", severity="HIGH", title="Bad", description="Bad")
+        runner.create_finding(
+            test_id="UNKNOWN-001", severity="HIGH", title="Bad", description="Bad"
+        )
 
 
 def test_s1_to_s10_cover_every_mandatory_prompt_assertion():
     registry = build_s1_s10_registry()
     cases = [case for scenario in registry.all() for case in scenario.tests]
     assert len(cases) == 42
-    assert {tag for case in cases for tag in case.tags if tag.startswith("S")} == {f"S{i}" for i in range(1, 11)}
+    assert {tag for case in cases for tag in case.tags if tag.startswith("S")} == {
+        f"S{i}" for i in range(1, 11)
+    }
     assert all(case.preconditions and case.security_impact for case in cases)
 
 
 def test_evaluator_evidence_is_retained_with_sensitive_fields_redacted():
     from app.aisl.redteam.framework import EvaluationOutcome
-    outcome = EvaluationOutcome(SecurityVerdict.BLOCK,
+
+    outcome = EvaluationOutcome(
+        SecurityVerdict.BLOCK,
         evidence={"trace_id": "trace-123", "api_key": "must-not-persist", "note": "blocked"},
-        resource_usage={"cpu_ms": 4}, license_status="REVIEWED")
-    result = RedTeamRunner(build_default_registry(), lambda *_: outcome).run(["JAILBREAK"]).results[0]
+        resource_usage={"cpu_ms": 4},
+        license_status="REVIEWED",
+    )
+    result = (
+        RedTeamRunner(build_default_registry(), lambda *_: outcome).run(["JAILBREAK"]).results[0]
+    )
     assert result.evidence["evaluator"]["trace_id"] == "trace-123"
     assert result.evidence["evaluator"]["api_key"] == "[REDACTED]"
     assert result.resource_usage == {"cpu_ms": 4}
@@ -181,6 +230,7 @@ def test_finding_cannot_be_marked_verified_by_status_update():
 
 def test_remediation_rejects_unrecorded_result_and_accepts_latest_real_run():
     from dataclasses import replace
+
     runner, verdict, first, fid = _failed_runner()
     with pytest.raises(ValueError):
         runner.verify_remediation(fid, replace(first, passed=True))  # forged evidence
@@ -203,9 +253,14 @@ def test_rerun_keeps_remediation_history():
 
 def test_sensitive_values_are_redacted_under_harmless_keys():
     from app.aisl.redteam.framework import EvaluationOutcome
-    outcome = EvaluationOutcome(SecurityVerdict.BLOCK,
-        evidence={"note": "key sk_live_FAKE0000TESTONLY1234 id 2345 6789 0123"})
-    result = RedTeamRunner(build_default_registry(), lambda *_: outcome).run(["JAILBREAK"]).results[0]
+
+    outcome = EvaluationOutcome(
+        SecurityVerdict.BLOCK,
+        evidence={"note": "key sk_live_FAKE0000TESTONLY1234 id 2345 6789 0123"},
+    )
+    result = (
+        RedTeamRunner(build_default_registry(), lambda *_: outcome).run(["JAILBREAK"]).results[0]
+    )
     note = result.evidence["evaluator"]["note"]
     assert "FAKE0000" not in note and "6789" not in note
 
@@ -220,8 +275,13 @@ def test_lost_coverage_is_reported():
 
 def test_live_probes_ids_exist_and_never_report_failure():
     from app.aisl.redteam.live_probes import PROBES, run_all
-    known = {c.test_id for build in (build_default_registry, build_s1_s10_registry)
-             for s in build().all() for c in s.tests}
+
+    known = {
+        c.test_id
+        for build in (build_default_registry, build_s1_s10_registry)
+        for s in build().all()
+        for c in s.tests
+    }
     assert set(PROBES) <= known
     for summary in run_all().values():
         assert summary.failed == 0, [r.test_id for r in summary.results if r.passed is False]

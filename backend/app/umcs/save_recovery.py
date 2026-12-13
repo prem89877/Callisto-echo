@@ -12,6 +12,7 @@ Guarantees:
 Standard-library only; the database is reached through the ``PersistPort``/``VerifyPort``
 protocols (bound to the real repository in ``recovery_adapters.py``).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +23,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 logger = logging.getLogger("callisto.umcs.save_recovery")
 
@@ -56,7 +57,7 @@ class SaveError(Exception):
         self.retryable = retryable
 
 
-class SaveState(str, Enum):
+class SaveState(str, Enum):  # noqa: UP042 - keep str() of members unchanged
     PENDING = "PENDING"
     SAVING = "SAVING"
     SAVED = "SAVED"
@@ -117,7 +118,7 @@ class RetryPolicy:
     backoff_cap: float = 2.0
 
     def delay(self, attempt: int) -> float:
-        return min(self.backoff_cap, self.backoff_base * (2 ** (attempt - 1)))
+        return cast(float, min(self.backoff_cap, self.backoff_base * (2 ** (attempt - 1))))
 
 
 class SaveStatusTracker:
@@ -318,7 +319,10 @@ class MemorySaveCoordinator:
                 if verified is not True:
                     raise SaveError(PERSISTENCE_UNVERIFIED, retryable=True)
             except TimeoutError:
-                failure, retryable = SAVE_TIMEOUT, True  # write may have landed: key makes retry safe
+                failure, retryable = (
+                    SAVE_TIMEOUT,
+                    True,
+                )  # write may have landed: key makes retry safe
             except SaveError as exc:
                 failure, retryable = exc.code, exc.retryable
             except Exception as exc:
@@ -330,12 +334,19 @@ class MemorySaveCoordinator:
                     owner, key, SaveState.SAVED, attempts=attempt, memory_id=ref.memory_id
                 )
                 return SaveOutcome(
-                    True, SaveState.SAVED, SUCCESS_MESSAGE, attempt, ref.memory_id,
+                    True,
+                    SaveState.SAVED,
+                    SUCCESS_MESSAGE,
+                    attempt,
+                    ref.memory_id,
                     embedding_pending=ref.embedding_pending,
                 )
             logger.warning(
                 "UMCS save attempt %d/%d failed: %s (retryable=%s)",
-                attempt, self._policy.max_attempts, failure, retryable,
+                attempt,
+                self._policy.max_attempts,
+                failure,
+                retryable,
             )
             if not retryable or attempt >= self._policy.max_attempts:
                 break
@@ -347,7 +358,9 @@ class MemorySaveCoordinator:
             state, still_held = SaveState.FAILED_PERMANENT, False
             self.buffer.release(owner, key)
         self.tracker.update(owner, key, state, attempts=attempts, failure_code=failure)
-        logger.error("UMCS memory save failed: code=%s state=%s attempts=%d", failure, state.value, attempts)
+        logger.error(
+            "UMCS memory save failed: code=%s state=%s attempts=%d", failure, state.value, attempts
+        )
         return SaveOutcome(
             False, state, FAILURE_MESSAGE, attempts, failure_code=failure, preserved=still_held
         )

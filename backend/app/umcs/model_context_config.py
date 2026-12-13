@@ -10,6 +10,7 @@ Ownership:
 - CIMS owns provider integration, routing, registry and gateway policy.
 - UMCS never implements a competing provider registry.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

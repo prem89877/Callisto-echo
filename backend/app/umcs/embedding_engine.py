@@ -3,6 +3,7 @@
 This module deliberately defines only a port. It contains no provider SDK, credentials,
 registry, routing table, gateway or network implementation.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -11,9 +12,9 @@ import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import CursorResult, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,6 +96,11 @@ def _owner_read(session: AsyncSession, owner_user_id: uuid.UUID | None) -> uuid.
     return owner_user_id
 
 
+def _as_utc(value: datetime) -> datetime:
+    """Treat naive datetimes (e.g. returned by SQLite) as UTC so comparisons never raise."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
 async def _owner_write(session: AsyncSession, owner_user_id: uuid.UUID | None) -> uuid.UUID:
     owner = _owner_read(session, owner_user_id)
     await attach_umcs_write_context(session)
@@ -110,7 +116,7 @@ def _is_memory_eligible(memory: MemoryRecord, now: datetime) -> bool:
         return False
     if memory.trust_status == "QUARANTINED":
         return False
-    if memory.retention_until is not None and memory.retention_until <= now:
+    if memory.retention_until is not None and _as_utc(memory.retention_until) <= _as_utc(now):
         return False
     return True
 
@@ -196,12 +202,13 @@ async def get_active_embedding_space(
     session: AsyncSession, *, owner: uuid.UUID
 ) -> ActiveEmbeddingSpace | None:
     _owner_read(session, owner)
-    return await session.scalar(
+    _ret: ActiveEmbeddingSpace | None = await session.scalar(
         select(ActiveEmbeddingSpace).where(
             ActiveEmbeddingSpace.user_id == owner,
             ActiveEmbeddingSpace.tenant_id == str(owner),
         )
     )
+    return _ret
 
 
 async def _mark_unindexed_memory_failed(
@@ -276,7 +283,9 @@ async def generate_and_store_embedding(
         raise EmbeddingError("cims_embedding_adapter_unavailable")
     if (
         (model is None) != (version is None)
-        or (model is not None and (not model.strip() or not version.strip()))
+        or (
+            model is not None and version is not None and (not model.strip() or not version.strip())
+        )
         or dimensions not in SUPPORTED_DIMENSIONS
     ):
         raise EmbeddingError("embedding_target_invalid")
@@ -304,8 +313,14 @@ async def generate_and_store_embedding(
         )
 
         if migration_id is None and model is None and version is None:
-            target_m = active_space.active_model if active_space is not None else memory.embedding_model
-            target_v = active_space.active_version if active_space is not None else memory.embedding_version
+            target_m = (
+                active_space.active_model if active_space is not None else memory.embedding_model
+            )
+            target_v = (
+                active_space.active_version
+                if active_space is not None
+                else memory.embedding_version
+            )
             if memory.embedding_status == "READY" and target_m and target_v:
                 existing_ready = await session.scalar(
                     select(MemoryEmbedding).where(
@@ -345,7 +360,10 @@ async def generate_and_store_embedding(
                         or active_space.active_dimensions != dimensions
                     ):
                         raise EmbeddingError("cims_embedding_space_mismatch")
-                    if memory.embedding_ref != existing_target.id or memory.embedding_status != "READY":
+                    if (
+                        memory.embedding_ref != existing_target.id
+                        or memory.embedding_status != "READY"
+                    ):
                         await attach_umcs_write_context(session)
                         locked = await session.scalar(
                             select(MemoryRecord)
@@ -422,7 +440,7 @@ async def generate_and_store_embedding(
         if str(exc).startswith(("cims_", "sensitive_", "aisl_")):
             await _mark_unindexed_memory_failed(session, owner=owner, memory_id=memory_id)
         raise
-    except asyncio.TimeoutError:
+    except TimeoutError:
         await _mark_unindexed_memory_failed(session, owner=owner, memory_id=memory_id)
         logger.warning("CIMS embedding request timed out")
         raise EmbeddingError("cims_embedding_timeout") from None
@@ -517,6 +535,8 @@ async def generate_and_store_embedding(
                 await session.commit()
             else:
                 await session.rollback()
+            # rollback() expires loaded rows; never return an expired instance to async callers.
+            await session.refresh(existing)
             return existing
 
         if existing is None:
@@ -621,6 +641,8 @@ async def generate_and_store_embedding(
                     mem.embedded_at = winner.embedded_at
                     mem.embedding_status = "READY"
                     await session.commit()
+            # Never hand back an expired instance: callers read its attributes in async code.
+            await session.refresh(winner)
             return winner
         raise EmbeddingError("embedding_duplicate_conflict") from None
     except SQLAlchemyError as exc:
@@ -662,7 +684,7 @@ async def generate_query_vector(
         ):
             raise EmbeddingError("cims_embedding_space_mismatch")
         return result
-    except asyncio.TimeoutError:
+    except TimeoutError:
         raise EmbeddingError("cims_embedding_timeout") from None
     except EmbeddingError:
         raise
@@ -737,9 +759,7 @@ async def _reconcile_migration_items(
 ) -> int:
     """Ensure memories created/updated after planning are queued before COMPLETED/activation."""
     eligible = (
-        await session.scalars(
-            select(MemoryRecord).where(*_eligible_memory_filter(owner, now))
-        )
+        await session.scalars(select(MemoryRecord).where(*_eligible_memory_filter(owner, now)))
     ).all()
     eligible_by_id = {m.memory_id: m for m in eligible}
 
@@ -846,6 +866,9 @@ async def process_embedding_migration_batch(
     )
     await session.commit()
 
+    # The commit above cleared the transaction-local write marker; FOR UPDATE under RLS
+    # returns no rows without it.
+    await attach_umcs_write_context(session)
     items = (
         await session.scalars(
             select(EmbeddingMigrationItem)
@@ -869,7 +892,13 @@ async def process_embedding_migration_batch(
     ).all()
 
     succeeded = failed = 0
-    for item in items:
+    # A rollback in an earlier iteration expires every loaded row; snapshot ids first and
+    # reload each item so attribute access never triggers implicit (sync) IO.
+    item_ids = [row.id for row in items]
+    for item_id in item_ids:
+        item = await session.get(EmbeddingMigrationItem, item_id, populate_existing=True)
+        if item is None:
+            continue
         current_item_id = item.id
         await attach_umcs_write_context(session)
         item.attempts += 1
@@ -1139,9 +1168,7 @@ async def activate_embedding_migration(
 
     eligible_memories = (
         await session.scalars(
-            select(MemoryRecord)
-            .where(*_eligible_memory_filter(owner, now))
-            .with_for_update()
+            select(MemoryRecord).where(*_eligible_memory_filter(owner, now)).with_for_update()
         )
     ).all()
 
@@ -1250,7 +1277,8 @@ async def rollback_embedding_migration(
             EmbeddingMigrationItem.user_id == owner,
             EmbeddingMigrationItem.tenant_id == str(owner),
             EmbeddingMigrationItem.status == "PROCESSING",
-            EmbeddingMigrationItem.updated_at > now - timedelta(seconds=EMBEDDING_ITEM_LEASE_SECONDS),
+            EmbeddingMigrationItem.updated_at
+            > now - timedelta(seconds=EMBEDDING_ITEM_LEASE_SECONDS),
         )
         .limit(1)
     )
@@ -1443,7 +1471,7 @@ async def purge_stale_embeddings(
         if row.source_version_number not in versions_for_mem:
             versions_for_mem.append(row.source_version_number)
         version_rank = versions_for_mem.index(row.source_version_number) + 1
-        if row.embedded_at <= cutoff or version_rank > keep_latest_versions:
+        if _as_utc(row.embedded_at) <= _as_utc(cutoff) or version_rank > keep_latest_versions:
             purge_ids.append(row.id)
             if len(purge_ids) >= batch_size:
                 break
@@ -1460,4 +1488,4 @@ async def purge_stale_embeddings(
         )
     )
     await session.commit()
-    return {"stale_embeddings_purged": int(res.rowcount or 0)}
+    return {"stale_embeddings_purged": int(cast(CursorResult[Any], res).rowcount or 0)}

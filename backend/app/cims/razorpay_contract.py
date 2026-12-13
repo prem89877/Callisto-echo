@@ -4,6 +4,7 @@ The MVP intentionally requires the user to pay on the merchant page. These helpe
 safe building blocks for a separately approved future provider integration; production
 idempotency still requires a database uniqueness constraint and transaction.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -65,8 +66,12 @@ def parse_webhook_event(raw_body: bytes) -> dict[str, Any] | None:
 
 
 def valid_event_id(event_id: str) -> bool:
-    return isinstance(event_id,
-            str) and 1 <= len(event_id) <= 128 and event_id.isascii() and event_id.isprintable()
+    return (
+        isinstance(event_id, str)
+        and 1 <= len(event_id) <= 128
+        and event_id.isascii()
+        and event_id.isprintable()
+    )
 
 
 def next_state(current: str, provider_status: str) -> str:
@@ -92,7 +97,11 @@ def payment_mismatches(approved: dict, actual: dict) -> list[str]:
     mismatches: list[str] = []
     for key in REQUIRED_PAYMENT_FIELDS:
         expected, received = approved.get(key), actual.get(key)
-        if expected is None or received is None or type(expected) is not type(
-                received) or expected != received:
+        if (
+            expected is None
+            or received is None
+            or type(expected) is not type(received)
+            or expected != received
+        ):
             mismatches.append(key)
     return mismatches

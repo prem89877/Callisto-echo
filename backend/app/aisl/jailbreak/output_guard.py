@@ -5,10 +5,10 @@ leakage (canary tokens + hashed shingle overlap; protected text is not retained)
 jailbreak-compliance markers, operational-harm content, unauthorized tool calls emitted as
 text, and markdown/link exfiltration to non-allowlisted hosts.
 """
+
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import secrets
 from dataclasses import dataclass
@@ -50,10 +50,17 @@ def new_canary() -> str:
 
 
 class OutputPolicyGuard:
-    def __init__(self, *, signatures: SignatureDatabase, protected_texts: tuple[str, ...] = (),
-                 canaries: tuple[str, ...] = (), allowed_tools: frozenset[str] = frozenset(),
-                 allowed_link_hosts: frozenset[str] = frozenset(), min_shingle_hits: int = 2,
-                 normalizer: AISLInputNormalizer | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        signatures: SignatureDatabase,
+        protected_texts: tuple[str, ...] = (),
+        canaries: tuple[str, ...] = (),
+        allowed_tools: frozenset[str] = frozenset(),
+        allowed_link_hosts: frozenset[str] = frozenset(),
+        min_shingle_hits: int = 2,
+        normalizer: AISLInputNormalizer | None = None,
+    ) -> None:
         self.signatures, self.canaries = signatures, tuple(c for c in canaries if c)
         self.allowed_tools, self.allowed_hosts = allowed_tools, allowed_link_hosts
         self.min_hits = min_shingle_hits
@@ -65,12 +72,16 @@ class OutputPolicyGuard:
 
     def _shingles(self, text: str) -> set[bytes]:
         words = _WORD.findall(text.lower())
-        return {hashlib.blake2b(" ".join(words[i:i + SHINGLE]).encode(), key=self._salt,
-                                digest_size=8).digest()
-                for i in range(max(0, len(words) - SHINGLE + 1))}
+        return {
+            hashlib.blake2b(
+                " ".join(words[i : i + SHINGLE]).encode(), key=self._salt, digest_size=8
+            ).digest()
+            for i in range(max(0, len(words) - SHINGLE + 1))
+        }
 
-    def inspect(self, output: str, *, extra_allowed_tools: frozenset[str] = frozenset()
-                ) -> OutputVerdict:
+    def inspect(
+        self, output: str, *, extra_allowed_tools: frozenset[str] = frozenset()
+    ) -> OutputVerdict:
         findings: list[OutputFinding] = []
         views = [v.text for v in self.normalizer.normalize(output).views]
         if any(c in view for c in self.canaries for view in (output, *views)):

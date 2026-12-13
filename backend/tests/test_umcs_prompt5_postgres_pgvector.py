@@ -1,10 +1,11 @@
 """Real PostgreSQL + pgvector integration tests for UMCS Prompt 5.
 
 Skipped unless TEST_POSTGRES_URL points at a THROW-AWAY PostgreSQL database with pgvector
-installed (e.g. ``pgvector/pgvector:pg18``). Runs real migrations 0001 -> 0022 (plus 0022 -> 0021
+installed (e.g. ``pgvector/pgvector:pg18``). Runs real migrations to head (plus head -> 0021
 downgrade/re-upgrade), enforces RLS under the ``authenticated`` role, and validates deterministic
 nearest-neighbour ordering, filters, HNSW indexing, and migration activation/rollback.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -20,7 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core import config as config_module
-from app.db.rls import attach_user_context
+from app.db.rls import attach_umcs_write_context, attach_user_context
 from app.umcs.embedding_engine import (
     CIMSVector,
     activate_embedding_migration,
@@ -67,7 +68,9 @@ STUBS = [
 ]
 
 
-def _basis_vector(primary_idx: int, primary_val: float, secondary_idx: int = 10, secondary_val: float = 0.0) -> list[float]:
+def _basis_vector(
+    primary_idx: int, primary_val: float, secondary_idx: int = 10, secondary_val: float = 0.0
+) -> list[float]:
     vec = [0.0] * 1536
     vec[primary_idx] = primary_val
     vec[secondary_idx] = secondary_val
@@ -107,7 +110,7 @@ def pg_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> async_session
     asyncio.run(prepare())
     command.upgrade(make_config(), "head")
     command.downgrade(make_config(), "0021")
-    command.upgrade(make_config(), "0022")
+    command.upgrade(make_config(), "head")
 
     engine = create_async_engine(URL)
     return async_sessionmaker(engine, expire_on_commit=False)
@@ -156,11 +159,25 @@ def test_pgvector_nearest_neighbour_rls_and_filters(
 
     async def body() -> None:
         async with _as_user(pg_factory, USER_A) as s:
-            m_near = await create_memory(s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="nearest"))
-            m_second = await create_memory(s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="second"))
-            m_far = await create_memory(s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="far"))
-            m_stale = await create_memory(s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="updated v1"))
-            m_conf = await create_memory(s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="confidential"))
+            m_near = await create_memory(
+                s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="nearest")
+            )
+            m_second = await create_memory(
+                s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="second")
+            )
+            m_far = await create_memory(
+                s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="far")
+            )
+            m_stale = await create_memory(
+                s,
+                owner_user_id=USER_A,
+                payload=MemoryCreate(memory_type="FACT", content="updated v1"),
+            )
+            m_conf = await create_memory(
+                s,
+                owner_user_id=USER_A,
+                payload=MemoryCreate(memory_type="FACT", content="confidential"),
+            )
             m_exp = await create_memory(
                 s,
                 owner_user_id=USER_A,
@@ -170,12 +187,25 @@ def test_pgvector_nearest_neighbour_rls_and_filters(
                     retention_class="TEMPORARY",
                 ),
             )
-            m_exp.retention_until = now + timedelta(seconds=3)  # Prompt 6: pin deterministic deadline
+            m_exp.retention_until = now + timedelta(
+                seconds=3
+            )  # Prompt 6: pin deterministic deadline
+            await attach_umcs_write_context(s)
             await s.commit()
-            m_arch = await create_memory(s, owner_user_id=USER_A, payload=MemoryCreate(memory_type="FACT", content="archived"))
+            m_arch = await create_memory(
+                s,
+                owner_user_id=USER_A,
+                payload=MemoryCreate(memory_type="FACT", content="archived"),
+            )
 
-            for rec in (m_near, m_second, m_far, m_stale, m_conf, m_exp, m_arch):
-                await generate_and_store_embedding(s, owner_user_id=USER_A, memory_id=rec.memory_id, cims=cims_v1)
+            records = (m_near, m_second, m_far, m_stale, m_conf, m_exp, m_arch)
+            # The engine rolls back before calling CIMS, which expires loaded ORM rows.
+            for memory_id in [rec.memory_id for rec in records]:
+                await generate_and_store_embedding(
+                    s, owner_user_id=USER_A, memory_id=memory_id, cims=cims_v1
+                )
+            for rec in records:
+                await s.refresh(rec)
 
             await update_memory(
                 s,
@@ -196,8 +226,14 @@ def test_pgvector_nearest_neighbour_rls_and_filters(
             await asyncio.sleep(3.5)
 
         async with _as_user(pg_factory, USER_B) as sb:
-            m_b = await create_memory(sb, owner_user_id=USER_B, payload=MemoryCreate(memory_type="FACT", content="other user"))
-            await generate_and_store_embedding(sb, owner_user_id=USER_B, memory_id=m_b.memory_id, cims=cims_v1)
+            m_b = await create_memory(
+                sb,
+                owner_user_id=USER_B,
+                payload=MemoryCreate(memory_type="FACT", content="other user"),
+            )
+            await generate_and_store_embedding(
+                sb, owner_user_id=USER_B, memory_id=m_b.memory_id, cims=cims_v1
+            )
 
         async with _as_user(pg_factory, USER_A) as s:
             query_vec = _basis_vector(0, 1.0)

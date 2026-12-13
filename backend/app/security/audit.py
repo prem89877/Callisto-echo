@@ -96,14 +96,25 @@ async def record_access(
         return False
     return True
 
+
 async def stage_security_event(
-    session: AsyncSession, *, user_id: uuid.UUID, architecture: str,
-    event_type: str, outcome: str, occurred_at: Any,
-    wore_run_id: str | None = None, step_id: str | None = None,
-    action_id: str | None = None, target_system: str | None = None,
-    approval_reference: str | None = None, policy_version: str | None = None,
-    execution_result: str | None = None, verification_result: str | None = None,
-    failure_code: str | None = None, retention_until: Any | None = None,
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    architecture: str,
+    event_type: str,
+    outcome: str,
+    occurred_at: Any,
+    wore_run_id: str | None = None,
+    step_id: str | None = None,
+    action_id: str | None = None,
+    target_system: str | None = None,
+    approval_reference: str | None = None,
+    policy_version: str | None = None,
+    execution_result: str | None = None,
+    verification_result: str | None = None,
+    failure_code: str | None = None,
+    retention_until: Any | None = None,
     retention_policy_version: str | None = None,
     details: dict[str, Any] | None = None,
 ) -> "SecurityAuditEvent":
@@ -115,16 +126,29 @@ async def stage_security_event(
     from sqlalchemy import func, select
 
     from app.db.models.notification_security import SecurityAuditEvent
-    current = await session.scalar(select(func.max(SecurityAuditEvent.event_sequence)).where(
-        SecurityAuditEvent.user_id == user_id))
+
+    current = await session.scalar(
+        select(func.max(SecurityAuditEvent.event_sequence)).where(
+            SecurityAuditEvent.user_id == user_id
+        )
+    )
     row = SecurityAuditEvent(
-        user_id=user_id, event_sequence=(current or 0) + 1,
-        architecture=architecture, event_type=event_type, outcome=outcome,
-        occurred_at=occurred_at, wore_run_id=wore_run_id, step_id=step_id,
-        action_id=action_id, target_system=target_system,
-        approval_reference=approval_reference, policy_version=policy_version,
-        execution_result=execution_result, verification_result=verification_result,
-        failure_code=failure_code, retention_until=retention_until,
+        user_id=user_id,
+        event_sequence=(current or 0) + 1,
+        architecture=architecture,
+        event_type=event_type,
+        outcome=outcome,
+        occurred_at=occurred_at,
+        wore_run_id=wore_run_id,
+        step_id=step_id,
+        action_id=action_id,
+        target_system=target_system,
+        approval_reference=approval_reference,
+        policy_version=policy_version,
+        execution_result=execution_result,
+        verification_result=verification_result,
+        failure_code=failure_code,
+        retention_until=retention_until,
         retention_policy_version=retention_policy_version,
         details=sanitize_details(details),
     )

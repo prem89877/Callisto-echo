@@ -1,4 +1,5 @@
 """UMCS foundation tests; SQLite exercises repository contracts, not PostgreSQL RLS/pgvector."""
+
 from __future__ import annotations
 
 import uuid
@@ -138,9 +139,7 @@ def test_input_validation_naive_past_dates_metadata_context_type_and_task_refs()
             expires_at=future,
             run_ref="run\nbad",
         )
-    ok = MemoryCreate(
-        memory_type="FACT", content="x", task_ref="tome:task-1", run_ref="wore_run.2"
-    )
+    ok = MemoryCreate(memory_type="FACT", content="x", task_ref="tome:task-1", run_ref="wore_run.2")
     assert ok.task_ref == "tome:task-1"
     assert ok.run_ref == "wore_run.2"
 
@@ -164,6 +163,7 @@ async def test_memory_create_update_and_owner_scoped_read() -> None:
         assert record.trust_status == "UNVERIFIED"
         assert record.embedding_status == "PENDING"
 
+        old_sha = record.content_sha256
         updated = await update_memory(
             session,
             owner_user_id=owner,
@@ -176,7 +176,7 @@ async def test_memory_create_update_and_owner_scoped_read() -> None:
         )
         assert updated.content == "Prefers concise technical answers"
         assert updated.version_number == 2
-        assert updated.content_sha256 != record.content_sha256
+        assert updated.content_sha256 != old_sha
 
         with pytest.raises(UMCSNotFoundError):
             await get_memory(session, owner_user_id=other, memory_id=record.memory_id)
@@ -215,13 +215,17 @@ def test_umcs_schema_registers_all_foundation_tables_and_owner_constraints() -> 
     }
     assert expected.issubset(Base.metadata.tables)
     assert "fk_umcs_versions_memory_owner" in {c.name for c in MemoryVersion.__table__.constraints}
-    assert "fk_umcs_embeddings_memory_owner" in {c.name for c in MemoryEmbedding.__table__.constraints}
+    assert "fk_umcs_embeddings_memory_owner" in {
+        c.name for c in MemoryEmbedding.__table__.constraints
+    }
     conflict_constraints = {c.name for c in MemoryConflict.__table__.constraints}
     assert "fk_umcs_conflicts_memory_owner" in conflict_constraints
     assert "fk_umcs_conflicts_resulting_memory_owner" in conflict_constraints
     assert "uq_umcs_memory_conflicts_one_open" in {i.name for i in MemoryConflict.__table__.indexes}
     assert "fk_memory_records_vault_owner" in {c.name for c in MemoryRecord.__table__.constraints}
-    assert "ix_memory_records_content_hash_owner" in {i.name for i in MemoryRecord.__table__.indexes}
+    assert "ix_memory_records_content_hash_owner" in {
+        i.name for i in MemoryRecord.__table__.indexes
+    }
     assert "content" not in SensitiveVaultRecord.__table__.columns
     assert "embedding" not in ConversationContext.__table__.columns
     assert "audit_ref" in MemoryAuditReference.__table__.columns
@@ -353,10 +357,11 @@ async def test_update_purges_stale_embeddings_and_rejects_version_mismatch() -> 
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="v1 content"),
         )
+        _c_memory_memory_id = memory.memory_id
         emb = await store_embedding(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=EmbeddingCreate(
                 embedding_model="m1",
                 embedding_version="1",
@@ -373,14 +378,14 @@ async def test_update_purges_stale_embeddings_and_rejects_version_mismatch() -> 
             await update_memory(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=MemoryUpdate(content="stale write", expected_version=99),
             )
 
         updated = await update_memory(
             session,
             owner_user_id=owner,
-            memory_id=memory.memory_id,
+            memory_id=_c_memory_memory_id,
             payload=MemoryUpdate(content="v2 content", expected_version=1),
         )
         assert updated.version_number == 2
@@ -390,7 +395,7 @@ async def test_update_purges_stale_embeddings_and_rejects_version_mismatch() -> 
             select(func.count())
             .select_from(MemoryEmbedding)
             .where(
-                MemoryEmbedding.memory_id == memory.memory_id,
+                MemoryEmbedding.memory_id == _c_memory_memory_id,
                 MemoryEmbedding.status == "READY",
             )
         )
@@ -402,7 +407,7 @@ async def test_update_purges_stale_embeddings_and_rejects_version_mismatch() -> 
             await store_embedding(
                 session,
                 owner_user_id=owner,
-                memory_id=memory.memory_id,
+                memory_id=_c_memory_memory_id,
                 payload=EmbeddingCreate(
                     embedding_model="m1",
                     embedding_version="1",
@@ -445,6 +450,7 @@ async def test_umcs_retention_sweep_expires_active_archived_conflicted_and_vault
                 run_ref="r1",
             ),
         )
+        _c_m_active_memory_id = m_active.memory_id
         m_active.retention_class = "TEMPORARY"
         await session.commit()
         m_arch = await create_memory(
@@ -456,9 +462,10 @@ async def test_umcs_retention_sweep_expires_active_archived_conflicted_and_vault
                 retention_until=now + timedelta(seconds=1),
             ),
         )
+        _c_m_arch_memory_id = m_arch.memory_id
         m_arch.retention_class = "TEMPORARY"
         await session.commit()
-        await archive_memory(session, owner_user_id=owner, memory_id=m_arch.memory_id)
+        await archive_memory(session, owner_user_id=owner, memory_id=_c_m_arch_memory_id)
 
         m_conf = await create_memory(
             session,
@@ -469,12 +476,13 @@ async def test_umcs_retention_sweep_expires_active_archived_conflicted_and_vault
                 retention_until=now + timedelta(seconds=1),
             ),
         )
+        _c_m_conf_memory_id = m_conf.memory_id
         m_conf.retention_class = "TEMPORARY"
         await session.commit()
         await create_conflict(
             session,
             owner_user_id=owner,
-            memory_id=m_conf.memory_id,
+            memory_id=_c_m_conf_memory_id,
             payload=ConflictCreate(conflicting_content="Other"),
         )
 
@@ -498,6 +506,7 @@ async def test_umcs_retention_sweep_expires_active_archived_conflicted_and_vault
             key_reference="kms://key-1",
             retention_until=now + timedelta(seconds=1),
         )
+        vault_row_id = vault_row.id
         session.add(vault_row)
         await session.commit()
 
@@ -514,7 +523,7 @@ async def test_umcs_retention_sweep_expires_active_archived_conflicted_and_vault
             "vault_records_pending_delete": 1,
             "vault_records_deleted": 0,
         }
-        for mid in (m_active.memory_id, m_arch.memory_id, m_conf.memory_id):
+        for mid in (_c_m_active_memory_id, _c_m_arch_memory_id, _c_m_conf_memory_id):
             row = await session.get(type(m_active), mid)
             assert row is not None
             assert row.status == "EXPIRED"
@@ -527,7 +536,7 @@ async def test_umcs_retention_sweep_expires_active_archived_conflicted_and_vault
                 and row.importance is None
             )
 
-        refreshed_vault = await session.get(SensitiveVaultRecord, vault_row.id)
+        refreshed_vault = await session.get(SensitiveVaultRecord, vault_row_id)
         assert refreshed_vault is not None and refreshed_vault.deletion_status == "PENDING_DELETE"
 
         adapter = _FakeVaultAdapter(should_fail=False)
@@ -539,7 +548,7 @@ async def test_umcs_retention_sweep_expires_active_archived_conflicted_and_vault
         )
         assert res2["vault_records_deleted"] == 1
         assert adapter.deleted == ["vault://obj-1"]
-        refreshed_vault = await session.get(SensitiveVaultRecord, vault_row.id)
+        refreshed_vault = await session.get(SensitiveVaultRecord, vault_row_id)
         assert refreshed_vault is not None and refreshed_vault.deletion_status == "DELETED"
     await engine.dispose()
 
@@ -580,6 +589,7 @@ async def test_vault_classification_check_and_sensitive_exclusion_from_retrieval
             payload=MemoryCreate(memory_type="FACT", content="Secret token"),
             security=MemorySecurityAttributes(sensitivity="SECRET", trust_status="VERIFIED"),
         )
+        _c_m_secret_memory_id = m_secret.memory_id
         m_vault = await create_memory_with_security(
             session,
             owner_user_id=owner,
@@ -589,19 +599,21 @@ async def test_vault_classification_check_and_sensitive_exclusion_from_retrieval
                 vault_record_id=good_vault.id,
             ),
         )
+        _c_m_vault_memory_id = m_vault.memory_id
         m_public = await create_memory_with_security(
             session,
             owner_user_id=owner,
             payload=MemoryCreate(memory_type="FACT", content="Public preference"),
             security=MemorySecurityAttributes(sensitivity="INTERNAL", trust_status="VERIFIED"),
         )
+        _c_m_public_memory_id = m_public.memory_id
 
-        for restricted in (m_secret, m_vault):
+        for restricted_id in (_c_m_secret_memory_id, _c_m_vault_memory_id):
             with pytest.raises(UMCSConflictError):
                 await store_embedding(
                     session,
                     owner_user_id=owner,
-                    memory_id=restricted.memory_id,
+                    memory_id=restricted_id,
                     payload=EmbeddingCreate(
                         embedding_model="m1",
                         embedding_version="1",
@@ -613,10 +625,12 @@ async def test_vault_classification_check_and_sensitive_exclusion_from_retrieval
 
         ctx = await assemble_context(session, owner_user_id=owner, conversation_ref="conv-sec")
         returned_ids = {item["memory_id"] for item in ctx["long_term"]}
-        assert str(m_public.memory_id) in returned_ids
-        assert str(m_secret.memory_id) not in returned_ids
-        assert str(m_vault.memory_id) not in returned_ids
-        public_item = next(item for item in ctx["long_term"] if item["memory_id"] == str(m_public.memory_id))
+        assert str(_c_m_public_memory_id) in returned_ids
+        assert str(_c_m_secret_memory_id) not in returned_ids
+        assert str(_c_m_vault_memory_id) not in returned_ids
+        public_item = next(
+            item for item in ctx["long_term"] if item["memory_id"] == str(_c_m_public_memory_id)
+        )
         assert public_item["sensitivity"] == "INTERNAL"
         assert public_item["trust_status"] == "VERIFIED"
     await engine.dispose()
@@ -836,12 +850,14 @@ async def test_sweep_adapter_failure_for_one_object_does_not_block_others() -> N
             object_ref=_ref(owner, "vault://bad"),
             retention_until=now + timedelta(seconds=1),
         )
+        _c_bad_id = bad.id
         good = await register_vault_pointer(
             session,
             owner_user_id=owner,
             object_ref=_ref(owner, "vault://good"),
             retention_until=now + timedelta(seconds=1),
         )
+        _c_good_id = good.id
         adapter = _Adapter()
         result = await run_retention_sweep(
             session,
@@ -852,8 +868,8 @@ async def test_sweep_adapter_failure_for_one_object_does_not_block_others() -> N
         assert result["vault_records_pending_delete"] == 2
         assert result["vault_records_deleted"] == 1
         assert adapter.deleted == ["vault://good"]
-        bad_row = await session.get(SensitiveVaultRecord, bad.id)
-        good_row = await session.get(SensitiveVaultRecord, good.id)
+        bad_row = await session.get(SensitiveVaultRecord, _c_bad_id)
+        good_row = await session.get(SensitiveVaultRecord, _c_good_id)
         assert bad_row is not None and bad_row.deletion_status == "PENDING_DELETE"
         assert good_row is not None and good_row.deletion_status == "DELETED"
     await engine.dispose()

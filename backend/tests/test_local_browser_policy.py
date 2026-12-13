@@ -55,8 +55,17 @@ def test_site_domain_is_normalized() -> None:
 
 @pytest.mark.parametrize(
     "value",
-    ["https://example.com", "example.com/path", "example.com:8443", "user@example.com",
-     "localhost", "10.0.0.1", "-bad.example.com", "exa mple.com", ""],
+    [
+        "https://example.com",
+        "example.com/path",
+        "example.com:8443",
+        "user@example.com",
+        "localhost",
+        "10.0.0.1",
+        "-bad.example.com",
+        "exa mple.com",
+        "",
+    ],
 )
 def test_bad_site_domain_rejected(value: str) -> None:
     with pytest.raises(ValueError):

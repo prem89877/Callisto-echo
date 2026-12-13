@@ -1,4 +1,5 @@
 """Ownership-aware UMCS identity, metadata and version-control persistence."""
+
 from __future__ import annotations
 
 import hashlib
@@ -7,7 +8,7 @@ import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar
 
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -23,7 +24,7 @@ from app.umcs.models import (
     MemoryEmbedding,
     MemoryVersion,
 )
-from app.umcs.retention_policy import temporary_expiry
+from app.umcs.retention_policy import RETENTION_DEADLINE_KEY, temporary_expiry
 from app.umcs.schemas import MemoryCreate, MemoryRollback, MemoryUpdate
 from app.umcs.secret_guard import reject_authentication_secrets
 
@@ -55,7 +56,9 @@ class UMCSNotFoundError(UMCSRepositoryError):
 
 
 class UMCSConflictError(UMCSRepositoryError):
-    def __init__(self, message: str = "Memory operation conflicted.", *, code: str = "umcs_conflict"):
+    def __init__(
+        self, message: str = "Memory operation conflicted.", *, code: str = "umcs_conflict"
+    ):
         super().__init__(message)
         self.code = code
 
@@ -73,7 +76,9 @@ class UMCSConcurrencyError(UMCSConflictError):
 
 
 class UMCSQuotaExceededError(UMCSRepositoryError):
-    def __init__(self, message: str = "Owner memory quota exceeded.", *, code: str = "umcs_limit_exceeded"):
+    def __init__(
+        self, message: str = "Owner memory quota exceeded.", *, code: str = "umcs_limit_exceeded"
+    ):
         super().__init__(message)
         self.code = code
 
@@ -104,8 +109,13 @@ def compute_content_sha256(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-async def safe_post_commit_refresh(session: AsyncSession, instance: Any, snapshot: dict[str, Any]) -> Any:
-    """Refresh ORM instance after commit; never turn a post-commit refresh error into a rollback/failure."""
+_T = TypeVar("_T")
+
+
+async def safe_post_commit_refresh(
+    session: AsyncSession, instance: _T, snapshot: dict[str, Any]
+) -> _T:
+    """Refresh ORM instance after commit; never turn a post-commit refresh error into a rollback/failure."""  # noqa: E501
     try:
         await session.refresh(instance)
         return instance
@@ -254,10 +264,25 @@ def _invalidate_assessment_on_content_change(record: MemoryRecord) -> None:
 
 
 def _initial_retention_until(payload: MemoryCreate, now: datetime) -> datetime | None:
-    """TEMPORARY memory gets the 30-day deadline; LONG_TERM keeps any caller-supplied value."""
-    if payload.retention_class == "TEMPORARY":
-        return temporary_expiry(last_relevant_use_at=now)
-    return payload.retention_until
+    """TEMPORARY is capped at 30 days but honours a shorter caller deadline."""
+    if payload.retention_class != "TEMPORARY":
+        return payload.retention_until
+    policy = temporary_expiry(last_relevant_use_at=now)
+    if payload.retention_until is None:
+        return policy
+    return min(policy, payload.retention_until.astimezone(UTC))
+
+
+def _initial_metadata(payload: MemoryCreate, now: datetime) -> dict[str, Any]:
+    """Caller metadata plus the server-owned short deadline; callers cannot set that key."""
+    metadata = {k: v for k, v in payload.metadata.items() if k != RETENTION_DEADLINE_KEY}
+    if (
+        payload.retention_class == "TEMPORARY"
+        and payload.retention_until is not None
+        and payload.retention_until < temporary_expiry(last_relevant_use_at=now)
+    ):
+        metadata[RETENTION_DEADLINE_KEY] = payload.retention_until.astimezone(UTC).isoformat()
+    return metadata
 
 
 def _check_idempotent_replay(existing: MemoryRecord, payload: MemoryCreate) -> MemoryRecord:
@@ -370,7 +395,7 @@ async def create_memory_with_security(
                 embedding_status="PENDING",
                 importance=payload.importance,
                 conflict_status="NONE",
-                metadata_json=payload.metadata,
+                metadata_json=_initial_metadata(payload, now),
                 retention_until=_initial_retention_until(payload, now),
                 retention_class=payload.retention_class,
                 created_at=now,
@@ -402,7 +427,9 @@ async def create_memory_with_security(
                 await session.rollback()
                 if _is_memory_pk_collision(exc):
                     if attempt < 2:
-                        logger.warning("UMCS UUIDv7 primary-key collision; retrying with a new identity")
+                        logger.warning(
+                            "UMCS UUIDv7 primary-key collision; retrying with a new identity"
+                        )
                         continue
                     logger.error("UMCS UUIDv7 collision retry budget exhausted")
                     raise UMCSRepositoryError("Memory identity could not be allocated.") from None
@@ -416,7 +443,9 @@ async def create_memory_with_security(
                     )
                     if existing is not None:
                         return _check_idempotent_replay(existing, payload)
-                raise UMCSConflictError("Memory persistence conflicted with an existing record.") from None
+                raise UMCSConflictError(
+                    "Memory persistence conflicted with an existing record."
+                ) from None
     except (UMCSQuotaExceededError, UMCSConflictError, UMCSRepositoryError):
         await session.rollback()
         raise
@@ -941,7 +970,7 @@ async def find_active_duplicate_by_content(
     owner = _bind_read_owner(session, owner_user_id)
     digest = compute_content_sha256(content)
     try:
-        return await session.scalar(
+        _ret: MemoryRecord | None = await session.scalar(
             select(MemoryRecord)
             .where(
                 MemoryRecord.user_id == owner,
@@ -953,6 +982,7 @@ async def find_active_duplicate_by_content(
             .order_by(MemoryRecord.created_at.asc())
             .limit(1)
         )
+        return _ret
     except SQLAlchemyError as exc:
         logger.error("UMCS exact duplicate lookup failed (%s)", type(exc).__name__)
         raise UMCSRepositoryError("Duplicate memories could not be checked.") from None
@@ -1088,7 +1118,7 @@ async def create_extracted_memory_with_embedding(
                 embedding_status="PENDING",
                 importance=payload.importance,
                 conflict_status="NONE",
-                metadata_json=payload.metadata,
+                metadata_json=_initial_metadata(payload, now),
                 retention_until=_initial_retention_until(payload, now),
                 retention_class=payload.retention_class,
                 created_at=now,
@@ -1100,6 +1130,12 @@ async def create_extracted_memory_with_embedding(
                 version_row = _append_version(
                     session, record, previous_content=None, reason=change_reason, now=now
                 )
+                if embedding is not None:
+                    # Set before INSERT: authenticated has no UPDATE on version snapshots.
+                    version_row.embedding_version = embedding.embedding_version
+                # No ORM relationship orders these inserts; the version row must exist before the
+                # embedding that references it (fk_umcs_embedding_memory_version).
+                await session.flush()
                 if embedding is not None:
                     embedding_row = MemoryEmbedding(
                         id=uuid7(),
@@ -1123,7 +1159,6 @@ async def create_extracted_memory_with_embedding(
                     record.embedding_dimension = EXTRACTION_EMBEDDING_DIMENSIONS
                     record.embedded_at = now
                     record.embedding_status = "READY"
-                    version_row.embedding_version = embedding.embedding_version
                 session.add(
                     MemoryAuditReference(
                         id=uuid7(),
@@ -1232,7 +1267,9 @@ async def verify_extracted_memory(
                 or record.embedding_status != "READY"
             ):
                 raise failure
-        elif embedding_rows or record.embedding_ref is not None or record.embedding_status == "READY":
+        elif (
+            embedding_rows or record.embedding_ref is not None or record.embedding_status == "READY"
+        ):
             raise failure
         return record
     except UMCSRepositoryError:

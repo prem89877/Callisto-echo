@@ -1,4 +1,5 @@
 """ORM <-> migration 0010 parity. Offline: records DDL, never connects to a database."""
+
 import importlib.util
 from pathlib import Path
 
@@ -48,6 +49,8 @@ def test_orm_matches_migration_0010():
 
 
 def test_registry_excludes_stale_duplicate_schema():
-    assert aisl.AislJailbreakSignatureRecord.__table__ is \
-        Base.metadata.tables["aisl_jailbreak_signatures"]
+    assert (
+        aisl.AislJailbreakSignatureRecord.__table__
+        is Base.metadata.tables["aisl_jailbreak_signatures"]
+    )
     assert "aisl_attack_feedback" not in Base.metadata.tables

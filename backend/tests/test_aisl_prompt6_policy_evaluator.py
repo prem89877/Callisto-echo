@@ -1,17 +1,26 @@
 from pathlib import Path
 
 from app.aisl.policy_evaluator import SecurityRuleEvaluator, SecurityRuleInput
-from app.aisl.types import (AISLFinding, AISLInspectionResult, AISLOutcome,
-                            ProvenanceMetadata, TaintLevel, TaintMetadata)
+from app.aisl.types import (
+    AISLFinding,
+    AISLInspectionResult,
+    AISLOutcome,
+    ProvenanceMetadata,
+    TaintLevel,
+    TaintMetadata,
+)
 
 POLICY = Path(__file__).parents[1] / "app" / "aisl" / "policies" / "prompt6_security_rules_v1.toml"
 
 
 def inspection(outcome=AISLOutcome.ALLOW, labels=(TaintLevel.SANITIZED,), findings=()):
     return AISLInspectionResult(
-        outcome=outcome, findings=tuple(findings), taint=TaintMetadata(tuple(labels), ("src-1",)),
+        outcome=outcome,
+        findings=tuple(findings),
+        taint=TaintMetadata(tuple(labels), ("src-1",)),
         provenance=ProvenanceMetadata(source_id="src-1", trust_status="VERIFIED"),
-        policy_version="test-v1", reason_code="test",
+        policy_version="test-v1",
+        reason_code="test",
     )
 
 
@@ -69,11 +78,17 @@ def test_cache_is_context_bound_and_expires():
     first = evaluator.evaluate(make_input())
     cached = evaluator.evaluate(make_input())
     assert cached is first
-    other_user = evaluator.evaluate(SecurityRuleInput(inspection(), "user-2", "resource-1", "read_record"))
+    other_user = evaluator.evaluate(
+        SecurityRuleInput(inspection(), "user-2", "resource-1", "read_record")
+    )
     assert other_user is not first
-    other_resource = evaluator.evaluate(SecurityRuleInput(inspection(), "user-1", "resource-2", "read_record"))
+    other_resource = evaluator.evaluate(
+        SecurityRuleInput(inspection(), "user-1", "resource-2", "read_record")
+    )
     assert other_resource is not first
-    other_action = evaluator.evaluate(SecurityRuleInput(inspection(), "user-1", "resource-1", "delete_record"))
+    other_action = evaluator.evaluate(
+        SecurityRuleInput(inspection(), "user-1", "resource-1", "delete_record")
+    )
     assert other_action is not first
     now[0] = 103.0
     expired = evaluator.evaluate(make_input())

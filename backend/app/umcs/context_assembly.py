@@ -23,6 +23,7 @@ do not fit the budget, the assembly reports `overflow=True` and lists the
 affected sections in `truncated_sections` so the caller can decide how to
 proceed (e.g. escalate, split the request, or refuse).
 """
+
 from __future__ import annotations
 
 import json
@@ -38,6 +39,7 @@ from app.umcs.lifecycle import (
     assemble_context as _lifecycle_assemble_context,
 )
 from app.umcs.model_context_config import get_model_config
+from app.umcs.repository import compute_content_sha256
 from app.umcs.token_budget import (
     AssemblyMetrics,
     allocate_items_by_budget,
@@ -47,9 +49,7 @@ from app.umcs.token_budget import (
 
 logger = logging.getLogger("callisto.umcs.context_assembly")
 
-TaskStatusResolver = Callable[
-    [str | None, str | None], Awaitable[tuple[str | None, str | None]]
-]
+TaskStatusResolver = Callable[[str | None, str | None], Awaitable[tuple[str | None, str | None]]]
 
 
 @dataclass
@@ -91,14 +91,14 @@ class ContextAssemblyOutput:
 
 # Priority tiers (lower number == higher priority, kept first).
 # Critical tiers are never silently dropped — overflow is reported instead.
-_PRIORITY_SYSTEM_INSTRUCTIONS = 10     # critical: never silently drop
-_PRIORITY_USER_COMMAND = 20            # critical: never silently drop
-_PRIORITY_TASK_DEPENDENCIES = 30       # critical: never silently drop
-_PRIORITY_EXECUTION_STATE = 40         # critical: never silently drop
-_PRIORITY_SECURITY_DECISIONS = 50      # important: drop only on overflow
+_PRIORITY_SYSTEM_INSTRUCTIONS = 10  # critical: never silently drop
+_PRIORITY_USER_COMMAND = 20  # critical: never silently drop
+_PRIORITY_TASK_DEPENDENCIES = 30  # critical: never silently drop
+_PRIORITY_EXECUTION_STATE = 40  # critical: never silently drop
+_PRIORITY_SECURITY_DECISIONS = 50  # important: drop only on overflow
 _PRIORITY_TEMPORARY_INSTRUCTIONS = 60  # normal: drop on overflow
-_PRIORITY_LONG_TERM_MEMORIES = 70      # normal: drop on overflow
-_PRIORITY_SHORT_TERM_CONTEXT = 80      # lowest: drop on overflow
+_PRIORITY_LONG_TERM_MEMORIES = 70  # normal: drop on overflow
+_PRIORITY_SHORT_TERM_CONTEXT = 80  # lowest: drop on overflow
 
 _SENSITIVE_FIELDS = frozenset(
     {"vault_record_id", "sensitivity", "key_reference", "vault_object_ref"}
@@ -116,6 +116,22 @@ def _serialize_json_safe(value: Any) -> str:
 def _drop_sensitive_fields(item: dict[str, Any]) -> dict[str, Any]:
     """Strip fields that must never reach the LLM context."""
     return {k: v for k, v in item.items() if k not in _SENSITIVE_FIELDS}
+
+
+def _dedup_digest(item: dict[str, Any]) -> str | None:
+    """Digest used only to deduplicate items; it is never added to the returned item.
+
+    Long-term memories carry ``content_sha256``. Short-term context rows have no such column,
+    so their digest is derived from the (stripped) content with the same algorithm. Without
+    this, a short-term row that repeats a long-term memory could never be recognised.
+    """
+    digest = item.get("content_sha256")
+    if isinstance(digest, str) and digest:
+        return digest
+    content = item.get("content")
+    if isinstance(content, str) and content.strip():
+        return compute_content_sha256(content.strip())
+    return None
 
 
 async def assemble_full_context(
@@ -147,9 +163,7 @@ async def assemble_full_context(
 
     model_config = get_model_config(input.model_id)
     total_tokens = (
-        input.budget_tokens
-        or model_config.context_window_tokens
-        or default_budget_tokens
+        input.budget_tokens or model_config.context_window_tokens or default_budget_tokens
     )
     reserved_system = (
         input.reserved_system_tokens
@@ -190,8 +204,8 @@ async def assemble_full_context(
     seen_hashes: set[str] = set()
     unique_long: list[dict[str, Any]] = []
     for item in long_term:
-        h = item.get("content_sha256")
-        if isinstance(h, str) and h:
+        h = _dedup_digest(item)
+        if h:
             if h in seen_hashes:
                 dropped_count += 1
                 continue
@@ -199,8 +213,8 @@ async def assemble_full_context(
         unique_long.append(item)
     unique_short: list[dict[str, Any]] = []
     for item in short_term:
-        h = item.get("content_sha256")
-        if isinstance(h, str) and h:
+        h = _dedup_digest(item)
+        if h:
             if h in seen_hashes:
                 dropped_count += 1
                 continue
@@ -212,9 +226,7 @@ async def assemble_full_context(
     user_cost = tok(input.user_command)
     task_cost = tok(_serialize_json_safe(input.tome_task_info)) if input.tome_task_info else 0
     exec_cost = (
-        tok(_serialize_json_safe(input.wore_execution_state))
-        if input.wore_execution_state
-        else 0
+        tok(_serialize_json_safe(input.wore_execution_state)) if input.wore_execution_state else 0
     )
     critical_items: list[tuple[int, int, str]] = [
         (_PRIORITY_SYSTEM_INSTRUCTIONS, system_cost, "system_instructions"),

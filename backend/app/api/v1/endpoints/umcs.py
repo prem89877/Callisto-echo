@@ -1,4 +1,5 @@
 """Authenticated, owner-scoped UMCS memory and context API."""
+
 from __future__ import annotations
 
 import uuid
@@ -8,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from app.api.deps import SensitiveUserDep, UserDbSessionDep
 from app.core.config import Settings
+from app.core.exceptions import AppError
 from app.db.models.user_data import MemoryRecord
 from app.umcs.context_assembly import ContextAssemblyInput
 from app.umcs.context_assembly import assemble_full_context as _assemble_full_context
@@ -76,7 +78,6 @@ from app.umcs.schemas import (
     MemoryUpdate,
     SemanticSearchRequest,
 )
-
 from app.umcs.task_recovery import recover_task_context
 
 router = APIRouter(prefix="/umcs", tags=["umcs"])
@@ -511,16 +512,14 @@ async def context_assemble(
         if cfg.umcs_context_require_verified_model:
             chosen = get_model_config(chosen_model_id)
             if not chosen.is_verified:
-                raise HTTPException(
-                    503,
-                    detail={
-                        "code": "model_not_verified",
-                        "message": (
-                            f"Model {chosen.model_id!r} is not verified. "
-                            "Set a verified model_id or disable "
-                            "UMCS_CONTEXT_REQUIRE_VERIFIED_MODEL for MVP."
-                        ),
-                    },
+                # AppError (not HTTPException): the global handler hides the code of 5xx
+                # HTTPExceptions behind a generic body, and the client needs this code.
+                raise AppError(
+                    f"Model {chosen.model_id!r} is not verified. "
+                    "Set a verified model_id or disable "
+                    "UMCS_CONTEXT_REQUIRE_VERIFIED_MODEL for MVP.",
+                    status_code=503,
+                    code="model_not_verified",
                 )
         if (
             payload.budget_tokens is not None
@@ -552,18 +551,12 @@ async def context_assemble(
             session,
             owner_user_id=user.id,
             input=assembly_input,
-            default_budget_tokens=(
-                cfg.umcs_context_default_budget_tokens if cfg else 32_000
-            ),
+            default_budget_tokens=(cfg.umcs_context_default_budget_tokens if cfg else 32_000),
             default_reserved_system_tokens=(
                 cfg.umcs_context_reserved_system_tokens if cfg else 4_000
             ),
-            default_reserved_user_tokens=(
-                cfg.umcs_context_reserved_user_tokens if cfg else 2_000
-            ),
-            chars_per_token=(
-                cfg.umcs_context_chars_per_token_approx if cfg else 4
-            ),
+            default_reserved_user_tokens=(cfg.umcs_context_reserved_user_tokens if cfg else 2_000),
+            chars_per_token=(cfg.umcs_context_chars_per_token_approx if cfg else 4),
         )
         return ContextAssemblyResponse.model_validate(
             {
@@ -619,7 +612,13 @@ async def generate_embedding_route(
             "status": outcome.status,
             "embedded_at": outcome.embedded_at,
         }
-    except (EmbeddingError, ValueError, UMCSNotFoundError, UMCSRepositoryError, UMCSOwnershipError) as exc:
+    except (
+        EmbeddingError,
+        ValueError,
+        UMCSNotFoundError,
+        UMCSRepositoryError,
+        UMCSOwnershipError,
+    ) as exc:
         _raise(exc)
 
 

@@ -9,7 +9,7 @@ These tables hold ownership-relevant metadata only. They never hold third-party 
 cookies, storage dumps or card data. Memory and Sensitive Vault storage boundaries belong to UMCS; ``memory_records`` is the
 canonical long-term-memory table refined by UMCS, while ``sensitive_documents`` remains a
 separate existing ownership anchor.
-"""
+"""  # noqa: E501
 
 import uuid
 from datetime import datetime
@@ -207,7 +207,9 @@ class MemoryRecord(Base):
             name="status_valid",
         ),
         CheckConstraint("version_number > 0", name="version_positive"),
-        CheckConstraint("retention_class IN ('LONG_TERM','TEMPORARY')", name="retention_class_valid"),
+        CheckConstraint(
+            "retention_class IN ('LONG_TERM','TEMPORARY')", name="retention_class_valid"
+        ),
         CheckConstraint(
             "sensitivity IS NULL OR sensitivity IN ('PUBLIC','INTERNAL','CONFIDENTIAL','SECRET')",
             name="sensitivity_valid",
@@ -241,7 +243,10 @@ class MemoryRecord(Base):
         Index("ix_memory_records_owner_status", "user_id", "status"),
         Index(
             "ix_memory_records_owner_retention",
-            "user_id", "tenant_id", "retention_class", "retention_until",
+            "user_id",
+            "tenant_id",
+            "retention_class",
+            "retention_until",
         ),
         Index("ix_memory_records_owner_updated", "user_id", "updated_at"),
         Index("ix_memory_records_user_task_ref", "user_id", "task_ref"),

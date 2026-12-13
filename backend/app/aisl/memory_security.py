@@ -1,8 +1,8 @@
 """AISL screening gates for UMCS-owned memory; no memory persistence lives here."""
+
 from __future__ import annotations
 
 import asyncio
-
 import hashlib
 import re
 from collections.abc import Awaitable, Callable
@@ -79,9 +79,19 @@ class MemoryScreeningResult:
 
 class UMCSMemoryPort(Protocol):
     async def write_memory(
-        self, *, user_id: str, tenant_id: str, content: str, memory_type: str,
-        source_id: str, content_sha256: str, sensitivity: str, relevance: float,
-        taint: dict[str, Any], provenance: dict[str, Any], idempotency_key: str,
+        self,
+        *,
+        user_id: str,
+        tenant_id: str,
+        content: str,
+        memory_type: str,
+        source_id: str,
+        content_sha256: str,
+        sensitivity: str,
+        relevance: float,
+        taint: dict[str, Any],
+        provenance: dict[str, Any],
+        idempotency_key: str,
         expected_version: str | None = None,
     ) -> Any: ...
 
@@ -159,23 +169,35 @@ class MemorySecurityGate:
         if not taint.labels:
             taint = replace(taint, labels=(TaintLevel.UNTRUSTED,))
         provenance = dict(candidate.provenance or {})
-        provenance.update({
-            "source_id": candidate.source_id,
-            "source_kind": candidate.source_kind,
-            # Only write() can raise this, through an independent provenance verifier.
-            "trust_status": "UNVERIFIED",
-            "content_sha256": digest,
-            "instruction_authority": "DATA_ONLY",
-        })
+        provenance.update(
+            {
+                "source_id": candidate.source_id,
+                "source_kind": candidate.source_kind,
+                # Only write() can raise this, through an independent provenance verifier.
+                "trust_status": "UNVERIFIED",
+                "content_sha256": digest,
+                "instruction_authority": "DATA_ONLY",
+            }
+        )
         return MemoryScreeningResult(
-            approved, minimized if approved else None, candidate.kind, digest, sensitivity,
-            tuple(findings), taint.derive("memory_screening"), provenance,
+            approved,
+            minimized if approved else None,
+            candidate.kind,
+            digest,
+            sensitivity,
+            tuple(findings),
+            taint.derive("memory_screening"),
+            provenance,
             "screened" if approved else "memory_write_rejected",
         )
 
     async def write(
-        self, *, candidate: MemoryCandidate, umcs: UMCSMemoryPort,
-        aasf_authorize: AsyncCallback | None, verify_ownership: AsyncCallback | None,
+        self,
+        *,
+        candidate: MemoryCandidate,
+        umcs: UMCSMemoryPort,
+        aasf_authorize: AsyncCallback | None,
+        verify_ownership: AsyncCallback | None,
         verify_provenance: AsyncCallback | None = None,
         expected_version: str | None = None,
     ) -> Any:
@@ -195,73 +217,114 @@ class MemorySecurityGate:
             raise MemorySecurityError("memory_write_rejected:" + ",".join(sorted(detected)))
         if verify_ownership is None:
             raise MemorySecurityError("trusted ownership verifier unavailable")
-        owned = await asyncio.wait_for(verify_ownership(
-            user_id=candidate.owner_user_id, tenant_id=candidate.tenant_id,
-            resource_id=candidate.source_id,
-        ), _EXTERNAL_TIMEOUT_SECONDS)
+        owned = await asyncio.wait_for(
+            verify_ownership(
+                user_id=candidate.owner_user_id,
+                tenant_id=candidate.tenant_id,
+                resource_id=candidate.source_id,
+            ),
+            _EXTERNAL_TIMEOUT_SECONDS,
+        )
         if owned is not True:
             raise MemorySecurityError("memory ownership verification failed")
         if aasf_authorize is None:
             raise MemorySecurityError("AASF authorization unavailable")
-        decision = await asyncio.wait_for(aasf_authorize(
-            action="memory.write", resource_id=candidate.source_id,
-            owner_user_id=candidate.owner_user_id, tenant_id=candidate.tenant_id,
-        ), _EXTERNAL_TIMEOUT_SECONDS)
+        decision = await asyncio.wait_for(
+            aasf_authorize(
+                action="memory.write",
+                resource_id=candidate.source_id,
+                owner_user_id=candidate.owner_user_id,
+                tenant_id=candidate.tenant_id,
+            ),
+            _EXTERNAL_TIMEOUT_SECONDS,
+        )
         if not _permitted(decision):
             raise MemorySecurityError("AASF did not permit memory write")
 
         provenance = dict(result.provenance)
-        if verify_provenance is not None and await asyncio.wait_for(verify_provenance(
-            source_id=candidate.source_id, tenant_id=candidate.tenant_id,
-            content_sha256=_sha256(candidate.content),
-        ), _EXTERNAL_TIMEOUT_SECONDS) is True:
+        if (
+            verify_provenance is not None
+            and await asyncio.wait_for(
+                verify_provenance(
+                    source_id=candidate.source_id,
+                    tenant_id=candidate.tenant_id,
+                    content_sha256=_sha256(candidate.content),
+                ),
+                _EXTERNAL_TIMEOUT_SECONDS,
+            )
+            is True
+        ):
             provenance["trust_status"] = "VERIFIED"
         # Replayed writes carry the same key; UMCS must reject or de-duplicate them.
-        replay_material = "\x1f".join((
-            candidate.tenant_id, candidate.owner_user_id, candidate.source_id,
-            result.kind.value, result.content_sha256,
-        ))
+        replay_material = "\x1f".join(
+            (
+                candidate.tenant_id,
+                candidate.owner_user_id,
+                candidate.source_id,
+                result.kind.value,
+                result.content_sha256,
+            )
+        )
         # No timeout on write_memory by design: it is not proven idempotent, and cancelling a
         # write that may have committed would hide a stored memory (round 2 / 1.5).
         return await umcs.write_memory(
-            user_id=candidate.owner_user_id, tenant_id=candidate.tenant_id,
-            content=result.content, memory_type=result.kind.value,
-            source_id=candidate.source_id, content_sha256=result.content_sha256,
-            sensitivity=result.sensitivity, relevance=candidate.relevance,
+            user_id=candidate.owner_user_id,
+            tenant_id=candidate.tenant_id,
+            content=result.content,
+            memory_type=result.kind.value,
+            source_id=candidate.source_id,
+            content_sha256=result.content_sha256,
+            sensitivity=result.sensitivity,
+            relevance=candidate.relevance,
             taint={
                 "labels": [label.value for label in result.taint.labels],
                 "source_ids": list(result.taint.source_ids),
                 "transformations": list(result.taint.transformations),
             },
-            provenance=provenance, idempotency_key=_sha256(replay_material),
+            provenance=provenance,
+            idempotency_key=_sha256(replay_material),
             expected_version=expected_version,
         )
 
     async def retrieve(
-        self, *, umcs: UMCSMemoryPort, user_id: str, tenant_id: str, query: str,
-        aasf_authorize: AsyncCallback | None, verify_ownership: AsyncCallback | None,
-        limit: int = 20, require_verified: bool = False,
+        self,
+        *,
+        umcs: UMCSMemoryPort,
+        user_id: str,
+        tenant_id: str,
+        query: str,
+        aasf_authorize: AsyncCallback | None,
+        verify_ownership: AsyncCallback | None,
+        limit: int = 20,
+        require_verified: bool = False,
     ) -> list[dict[str, Any]]:
         if not user_id or not tenant_id or not query.strip() or not 1 <= limit <= 100:
             raise MemorySecurityError("invalid retrieval context")
         if verify_ownership is None:
             raise MemorySecurityError("trusted ownership verifier unavailable")
-        owned = await asyncio.wait_for(verify_ownership(
-            user_id=user_id, tenant_id=tenant_id, resource_id=f"user:{user_id}"
-        ), _EXTERNAL_TIMEOUT_SECONDS)
+        owned = await asyncio.wait_for(
+            verify_ownership(user_id=user_id, tenant_id=tenant_id, resource_id=f"user:{user_id}"),
+            _EXTERNAL_TIMEOUT_SECONDS,
+        )
         if owned is not True:
             raise MemorySecurityError("memory ownership verification failed")
         if aasf_authorize is None:
             raise MemorySecurityError("AASF authorization unavailable")
-        decision = await asyncio.wait_for(aasf_authorize(
-            action="memory.read", resource_id=f"user:{user_id}",
-            owner_user_id=user_id, tenant_id=tenant_id,
-        ), _EXTERNAL_TIMEOUT_SECONDS)
+        decision = await asyncio.wait_for(
+            aasf_authorize(
+                action="memory.read",
+                resource_id=f"user:{user_id}",
+                owner_user_id=user_id,
+                tenant_id=tenant_id,
+            ),
+            _EXTERNAL_TIMEOUT_SECONDS,
+        )
         if not _permitted(decision):
             raise MemorySecurityError("AASF did not permit memory retrieval")
-        rows = await asyncio.wait_for(umcs.retrieve_memories(
-            user_id=user_id, tenant_id=tenant_id, query=query, limit=limit
-        ), _EXTERNAL_TIMEOUT_SECONDS)
+        rows = await asyncio.wait_for(
+            umcs.retrieve_memories(user_id=user_id, tenant_id=tenant_id, query=query, limit=limit),
+            _EXTERNAL_TIMEOUT_SECONDS,
+        )
         safe: list[dict[str, Any]] = []
         for row in rows:
             cleaned = await self._screen_row(row, user_id, tenant_id, require_verified)
@@ -312,8 +375,6 @@ class MemorySecurityGate:
         result["instruction_authority"] = "DATA_ONLY"
         taint = dict(row.get("taint") or {})
         taint["labels"] = list(taint.get("labels") or [TaintLevel.UNTRUSTED.value])
-        taint["transformations"] = [
-            *taint.get("transformations", []), "memory_retrieval_rescan"
-        ]
+        taint["transformations"] = [*taint.get("transformations", []), "memory_retrieval_rescan"]
         result["taint"] = taint
         return result

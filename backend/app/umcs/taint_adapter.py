@@ -3,9 +3,9 @@
 UMCS owns persistence. This adapter defines the required atomic payload+taint envelope;
 it deliberately does not implement a second memory store or bypass AASF access controls.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Protocol
 
 from app.aisl.taint_transport import AISLTaintedPayload, TaintAwareMemoryPort, TaintAwareRAGPort
@@ -33,11 +33,14 @@ class UMCSTaintBoundary:
             raise ValueError("UMCS returned an item without AISL taint metadata")
         return item
 
-    async def retrieve(self, *, owner_id: str, query: str,
-                       limit: int = 10) -> tuple[AISLTaintedPayload, ...]:
+    async def retrieve(
+        self, *, owner_id: str, query: str, limit: int = 10
+    ) -> tuple[AISLTaintedPayload, ...]:
         if not owner_id or not query.strip() or not 1 <= limit <= 100:
             raise ValueError("invalid owner, query or retrieval limit")
         items = await self.rag.retrieve_tainted(owner_id=owner_id, query=query, limit=limit)
-        if not isinstance(items, tuple) or any(not isinstance(item, AISLTaintedPayload) for item in items):
+        if not isinstance(items, tuple) or any(
+            not isinstance(item, AISLTaintedPayload) for item in items
+        ):
             raise ValueError("RAG returned a chunk without AISL taint metadata")
         return items

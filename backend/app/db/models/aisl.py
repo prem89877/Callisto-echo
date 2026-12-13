@@ -3,12 +3,22 @@
 Mirrors migration ``20261209_0010_aisl_prompt3.py`` exactly (revision 0010); change the
 schema only through a new migration. Backend-only security tables.
 """
+
 import uuid
 from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
-    JSON, Boolean, CheckConstraint, DateTime, Index, Integer, String, Uuid, func, true,
+    JSON,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    String,
+    Uuid,
+    func,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -28,7 +38,8 @@ class AislJailbreakSignatureRecord(Base):
     severity: Mapped[str] = mapped_column(String(16), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now())
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class AislJailbreakFeedbackRecord(Base):
@@ -36,8 +47,9 @@ class AislJailbreakFeedbackRecord(Base):
 
     __tablename__ = "aisl_jailbreak_feedback"
     __table_args__ = (
-        CheckConstraint("disposition IN ('CONFIRMED','FALSE_POSITIVE','NEEDS_REVIEW')",
-                        name="disposition_valid"),
+        CheckConstraint(
+            "disposition IN ('CONFIRMED','FALSE_POSITIVE','NEEDS_REVIEW')", name="disposition_valid"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -47,7 +59,8 @@ class AislJailbreakFeedbackRecord(Base):
     disposition: Mapped[str] = mapped_column(String(20), nullable=False)
     reviewer: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now())
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class AislConversationRiskTurn(Base):
@@ -65,4 +78,5 @@ class AislConversationRiskTurn(Base):
     risk_level: Mapped[str] = mapped_column(String(16), nullable=False)
     finding_ids: Mapped[list[Any]] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now())
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

@@ -1,4 +1,5 @@
 """Prompt 9 regressions: concurrent claims must not consume another execution's approval."""
+
 import asyncio
 
 import pytest
@@ -66,7 +67,9 @@ class FixedGateway(AASFExecutionGateway):
 
     async def _evaluate(self, _request):
         decision = AuthorizationDecision(
-            DecisionStatus.PERMIT, True, "permitted",
+            DecisionStatus.PERMIT,
+            True,
+            "permitted",
             RiskAssessment(RiskLevel.HIGH, (), (SideEffect.EXTERNAL,), ()),
             "fingerprint",
         )
@@ -78,17 +81,24 @@ def request():
         authenticated_user_id="00000000-0000-0000-0000-000000000001",
         resource_owner_id="00000000-0000-0000-0000-000000000001",
         original_user_instruction="Perform the approved operation",
-        authorization_scope=("final_booking",), wore_run_id="run-1",
-        execution_step_id="step-1", action="final_booking",
-        target="https://travel.example", parameters={"reference": "R1"},
+        authorization_scope=("final_booking",),
+        wore_run_id="run-1",
+        execution_step_id="step-1",
+        action="final_booking",
+        target="https://travel.example",
+        parameters={"reference": "R1"},
         approval=ApprovalEvidence(approval_id="approval-1"),
     )
 
 
 def test_losing_concurrent_claim_does_not_consume_approval():
     async def scenario():
-        ledger, approvals, actions, executor = Ledger(
-                claim=False), Approvals(), Actions(), Executor()
+        ledger, approvals, actions, executor = (
+            Ledger(claim=False),
+            Approvals(),
+            Actions(),
+            Executor(),
+        )
         gateway = FixedGateway(ledger, approvals, actions, request())
         with pytest.raises(PermissionError, match="already claimed"):
             await gateway.execute(request(), executor)
@@ -96,13 +106,18 @@ def test_losing_concurrent_claim_does_not_consume_approval():
         assert approvals.events == []
         assert executor.calls == 0
         assert actions.events == ["record", ("INTENDED", "FAILED")]
+
     asyncio.run(scenario())
 
 
 def test_revoked_approval_after_claim_fails_closed_before_external_send():
     async def scenario():
-        ledger, approvals, actions, executor = Ledger(), Approvals(
-                consume=False), Actions(), Executor()
+        ledger, approvals, actions, executor = (
+            Ledger(),
+            Approvals(consume=False),
+            Actions(),
+            Executor(),
+        )
         gateway = FixedGateway(ledger, approvals, actions, request())
         with pytest.raises(PermissionError, match="already used, revoked or expired"):
             await gateway.execute(request(), executor)
@@ -110,4 +125,5 @@ def test_revoked_approval_after_claim_fails_closed_before_external_send():
         assert approvals.events == ["consume"]
         assert executor.calls == 0
         assert actions.events == ["record", ("INTENDED", "FAILED")]
+
     asyncio.run(scenario())

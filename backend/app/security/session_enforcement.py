@@ -5,6 +5,7 @@ delivery (SREM). Audit details are sanitized with the stdlib ``forbidden_fields`
 ``redaction`` helpers (no database import) and contain no URLs, queries or secrets.
 Audit ``outcome`` values match the ``audit_logs`` CHECK constraint: success | denied | error.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

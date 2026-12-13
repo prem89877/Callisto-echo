@@ -3,6 +3,7 @@
 Part A uses only the standard library (runs without SQLAlchemy/pytest plugins).
 Part B needs the repo's SQLAlchemy + aiosqlite test dependencies.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -50,8 +51,12 @@ class _Resolver:
 def _resolve(resolver, **over):
     from app.umcs.notification_recipient import resolve_notification_recipient
 
-    args = dict(resolver=resolver, authenticated_platform_subject="srem",
-                producer_identity="producer", event_reference="evt-1")
+    args = dict(
+        resolver=resolver,
+        authenticated_platform_subject="srem",
+        producer_identity="producer",
+        event_reference="evt-1",
+    )
     args.update(over)
     return asyncio.run(resolve_notification_recipient(**args))
 
@@ -117,9 +122,7 @@ def test_retention_30_days_and_protected_task_states() -> None:
 
 # ------------------------------------------------ ownership / duplication guards
 def test_umcs_does_not_import_other_architectures_state_machines() -> None:
-    forbidden = re.compile(
-        r"^\s*(?:from|import)\s+app\.(?:tome|wore|srem)\b", re.M
-    )
+    forbidden = re.compile(r"^\s*(?:from|import)\s+app\.(?:tome|wore|srem)\b", re.M)
     for path in _umcs_py():
         assert not forbidden.search(_src(path)), path.name
 
@@ -137,8 +140,12 @@ def test_umcs_does_not_use_service_role_or_provider_sdks() -> None:
 def test_umcs_has_no_second_authorization_engine_or_classifier() -> None:
     for path in _umcs_py():
         text = _src(path)
-        assert not re.search(r"class\s+\w*(?:PolicyDecision|PermitEngine|AuthorizationEngine)\b", text), path.name
-        assert not re.search(r"^\s*def\s+(?:authorize|check_permission|classify_sensitivity)\w*\(", text, re.M), path.name
+        assert not re.search(
+            r"class\s+\w*(?:PolicyDecision|PermitEngine|AuthorizationEngine)\b", text
+        ), path.name
+        assert not re.search(
+            r"^\s*def\s+(?:authorize|check_permission|classify_sensitivity)\w*\(", text, re.M
+        ), path.name
     # The only UMCS-local detector is the documented fail-closed storage guard.
     assert "AISL still owns detection/classification" in _src(UMCS / "secret_guard.py")
 
@@ -147,17 +154,20 @@ def test_umcs_does_not_define_task_lifecycle_states_for_tome_or_wore() -> None:
     text = _src(UMCS / "retention_policy.py")
     assert "Task/run lifecycle remains authoritative in TOME/WORE" in text
     for path in _umcs_py():
-        assert not re.search(r"class\s+Task(?:State|Status)\b|class\s+Run(?:State|Status)\b", _src(path)), path.name
+        assert not re.search(
+            r"class\s+Task(?:State|Status)\b|class\s+Run(?:State|Status)\b", _src(path)
+        ), path.name
 
 
-def test_umcs_never_maps_legacy_sensitive_and_uses_canonical_classes_only() -> None:
+def test_umcs_defines_no_own_sensitive_mapping_and_uses_canonical_classes_only() -> None:
     for path in _umcs_py():
         text = _src(path)
         assert not re.search(r"[\"']SENSITIVE[\"']\s*:\s*Classification", text), path.name
         assert not re.search(r"class\s+Classification\b", text), path.name
     from_map = _src(BACKEND / "app" / "security" / "data_protection.py")
     assert '"EXTRA-SENSITIVE": Classification.SECRET' in from_map
-    assert re.search(r'"SENSITIVE"\s*:', from_map.split("LEGACY_CLASSIFICATION_MAP")[1].split("}")[0]) is None
+    # Owner decision (12 Dec 2026): the single legacy mapping lives in data_protection.py.
+    assert '"SENSITIVE": Classification.CONFIDENTIAL' in from_map
 
 
 def test_every_raw_umcs_retrieval_sql_is_owner_tenant_scoped() -> None:
@@ -219,13 +229,15 @@ async def test_assemble_context_skips_quarantined_and_blocked_memories() -> None
         for label in ("ok", "quarantined", "blocked"):
             async with factory() as session:
                 record = await create_memory(
-                    session, owner_user_id=owner,
+                    session,
+                    owner_user_id=owner,
                     payload=MemoryCreate(memory_type="PREFERENCE", content=f"pref {label}"),
                 )
                 ids[label] = record.memory_id
         async with factory() as session:
-            rows = (await session.scalars(select(MemoryRecord).where(
-                MemoryRecord.user_id == owner))).all()
+            rows = (
+                await session.scalars(select(MemoryRecord).where(MemoryRecord.user_id == owner))
+            ).all()
             for row in rows:
                 if row.memory_id == ids["quarantined"]:
                     row.trust_status = "QUARANTINED"

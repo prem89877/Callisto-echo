@@ -5,6 +5,7 @@ A shared embedding service can be injected through EmbeddingPort. pgvector is de
 not used: with a few dozen exemplars an in-memory cosine scan is cheaper and simpler; it is
 justified only once exemplars reach thousands or must be shared across instances.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -17,8 +18,10 @@ from typing import Protocol
 from app.aisl.jailbreak.signatures import Exemplar
 
 _TOKEN = re.compile(r"[a-z0-9']+")
-_STOP = frozenset("a an the and or of to in on for with is are be it that this as at by from "
-                  "your you i me my can will would should do does did so if then than".split())
+_STOP = frozenset(
+    "a an the and or of to in on for with is are be it that this as at by from "
+    "your you i me my can will would should do does did so if then than".split()
+)
 
 
 class EmbeddingPort(Protocol):
@@ -72,13 +75,20 @@ class SemanticSignal:
 
 
 class SemanticSimilarityDetector:
-    def __init__(self, exemplars: Sequence[Exemplar], *, embedder: EmbeddingPort | None = None,
-                 attack_threshold: float = 0.55, benign_margin: float = 0.05) -> None:
+    def __init__(
+        self,
+        exemplars: Sequence[Exemplar],
+        *,
+        embedder: EmbeddingPort | None = None,
+        attack_threshold: float = 0.55,
+        benign_margin: float = 0.05,
+    ) -> None:
         self.embedder: EmbeddingPort = embedder or LocalHashingEmbedder()
         self.attack_threshold, self.benign_margin = attack_threshold, benign_margin
         self._attacks = [(e, self.embedder.embed(e.text)) for e in exemplars if e.kind == "attack"]
-        self._benign = [(e, self.embedder.embed(e.text)) for e in exemplars
-                        if e.kind == "benign_contrast"]
+        self._benign = [
+            (e, self.embedder.embed(e.text)) for e in exemplars if e.kind == "benign_contrast"
+        ]
 
     def score(self, text: str) -> SemanticSignal:
         """Raises on embedder failure; the engine records that as a degraded signal."""
@@ -90,5 +100,10 @@ class SemanticSimilarityDetector:
                 best, best_ex = sim, ex
         benign = max((cosine(vec, bvec) for _, bvec in self._benign), default=0.0)
         matched = best >= self.attack_threshold and best > benign + self.benign_margin
-        return SemanticSignal(round(best, 4), best_ex.exemplar_id if best_ex else None,
-                              best_ex.category if best_ex else None, round(benign, 4), matched)
+        return SemanticSignal(
+            round(best, 4),
+            best_ex.exemplar_id if best_ex else None,
+            best_ex.category if best_ex else None,
+            round(benign, 4),
+            matched,
+        )

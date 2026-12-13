@@ -1,4 +1,5 @@
 """AISL tool-call security pipeline. AASF alone authorizes; CIMS owns providers."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,22 +8,28 @@ import ipaddress
 import json
 import re
 import socket
-from pathlib import Path
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Awaitable, Callable, Protocol
+from pathlib import Path
+from typing import Any, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.aasf.approvals import approval_required
-from app.aasf.contracts import AuthorizationDecision, AuthorizationRequest, DecisionStatus, SecuritySignals
-from app.aisl.tool_execution_store import ToolExecutionStore
+from app.aasf.contracts import (
+    AuthorizationDecision,
+    AuthorizationRequest,
+    DecisionStatus,
+    SecuritySignals,
+)
 from app.aasf.pdp import authorize
 from app.aisl.ingress import AISLIngress, AISLSourceKind
 from app.aisl.neia_adapter import AISLNEIAAdapter, NEIACapturePort
 from app.aisl.output_validation import has_unsafe_url_scheme, sanitize_html_markdown, validate_url
+from app.aisl.tool_execution_store import ToolExecutionStore
 from app.aisl.types import AISLOutcome
 
 
@@ -66,9 +73,12 @@ class ToolDefinition:
     budget_units_per_call: int = 1
     max_budget_units_per_minute: int = 100
     requires_external_state_verification: bool = False
+
     # Deliberately no credential or secret field.
     def __post_init__(self) -> None:
-        if not all((self.tool_id, self.name, self.version, self.description, self.cims_provider_ref)):
+        if not all(
+            (self.tool_id, self.name, self.version, self.description, self.cims_provider_ref)
+        ):
             raise ValueError("tool identity, description and CIMS provider reference are required")
         if len(self.tool_id) > 128 or len(self.name) > 128 or len(self.description) > 2000:
             raise ValueError("tool registry metadata exceeds its size limit")
@@ -81,8 +91,18 @@ class ToolDefinition:
             raise ValueError("tool argument schema must expose a valid JSON Schema") from exc
         if not re.fullmatch(r"cims:[A-Za-z0-9._:-]{1,128}", self.cims_provider_ref):
             raise ValueError("provider reference must be a CIMS identifier")
-        forbidden = {"raw_sql", "execute_sql", "shell", "run_command", "exec",
-                     "shell_exec", "run_shell", "subprocess", "bash", "cmd"}
+        forbidden = {
+            "raw_sql",
+            "execute_sql",
+            "shell",
+            "run_command",
+            "exec",
+            "shell_exec",
+            "run_shell",
+            "subprocess",
+            "bash",
+            "cmd",
+        }
         if any(operation.lower() in forbidden for operation in self.allowed_operations):
             raise ValueError("raw SQL and shell operations are not supported by the tool gateway")
         if not self.allowed_operations or any(
@@ -94,8 +114,13 @@ class ToolDefinition:
             if not isinstance(domain, str):
                 raise ValueError("invalid tool domain allowlist")
             normalized_domain = domain.rstrip(".").lower()
-            if (not normalized_domain or "*" in normalized_domain or "/" in normalized_domain
-                    or ":" in normalized_domain or "@" in normalized_domain):
+            if (
+                not normalized_domain
+                or "*" in normalized_domain
+                or "/" in normalized_domain
+                or ":" in normalized_domain
+                or "@" in normalized_domain
+            ):
                 raise ValueError("invalid tool domain allowlist")
             try:
                 normalized_domain.encode("idna")
@@ -107,8 +132,11 @@ class ToolDefinition:
             raise ValueError("invalid tool rate limit")
         if not 256 <= self.max_result_bytes <= 10_000_000:
             raise ValueError("invalid maximum tool result size")
-        if (self.budget_units_per_call < 1 or self.max_budget_units_per_minute < self.budget_units_per_call
-                or self.max_budget_units_per_minute > 1_000_000):
+        if (
+            self.budget_units_per_call < 1
+            or self.max_budget_units_per_minute < self.budget_units_per_call
+            or self.max_budget_units_per_minute > 1_000_000
+        ):
             raise ValueError("invalid tool budget limits")
         if self.path_fields and not self.path_roots:
             raise ValueError("path fields require one or more approved roots")
@@ -145,6 +173,7 @@ class ToolDefinition:
 
 class ToolRegistry:
     """Security metadata only; CIMS owns integration/provider registration."""
+
     def __init__(self) -> None:
         self._tools: dict[str, ToolDefinition] = {}
 
@@ -152,6 +181,7 @@ class ToolRegistry:
         if definition.tool_id in self._tools:
             raise ValueError("duplicate tool_id")
         self._tools[definition.tool_id] = definition
+
     def get(self, tool_id: str) -> ToolDefinition:
         try:
             return self._tools[tool_id]
@@ -215,8 +245,14 @@ async def validate_egress_url(
         port = parts.port
     except ValueError as exc:
         raise PermissionError("invalid_url") from exc
-    if (parts.scheme.lower() != "https" or not host or parts.username or parts.password
-            or any(ord(char) < 32 for char in url) or "\\" in url):
+    if (
+        parts.scheme.lower() != "https"
+        or not host
+        or parts.username
+        or parts.password
+        or any(ord(char) < 32 for char in url)
+        or "\\" in url
+    ):
         raise PermissionError("https_required")
     if port not in (None, 443):
         raise PermissionError("port_not_allowed")
@@ -225,13 +261,14 @@ async def validate_egress_url(
         raise PermissionError("ip_literal_not_allowed")
     except ValueError:
         if re.fullmatch(r"[0-9.]+", host):
-            raise PermissionError("invalid_numeric_host")
+            raise PermissionError("invalid_numeric_host") from None
     try:
         host = host.encode("idna").decode("ascii")
     except UnicodeError as exc:
         raise PermissionError("invalid_hostname") from exc
-    normalized_domains = {domain.rstrip(".").lower().encode("idna").decode("ascii")
-                          for domain in allowed_domains}
+    normalized_domains = {
+        domain.rstrip(".").lower().encode("idna").decode("ascii") for domain in allowed_domains
+    }
     if not any(host == domain or host.endswith("." + domain) for domain in normalized_domains):
         raise PermissionError("domain_not_allowlisted")
     resolver = resolver or SystemResolver()
@@ -256,6 +293,7 @@ async def validate_egress_url(
 
 class SlidingWindowLimiter:
     """Process-local safety limiter; production multi-worker deployments need shared storage."""
+
     def __init__(self) -> None:
         self._calls: dict[str, list[float]] = {}
 
@@ -276,7 +314,9 @@ class ToolGateway:
         *,
         registry: ToolRegistry,
         ingress: AISLIngress,
-        executor: Callable[[str, str, dict[str, Any], float, dict[str, tuple[str, ...]]], Awaitable[Any]],
+        executor: Callable[
+            [str, str, dict[str, Any], float, dict[str, tuple[str, ...]]], Awaitable[Any]
+        ],
         limiter: SlidingWindowLimiter | None = None,
         resolver: Resolver | None = None,
         neia_adapter: AISLNEIAAdapter | None = None,
@@ -298,8 +338,10 @@ class ToolGateway:
         self.approval_consumer = approval_consumer
         if production_mode is None:
             import os
+
             production_mode = os.getenv("APP_ENV", "development").strip().lower() in {
-                "production", "prod"
+                "production",
+                "prod",
             }
         self.production_mode = production_mode
         self.budget_limiter = SlidingWindowLimiter()
@@ -308,7 +350,9 @@ class ToolGateway:
         # still required when multiple workers/processes serve the same tool.
         self._idempotency_lock = asyncio.Lock()
 
-    async def _release_reservation(self, actor_id: str, idempotency_key: str, idem_scope: str) -> None:
+    async def _release_reservation(
+        self, actor_id: str, idempotency_key: str, idem_scope: str
+    ) -> None:
         """Free a reservation when execution was refused BEFORE the provider was called."""
         if self.execution_store is not None:
             release = getattr(self.execution_store, "release_idempotency", None)
@@ -348,14 +392,19 @@ class ToolGateway:
         metadata_validator = getattr(self.executor, "validate_tool_metadata", None)
         if metadata_validator is not None:
             try:
-                cims_metadata_ok = metadata_validator(
-                    provider_ref=definition.cims_provider_ref,
-                    operations=definition.allowed_operations,
-                    credential_required=(definition.credential_requirement
-                                         == CredentialRequirement.CIMS_SCOPED_REFERENCE),
-                    allowed_domains=definition.allowed_domains,
-                    is_browser_tool=definition.is_browser_tool,
-                ) is True
+                cims_metadata_ok = (
+                    metadata_validator(
+                        provider_ref=definition.cims_provider_ref,
+                        operations=definition.allowed_operations,
+                        credential_required=(
+                            definition.credential_requirement
+                            == CredentialRequirement.CIMS_SCOPED_REFERENCE
+                        ),
+                        allowed_domains=definition.allowed_domains,
+                        is_browser_tool=definition.is_browser_tool,
+                    )
+                    is True
+                )
             except Exception:
                 cims_metadata_ok = False
             if not cims_metadata_ok:
@@ -397,13 +446,18 @@ class ToolGateway:
             return ToolExecutionResult(False, reason="external_state_verifier_unavailable")
         # Reject URL schemes and validate every nested URL, not only top-level scalar fields.
         egress_pins: dict[str, tuple[str, ...]] = {}
+
         async def normalize_nested(value: Any, path: str = "$") -> Any:
             if isinstance(value, dict):
-                return {key: await normalize_nested(child, f"{path}.{key}")
-                        for key, child in value.items()}
+                return {
+                    key: await normalize_nested(child, f"{path}.{key}")
+                    for key, child in value.items()
+                }
             if isinstance(value, list):
-                return [await normalize_nested(child, f"{path}[{index}]")
-                        for index, child in enumerate(value)]
+                return [
+                    await normalize_nested(child, f"{path}[{index}]")
+                    for index, child in enumerate(value)
+                ]
             if isinstance(value, str):
                 if has_unsafe_url_scheme(value):
                     raise PermissionError("unsafe_url_scheme")
@@ -414,20 +468,36 @@ class ToolGateway:
                     egress_pins[path] = target.pinned_addresses
                     return target.url
             return value
+
         try:
             normalized = await normalize_nested(normalized)
         except PermissionError as exc:
             return ToolExecutionResult(False, reason=f"egress_{exc}")
-        digest = hashlib.sha256(json.dumps({"tool": tool_id, "operation": operation,
-            "arguments": normalized}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        digest = hashlib.sha256(
+            json.dumps(
+                {"tool": tool_id, "operation": operation, "arguments": normalized},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
         idem_scope = f"{actor_id}:{idempotency_key}"
         # Reject obvious shell/SQL injection payloads. Tools needing SQL must use parameterized
         # CIMS operations; raw SQL/shell execution is never exposed by this gateway.
         serialized = json.dumps(normalized, ensure_ascii=False)
-        if (any(token in serialized.lower() for token in (";--", " union select ", "xp_cmdshell",
-                                                           "`", "$(", "| bash", "&& rm ", "/*", "*/"))
-                or re_search_sql_or_command(serialized)):
-
+        if any(
+            token in serialized.lower()
+            for token in (
+                ";--",
+                " union select ",
+                "xp_cmdshell",
+                "`",
+                "$(",
+                "| bash",
+                "&& rm ",
+                "/*",
+                "*/",
+            )
+        ) or re_search_sql_or_command(serialized):
             return ToolExecutionResult(False, reason="unsafe_argument_pattern")
         if egress_pins and not (
             getattr(self.executor, "supports_pinned_egress", False)
@@ -436,39 +506,62 @@ class ToolGateway:
             return ToolExecutionResult(False, reason="cims_connector_lacks_pinned_egress_contract")
         try:
             inspected = await self.ingress.inspect(
-                content=serialized, source_id=f"tool:{tool_id}:{run_id}:{step_id}",
-                source_kind=AISLSourceKind.INTER_AGENT, run_id=run_id, step_id=step_id,
-                metadata={"source_component": "AISL_TOOL_GATEWAY", "tool_id": tool_id,
-                          "operation": operation},
+                content=serialized,
+                source_id=f"tool:{tool_id}:{run_id}:{step_id}",
+                source_kind=AISLSourceKind.INTER_AGENT,
+                run_id=run_id,
+                step_id=step_id,
+                metadata={
+                    "source_component": "AISL_TOOL_GATEWAY",
+                    "tool_id": tool_id,
+                    "operation": operation,
+                },
             )
         except Exception:
-            return ToolExecutionResult(False, reason="aisl_tool_call_inspection_unavailable",
-                                       provenance=(f"tool-call:{digest}",), tainted=True)
+            return ToolExecutionResult(
+                False,
+                reason="aisl_tool_call_inspection_unavailable",
+                provenance=(f"tool-call:{digest}",),
+                tainted=True,
+            )
         signal_ids = tuple(f.finding_id for f in inspected.result.findings)
         severity_rank = {"low": 0, "medium": 1, "high": 2, "critical": 3}
         rank_to_risk = ("LOW", "MEDIUM", "HIGH", "CRITICAL")
         aisl_risk_level = max(
-            (rank_to_risk[severity_rank.get(f.severity, 3)]
-             for f in inspected.result.findings),
+            (rank_to_risk[severity_rank.get(f.severity, 3)] for f in inspected.result.findings),
             key=lambda level: rank_to_risk.index(level),
-            default=("HIGH" if inspected.result.outcome is AISLOutcome.REQUIRE_APPROVAL
-                     else "MEDIUM" if inspected.result.outcome is AISLOutcome.ALLOW_WITH_RESTRICTIONS
-                     else None),
+            default=(
+                "HIGH"
+                if inspected.result.outcome is AISLOutcome.REQUIRE_APPROVAL
+                else "MEDIUM"
+                if inspected.result.outcome is AISLOutcome.ALLOW_WITH_RESTRICTIONS
+                else None
+            ),
         )
         if inspected.result.outcome not in {
-            AISLOutcome.ALLOW, AISLOutcome.ALLOW_WITH_RESTRICTIONS, AISLOutcome.REQUIRE_APPROVAL
+            AISLOutcome.ALLOW,
+            AISLOutcome.ALLOW_WITH_RESTRICTIONS,
+            AISLOutcome.REQUIRE_APPROVAL,
         }:
-            return ToolExecutionResult(False, reason="aisl_risk_signal_blocked",
-                                       provenance=(f"tool-call:{digest}",), tainted=True)
+            return ToolExecutionResult(
+                False,
+                reason="aisl_risk_signal_blocked",
+                provenance=(f"tool-call:{digest}",),
+                tainted=True,
+            )
         aisl_requires_approval = inspected.result.outcome is AISLOutcome.REQUIRE_APPROVAL
         if authorization is None:
             return ToolExecutionResult(False, reason="aasf_authorization_missing")
         if actor_id != authorization.authenticated_user_id:
             return ToolExecutionResult(False, reason="authorization_actor_mismatch")
-        if (authorization.action != operation or authorization.target != tool_id
-                or authorization.wore_run_id != run_id or authorization.execution_step_id != step_id
-                or authorization.parameters != normalized
-                or not definition.required_permissions.issubset(set(authorization.authorization_scope))):
+        if (
+            authorization.action != operation
+            or authorization.target != tool_id
+            or authorization.wore_run_id != run_id
+            or authorization.execution_step_id != step_id
+            or authorization.parameters != normalized
+            or not definition.required_permissions.issubset(set(authorization.authorization_scope))
+        ):
             return ToolExecutionResult(False, reason="authorization_parameters_mismatch")
         # Security signals from AISL are merged into the AASF request; AISL never grants access.
         auth_signals = authorization.security_signals
@@ -494,39 +587,56 @@ class ToolGateway:
             aisl_risk_level=aisl_risk_level or auth_signals.aisl_risk_level,
         )
         from dataclasses import replace
+
         # Tool risk is an AISL signal to AASF, never a permission. High/critical tools
         # force AASF's human-approval path even if the operation name looks low-risk.
         try:
-            decision: AuthorizationDecision = authorize(replace(
-                authorization,
-                security_signals=merged,
-                required_permissions=tuple(definition.required_permissions),
-                declared_tool_risk=definition.risk.value,
-                approval_required_by_user=(authorization.approval_required_by_user or aisl_requires_approval
-                    or definition.risk in {ToolRisk.HIGH, ToolRisk.CRITICAL}),
-            ))
+            decision: AuthorizationDecision = authorize(
+                replace(
+                    authorization,
+                    security_signals=merged,
+                    required_permissions=tuple(definition.required_permissions),
+                    declared_tool_risk=definition.risk.value,
+                    approval_required_by_user=(
+                        authorization.approval_required_by_user
+                        or aisl_requires_approval
+                        or definition.risk in {ToolRisk.HIGH, ToolRisk.CRITICAL}
+                    ),
+                )
+            )
         except Exception:
-            return ToolExecutionResult(False, reason="aasf_authorization_unavailable",
-                                       provenance=(f"tool-call:{digest}",), tainted=True)
+            return ToolExecutionResult(
+                False,
+                reason="aasf_authorization_unavailable",
+                provenance=(f"tool-call:{digest}",),
+                tainted=True,
+            )
         if decision.status is not DecisionStatus.PERMIT or not decision.allowed:
-            return ToolExecutionResult(False, reason=f"aasf_{decision.status.value.lower()}",
-                                       provenance=(f"tool-call:{digest}",), tainted=True)
+            return ToolExecutionResult(
+                False,
+                reason=f"aasf_{decision.status.value.lower()}",
+                provenance=(f"tool-call:{digest}",),
+                tainted=True,
+            )
         if self.execution_store is not None:
             try:
                 rate_allowed = await self.execution_store.allow(
-                    namespace="rate", key=f"{actor_id}:{tool_id}",
+                    namespace="rate",
+                    key=f"{actor_id}:{tool_id}",
                     limit=definition.max_calls_per_minute,
                 )
                 budget_allowed = rate_allowed and await self.execution_store.allow(
-                    namespace="budget", key=f"{actor_id}:{tool_id}",
+                    namespace="budget",
+                    key=f"{actor_id}:{tool_id}",
                     limit=definition.max_budget_units_per_minute,
                     cost=definition.budget_units_per_call,
                 )
             except Exception:
                 return ToolExecutionResult(False, reason="shared_rate_budget_store_unavailable")
         else:
-            rate_allowed = self.limiter.allow(f"{actor_id}:{tool_id}",
-                                              definition.max_calls_per_minute)
+            rate_allowed = self.limiter.allow(
+                f"{actor_id}:{tool_id}", definition.max_calls_per_minute
+            )
             budget_allowed = rate_allowed and self.budget_limiter.allow(
                 f"budget:{actor_id}:{tool_id}",
                 definition.max_budget_units_per_minute,
@@ -537,7 +647,8 @@ class ToolGateway:
         if not budget_allowed:
             return ToolExecutionResult(False, reason="budget_limit_exceeded")
         # Reserve atomically, only after authorization/rate/budget pass so that a denied or
-        # throttled call never burns the caller's idempotency key. Production uses a DB unique constraint shared by all workers;
+        # throttled call never burns the caller's idempotency key. Production uses a DB unique
+        # constraint shared by all workers;
         # process-local state is explicitly limited to tests/development.
         if self.execution_store is not None:
             try:
@@ -547,18 +658,25 @@ class ToolGateway:
             except Exception:
                 return ToolExecutionResult(False, reason="shared_idempotency_store_unavailable")
             if reservation != "RESERVED":
-                reason = ("idempotency_key_payload_mismatch" if reservation == "PAYLOAD_MISMATCH"
-                          else "duplicate_execution")
+                reason = (
+                    "idempotency_key_payload_mismatch"
+                    if reservation == "PAYLOAD_MISMATCH"
+                    else "duplicate_execution"
+                )
                 return ToolExecutionResult(False, reason=reason)
         else:
             async with self._idempotency_lock:
                 if idem_scope in self._idempotency:
-                    reason = ("idempotency_key_payload_mismatch"
-                              if self._idempotency[idem_scope] != digest else "duplicate_execution")
+                    reason = (
+                        "idempotency_key_payload_mismatch"
+                        if self._idempotency[idem_scope] != digest
+                        else "duplicate_execution"
+                    )
                     return ToolExecutionResult(False, reason=reason)
                 self._idempotency[idem_scope] = digest
         must_consume_approval = approval_required(
-            operation, decision.risk.level,
+            operation,
+            decision.risk.level,
             authorization.approval_required_by_user or aisl_requires_approval,
         )
         if must_consume_approval:
@@ -577,29 +695,48 @@ class ToolGateway:
                 return ToolExecutionResult(False, reason="aasf_approval_already_used_or_expired")
         try:
             result = await asyncio.wait_for(
-                self.executor(definition.cims_provider_ref, operation, normalized,
-                              definition.timeout_seconds, egress_pins),
+                self.executor(
+                    definition.cims_provider_ref,
+                    operation,
+                    normalized,
+                    definition.timeout_seconds,
+                    egress_pins,
+                ),
                 timeout=definition.timeout_seconds,
             )
-        except asyncio.TimeoutError:
-            return ToolExecutionResult(False, reason="tool_timeout",
-                                       provenance=(f"tool-call:{digest}",), tainted=True)
+        except TimeoutError:
+            return ToolExecutionResult(
+                False, reason="tool_timeout", provenance=(f"tool-call:{digest}",), tainted=True
+            )
         except Exception:
-            return ToolExecutionResult(False, reason="tool_execution_failed",
-                                       provenance=(f"tool-call:{digest}",), tainted=True)
+            return ToolExecutionResult(
+                False,
+                reason="tool_execution_failed",
+                provenance=(f"tool-call:{digest}",),
+                tainted=True,
+            )
         if definition.requires_external_state_verification:
             try:
-                verified = await self.state_verifier(definition.cims_provider_ref, operation,
-                                                     normalized, result)  # type: ignore[misc]
+                verified = await self.state_verifier(
+                    definition.cims_provider_ref, operation, normalized, result
+                )  # type: ignore[misc]
             except Exception:
                 verified = False
             if not verified:
-                return ToolExecutionResult(False, reason="external_state_verification_failed",
-                                           provenance=(f"tool-call:{digest}",), tainted=True)
+                return ToolExecutionResult(
+                    False,
+                    reason="external_state_verification_failed",
+                    provenance=(f"tool-call:{digest}",),
+                    tainted=True,
+                )
         raw_result = json.dumps(result, ensure_ascii=False, default=str)
         if len(raw_result.encode("utf-8")) > definition.max_result_bytes:
-            return ToolExecutionResult(False, reason="tool_result_too_large",
-                                       provenance=(f"tool-call:{digest}",), tainted=True)
+            return ToolExecutionResult(
+                False,
+                reason="tool_result_too_large",
+                provenance=(f"tool-call:{digest}",),
+                tainted=True,
+            )
         # Browser evidence must pass NEIA inspection and compact-IR generation; AISL
         # scans both representations through its adapter. No raw browser output is trusted.
         browser_result: Any = None
@@ -607,22 +744,39 @@ class ToolGateway:
         result_taint_metadata: dict[str, Any] = {}
         if definition.is_browser_tool:
             if self.neia_adapter is None or self.neia_capture is None:
-                return ToolExecutionResult(False, reason="neia_browser_inspection_unavailable",
-                                           provenance=(f"tool-call:{digest}",), tainted=True)
+                return ToolExecutionResult(
+                    False,
+                    reason="neia_browser_inspection_unavailable",
+                    provenance=(f"tool-call:{digest}",),
+                    tainted=True,
+                )
             # CIMS must return a NEIA source handle tied to the exact browser session/page.
             browser_source_id = result.get("neia_source_id") if isinstance(result, dict) else None
             if not isinstance(browser_source_id, str) or not 1 <= len(browser_source_id) <= 256:
-                return ToolExecutionResult(False, reason="neia_source_reference_missing",
-                                           provenance=(f"tool-call:{digest}",), tainted=True)
+                return ToolExecutionResult(
+                    False,
+                    reason="neia_source_reference_missing",
+                    provenance=(f"tool-call:{digest}",),
+                    tainted=True,
+                )
             try:
                 browser_scan = await self.neia_adapter.inspect_source(
-                    self.neia_capture, browser_source_id)
+                    self.neia_capture, browser_source_id
+                )
             except Exception:
-                return ToolExecutionResult(False, reason="neia_browser_inspection_failed",
-                                           provenance=(f"tool-call:{digest}",), tainted=True)
+                return ToolExecutionResult(
+                    False,
+                    reason="neia_browser_inspection_failed",
+                    provenance=(f"tool-call:{digest}",),
+                    tainted=True,
+                )
             if browser_scan.context_segment is None:
-                return ToolExecutionResult(False, reason="neia_browser_content_blocked",
-                                           provenance=(f"tool-call:{digest}",), tainted=True)
+                return ToolExecutionResult(
+                    False,
+                    reason="neia_browser_content_blocked",
+                    provenance=(f"tool-call:{digest}",),
+                    tainted=True,
+                )
             # Return only the inspected compact IR, never the provider's raw browser payload.
             browser_taint = browser_scan.context_segment.taint
             result_taint_metadata = {
@@ -644,21 +798,37 @@ class ToolGateway:
         if not definition.is_browser_tool:
             try:
                 result_scan = await self.ingress.inspect(
-                    content=raw_result, source_id=f"tool-result:{tool_id}:{run_id}:{step_id}",
-                    source_kind=AISLSourceKind.API, run_id=run_id, step_id=step_id,
-                    metadata={"source_component": "AISL_TOOL_RESULT", "derived_from": digest,
-                              "cims_provider_ref": definition.cims_provider_ref},
+                    content=raw_result,
+                    source_id=f"tool-result:{tool_id}:{run_id}:{step_id}",
+                    source_kind=AISLSourceKind.API,
+                    run_id=run_id,
+                    step_id=step_id,
+                    metadata={
+                        "source_component": "AISL_TOOL_RESULT",
+                        "derived_from": digest,
+                        "cims_provider_ref": definition.cims_provider_ref,
+                    },
                 )
             except Exception:
-                return ToolExecutionResult(False, reason="tool_result_inspection_unavailable",
-                                           provenance=(f"tool-call:{digest}", f"tool-result:{tool_id}"),
-                                           tainted=True)
-            if result_scan.result.outcome not in {AISLOutcome.ALLOW, AISLOutcome.ALLOW_WITH_RESTRICTIONS}:
-                return ToolExecutionResult(False, reason="tool_result_security_blocked",
-                                           provenance=(f"tool-call:{digest}", f"tool-result:{tool_id}"),
-                                           tainted=True)
-            if getattr(result_scan, "payload", None) is not None:
-                result_taint_metadata = result_scan.payload.to_metadata()
+                return ToolExecutionResult(
+                    False,
+                    reason="tool_result_inspection_unavailable",
+                    provenance=(f"tool-call:{digest}", f"tool-result:{tool_id}"),
+                    tainted=True,
+                )
+            if result_scan.result.outcome not in {
+                AISLOutcome.ALLOW,
+                AISLOutcome.ALLOW_WITH_RESTRICTIONS,
+            }:
+                return ToolExecutionResult(
+                    False,
+                    reason="tool_result_security_blocked",
+                    provenance=(f"tool-call:{digest}", f"tool-result:{tool_id}"),
+                    tainted=True,
+                )
+            scan_payload = getattr(result_scan, "payload", None)
+            if scan_payload is not None:
+                result_taint_metadata = scan_payload.to_metadata()
         safe_result = _sanitize_tool_result(
             browser_result if definition.is_browser_tool else result, definition.allowed_domains
         )
@@ -673,19 +843,30 @@ class ToolGateway:
             except Exception:
                 # External execution already happened. Keep the reservation and report a
                 # reconciliation error rather than making the idempotency key reusable.
-                return ToolExecutionResult(False, reason="idempotency_completion_record_failed",
-                                           provenance=tuple(provenance), tainted=True)
-        return ToolExecutionResult(True, result=safe_result, reason="executed",
-                                   provenance=tuple(provenance), tainted=True,
-                                   taint_metadata=result_taint_metadata)
+                return ToolExecutionResult(
+                    False,
+                    reason="idempotency_completion_record_failed",
+                    provenance=tuple(provenance),
+                    tainted=True,
+                )
+        return ToolExecutionResult(
+            True,
+            result=safe_result,
+            reason="executed",
+            provenance=tuple(provenance),
+            tainted=True,
+            taint_metadata=result_taint_metadata,
+        )
 
 
 def _sanitize_tool_result(value: Any, allowed_domains: frozenset[str]) -> Any:
     """Render external strings inert and remove unsafe URLs/image embeds before reuse."""
     import re
+
     if isinstance(value, dict):
-        return {str(key): _sanitize_tool_result(child, allowed_domains)
-                for key, child in value.items()}
+        return {
+            str(key): _sanitize_tool_result(child, allowed_domains) for key, child in value.items()
+        }
     if isinstance(value, list):
         return [_sanitize_tool_result(child, allowed_domains) for child in value]
     if isinstance(value, str):
@@ -702,7 +883,11 @@ def _sanitize_tool_result(value: Any, allowed_domains: frozenset[str]) -> Any:
 
 def re_search_sql_or_command(value: str) -> bool:
     import re
-    return bool(re.search(
-        r"(?i)(?:;\s*(?:drop|delete|insert|update|alter|create)\b|\bunion\s+select\b|"
-        r"\b(?:or|and)\s+1\s*=\s*1\b|\n\s*(?:sh|bash|cmd)\b)", value
-    ))
+
+    return bool(
+        re.search(
+            r"(?i)(?:;\s*(?:drop|delete|insert|update|alter|create)\b|\bunion\s+select\b|"
+            r"\b(?:or|and)\s+1\s*=\s*1\b|\n\s*(?:sh|bash|cmd)\b)",
+            value,
+        )
+    )

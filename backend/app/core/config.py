@@ -111,7 +111,9 @@ class Settings(BaseSettings):
     sensitive_verification_hmac_key: SecretStr | None = None
 
     # --- UMCS resource limits ---
-    umcs_max_context_ttl_seconds: int = Field(default=60 * 60 * 24 * 30, ge=60, le=60 * 60 * 24 * 365)
+    umcs_max_context_ttl_seconds: int = Field(
+        default=60 * 60 * 24 * 30, ge=60, le=60 * 60 * 24 * 365
+    )
     umcs_max_memories_per_owner: int = Field(default=10_000, ge=1, le=1_000_000)
     umcs_max_contexts_per_owner: int = Field(default=5_000, ge=1, le=1_000_000)
     umcs_max_embeddings_per_owner: int = Field(default=50_000, ge=1, le=5_000_000)
@@ -122,6 +124,17 @@ class Settings(BaseSettings):
     umcs_retrieval_default_timeout_seconds: float = Field(default=5.0, gt=0, le=30.0)
     umcs_retrieval_default_min_similarity: float = Field(default=0.0, ge=0.0, le=1.0)
     umcs_retrieval_iterative_scan_enabled: bool = True
+    # Owners with MORE ready embeddings than this get the forced-HNSW plan (0 = disabled).
+    # 1000 is a provisional value between the measured 100 (exact wins) and 4900 (HNSW wins)
+    # rows; confirm it with the local benchmark before relying on it.
+    umcs_retrieval_hnsw_owner_cutoff: int = Field(default=1000, ge=0, le=1_000_000)
+    # Owner decision (12 Dec 2026): CIMS embedding model is text-embedding-3-small at 1536
+    # dimensions; the database enforces dimensions = 1536 (umcs_memory_embeddings CHECK).
+    umcs_embedding_model: str = "text-embedding-3-small"
+    umcs_embedding_dimensions: int = Field(default=1536, ge=1536, le=1536)
+    # Owner decision (12 Dec 2026): Sensitive Vault stays DISABLED until a managed KMS/object
+    # store adapter is configured. Enabling the flag alone does not create an adapter.
+    umcs_vault_enabled: bool = False
 
     # --- UMCS Context Assembly (Prompt 8) ---
     # Defaults are conservative; operators MUST pick a verified model before
@@ -159,6 +172,13 @@ class Settings(BaseSettings):
     # Opt-in: additionally ask Supabase whether the session is still valid on every
     # protected request (detects logout/revocation before the JWT expires).
     auth_verify_session_remote: bool = False
+
+    @field_validator("umcs_retrieval_hnsw_owner_cutoff")
+    @classmethod
+    def _hnsw_cutoff_zero_or_ten_plus(cls, value: int) -> int:
+        if value != 0 and value < 10:
+            raise ValueError("umcs_retrieval_hnsw_owner_cutoff must be 0 (disabled) or >= 10")
+        return value
 
     @field_validator("app_env", mode="before")
     @classmethod

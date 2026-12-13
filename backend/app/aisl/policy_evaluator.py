@@ -3,17 +3,18 @@
 The evaluator may only add restrictions. Its cache stores AISL rule results, never AASF
 authorization decisions. Policy definitions are versioned TOML shipped with the code.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import time
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
 
-from app.aisl.types import AISLInspectionResult, AISLOutcome, RESTRICTED_TAINT, TaintLevel
+from app.aisl.types import RESTRICTED_TAINT, AISLInspectionResult, AISLOutcome
 
 DEFAULT_POLICY = Path(__file__).with_name("policies") / "prompt6_security_rules_v1.toml"
 
@@ -59,6 +60,7 @@ class SecurityRuleResult:
 @dataclass(frozen=True, slots=True)
 class AISLSecuritySignal:
     """Versioned AISL→AASF security-only envelope; never a permission grant."""
+
     findings: tuple[str, ...]
     taint_summary: tuple[str, ...]
     risk_signal: str
@@ -76,9 +78,14 @@ class _CacheEntry:
 class SecurityRuleEvaluator:
     """Evaluates only AISL security policy. It cannot grant user/platform permissions."""
 
-    def __init__(self, *, policy_path: Path | str = DEFAULT_POLICY, cache_ttl_seconds: float = 15.0,
-                 max_cache_entries: int = 4096,
-                 clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        *,
+        policy_path: Path | str = DEFAULT_POLICY,
+        cache_ttl_seconds: float = 15.0,
+        max_cache_entries: int = 4096,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         if not 0 < cache_ttl_seconds <= 60:
             raise ValueError("AISL security cache TTL must be >0 and <=60 seconds")
         if not 1 <= max_cache_entries <= 10000:
@@ -127,13 +134,17 @@ class SecurityRuleEvaluator:
             restrictions.add("deny_execution")
             reasons.add("blocking_threat_category")
         if taint_restricted:
-            restrictions.update(self._restrictions.get("untrusted_taint", ["no_privileged_actions"]))
+            restrictions.update(
+                self._restrictions.get("untrusted_taint", ["no_privileged_actions"])
+            )
             if outcome is AISLOutcome.ALLOW:
                 outcome = AISLOutcome.ALLOW_WITH_RESTRICTIONS
             reasons.add("untrusted_taint")
         sensitivity = item.sensitivity.upper()
         if sensitivity in set(self._thresholds.get("restricted_sensitivity", [])):
-            restrictions.update(self._restrictions.get("sensitive_data", ["require_aasf_sensitive_scope"]))
+            restrictions.update(
+                self._restrictions.get("sensitive_data", ["require_aasf_sensitive_scope"])
+            )
             if outcome is AISLOutcome.ALLOW:
                 outcome = AISLOutcome.ALLOW_WITH_RESTRICTIONS
             reasons.add("sensitive_data_classification")
@@ -143,7 +154,9 @@ class SecurityRuleEvaluator:
             restrictions.add("deny_execution")
             reasons.add("unknown_tool_risk")
         elif risk in {"HIGH", "CRITICAL"}:
-            restrictions.update(self._restrictions.get("high_risk_tool", ["require_aasf_fresh_authorization"]))
+            restrictions.update(
+                self._restrictions.get("high_risk_tool", ["require_aasf_fresh_authorization"])
+            )
             if outcome is AISLOutcome.ALLOW:
                 outcome = AISLOutcome.ALLOW_WITH_RESTRICTIONS
             reasons.add("high_risk_tool")
@@ -155,16 +168,20 @@ class SecurityRuleEvaluator:
         # Evidence references are opaque IDs only; never include raw content or parameter values.
         evidence_refs = tuple(dict.fromkeys((*finding_ids, *inspection.taint.source_ids)))
         result = SecurityRuleResult(
-            outcome=outcome, policy_version=self.policy_version,
-            finding_ids=finding_ids, recommended_restrictions=tuple(sorted(restrictions)),
-            evidence_refs=evidence_refs, reason_codes=tuple(sorted(reasons)),
+            outcome=outcome,
+            policy_version=self.policy_version,
+            finding_ids=finding_ids,
+            recommended_restrictions=tuple(sorted(restrictions)),
+            evidence_refs=evidence_refs,
+            reason_codes=tuple(sorted(reasons)),
             taint_summary=tuple(sorted(label.value for label in inspection.taint.labels)),
-            risk_signal=risk, evaluated_at_epoch=now, cache_expires_at_epoch=now + self._ttl,
+            risk_signal=risk,
+            evaluated_at_epoch=now,
+            cache_expires_at_epoch=now + self._ttl,
         )
         if use_cache:
             # Bound memory under high-cardinality input; expired entries are pruned first.
-            for expired_key in [k for k, value in self._cache.items()
-                                if value.expires_at <= now]:
+            for expired_key in [k for k, value in self._cache.items() if value.expires_at <= now]:
                 self._cache.pop(expired_key, None)
             if key not in self._cache and len(self._cache) >= self._max_cache_entries:
                 oldest_key = min(self._cache, key=lambda k: self._cache[k].expires_at)
@@ -178,9 +195,13 @@ class SecurityRuleEvaluator:
     def _cache_key(self, item: SecurityRuleInput) -> str:
         inspection = item.inspection
         payload = {
-            "policy": self.policy_version, "user": item.user_id, "resource": item.resource_id,
-            "action": item.action, "sensitivity": item.sensitivity,
-            "threats": sorted(item.threat_categories), "risk": item.tool_risk,
+            "policy": self.policy_version,
+            "user": item.user_id,
+            "resource": item.resource_id,
+            "action": item.action,
+            "sensitivity": item.sensitivity,
+            "threats": sorted(item.threat_categories),
+            "risk": item.tool_risk,
             "outcome": inspection.outcome.value,
             "findings": sorted((f.finding_id, f.category, f.severity) for f in inspection.findings),
             "taint": sorted(label.value for label in inspection.taint.labels),

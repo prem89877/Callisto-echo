@@ -3,7 +3,10 @@ from dataclasses import replace
 import pytest
 
 from app.aisl.agent_security import (
-    AgentIdentity, AgentMessageGuard, AgentSecurityError, InMemoryReplayStore,
+    AgentIdentity,
+    AgentMessageGuard,
+    AgentSecurityError,
+    InMemoryReplayStore,
     create_agent_message,
 )
 
@@ -13,11 +16,24 @@ C = AgentIdentity("agent-c", b"c" * 32)
 
 
 def message(**kw):
-    args = dict(sender=A, receiver_id="agent-b", task_id="task-1", correlation_id="trace-1",
-                payload={"result": "safe result"},
-                authorization_context={"delegation_evidence": "aasf-signed-grant", "tenant_id": "tenant-1", "principal_id": "user-1"},
-                provenance=("user_request", "agent-a"),
-                taint=("untrusted_agent_output",), user_intent="summarize user request", tenant_id="tenant-1", principal_id="user-1", now=1000)
+    args = dict(
+        sender=A,
+        receiver_id="agent-b",
+        task_id="task-1",
+        correlation_id="trace-1",
+        payload={"result": "safe result"},
+        authorization_context={
+            "delegation_evidence": "aasf-signed-grant",
+            "tenant_id": "tenant-1",
+            "principal_id": "user-1",
+        },
+        provenance=("user_request", "agent-a"),
+        taint=("untrusted_agent_output",),
+        user_intent="summarize user request",
+        tenant_id="tenant-1",
+        principal_id="user-1",
+        now=1000,
+    )
     args.update(kw)
     return create_agent_message(**args)
 
@@ -50,7 +66,8 @@ def test_expired_future_and_excessive_ttl_rejected():
     guard = AgentMessageGuard({"agent-a": A, "agent-b": B})
     with pytest.raises(AgentSecurityError, match="expired"):
         validate(guard, message(ttl_seconds=10)) if False else guard.validate(
-            message(ttl_seconds=10), now=1011, mtls_peer_agent_id="agent-a")
+            message(ttl_seconds=10), now=1011, mtls_peer_agent_id="agent-a"
+        )
     with pytest.raises(AgentSecurityError, match="timestamp"):
         guard.validate(message(now=900), now=1000, mtls_peer_agent_id="agent-a")
     with pytest.raises(AgentSecurityError, match="TTL"):
@@ -66,7 +83,12 @@ def test_receiver_and_identity_validation():
 
 
 def test_aasf_permission_verifier_required_for_delegation():
-    ctx = {"delegated_capabilities": ["read"], "signed_grant": "opaque", "tenant_id": "tenant-1", "principal_id": "user-1"}
+    ctx = {
+        "delegated_capabilities": ["read"],
+        "signed_grant": "opaque",
+        "tenant_id": "tenant-1",
+        "principal_id": "user-1",
+    }
     guard = AgentMessageGuard({"agent-a": A, "agent-b": B})
     with pytest.raises(AgentSecurityError, match="AASF"):
         guard.validate(message(authorization_context=ctx), now=1000, mtls_peer_agent_id="agent-a")
@@ -78,7 +100,9 @@ def test_aasf_permission_verifier_required_for_delegation():
 
 
 def test_delegation_depth_fanout_and_loop():
-    guard = AgentMessageGuard({"agent-a": A, "agent-b": B, "agent-c": C}, max_delegation_depth=1, max_fan_out=1)
+    guard = AgentMessageGuard(
+        {"agent-a": A, "agent-b": B, "agent-c": C}, max_delegation_depth=1, max_fan_out=1
+    )
     with pytest.raises(AgentSecurityError, match="depth"):
         validate(guard, message(delegation_depth=2))
     guard.register_delegation("agent-a", "agent-b")
@@ -111,10 +135,20 @@ def test_invalid_schema_and_context_rejected_before_nonce_consumption():
 
 def test_delegated_message_preserves_task_intent_taint_and_provenance():
     from app.aisl.agent_security import create_delegated_agent_message
+
     parent = message()
-    child = create_delegated_agent_message(parent=parent, sender=B, receiver_id="agent-a",
-        payload={"summary": "derived output"}, authorization_context={"delegation_evidence": "grant", "tenant_id": "tenant-1", "principal_id": "user-1"},
-        now=1000)
+    child = create_delegated_agent_message(
+        parent=parent,
+        sender=B,
+        receiver_id="agent-a",
+        payload={"summary": "derived output"},
+        authorization_context={
+            "delegation_evidence": "grant",
+            "tenant_id": "tenant-1",
+            "principal_id": "user-1",
+        },
+        now=1000,
+    )
     assert child.task_id == parent.task_id
     assert child.correlation_id == parent.correlation_id
     assert child.user_intent == parent.user_intent
@@ -127,9 +161,18 @@ def test_delegated_message_preserves_task_intent_taint_and_provenance():
 
 def test_peer_certificate_identity_uses_verified_uri_san():
     from app.aisl.agent_security import agent_id_from_peer_certificate
-    assert agent_id_from_peer_certificate({"subjectAltName": [
-        ("DNS", "agent-a.internal"), ("URI", "spiffe://callisto/agent/agent-a")
-    ]}) == "agent-a"
+
+    assert (
+        agent_id_from_peer_certificate(
+            {
+                "subjectAltName": [
+                    ("DNS", "agent-a.internal"),
+                    ("URI", "spiffe://callisto/agent/agent-a"),
+                ]
+            }
+        )
+        == "agent-a"
+    )
     with pytest.raises(AgentSecurityError, match="URI SAN"):
         agent_id_from_peer_certificate({"subjectAltName": [("DNS", "agent-a.internal")]})
 
@@ -140,6 +183,7 @@ def test_redis_replay_adapter_uses_atomic_set_nx():
     class FakeRedis:
         def __init__(self):
             self.keys = set()
+
         def set(self, key, value, *, nx, ex):
             assert nx is True and ex >= 1
             if key in self.keys:

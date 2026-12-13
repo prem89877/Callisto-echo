@@ -1,8 +1,8 @@
 """RAG ingestion/retrieval security gates. Vector persistence remains with its declared owner."""
+
 from __future__ import annotations
 
 import asyncio
-
 import hashlib
 import hmac
 import json
@@ -35,6 +35,7 @@ _EXTERNAL_TIMEOUT_SECONDS = 10.0
 async def _bounded(awaitable: Awaitable[Any]) -> Any:
     """Await an external port call with a deadline; a hang raises TimeoutError (fail closed)."""
     return await asyncio.wait_for(awaitable, _EXTERNAL_TIMEOUT_SECONDS)
+
 
 AsyncCallback = Callable[..., Awaitable[Any]]
 
@@ -89,8 +90,13 @@ class RAGVectorStore(Protocol):
         ...
 
     async def search(
-        self, *, query_vector: list[float], tenant_id: str, user_id: str,
-        document_acl: list[str], limit: int,
+        self,
+        *,
+        query_vector: list[float],
+        tenant_id: str,
+        user_id: str,
+        document_acl: list[str],
+        limit: int,
     ) -> list[dict[str, Any]]: ...
 
     async def delete_document_version(
@@ -110,7 +116,9 @@ class AISLOrchestratorContentScanner:
 
     async def inspect(self, content: str, *, source_kind: str, content_ref: str) -> Any:
         request = AISLInspectionRequest(
-            content=content, content_ref=content_ref, source_kind=source_kind,
+            content=content,
+            content_ref=content_ref,
+            source_kind=source_kind,
             provenance=ProvenanceMetadata(
                 source_id=content_ref, source_kind=source_kind, trust_status="UNVERIFIED"
             ),
@@ -125,10 +133,9 @@ def _sha256(text: str) -> str:
 
 def _valid_vector(vector: Any) -> bool:
     return (
-        isinstance(vector, list | tuple) and bool(vector)
-        and all(
-            isinstance(x, int | float) and math.isfinite(x) and abs(x) < 1e38 for x in vector
-        )
+        isinstance(vector, list | tuple)
+        and bool(vector)
+        and all(isinstance(x, int | float) and math.isfinite(x) and abs(x) < 1e38 for x in vector)
     )
 
 
@@ -150,11 +157,20 @@ class RAGSecurityPipeline:
     _MAX_QUERY_CHARS = 8_000
 
     def __init__(
-        self, *, scanner: ContentScanner, vector_store: RAGVectorStore, integrity_key: bytes,
-        chunk_chars: int = 1200, overlap_chars: int = 120, max_chunks_per_document: int = 5,
+        self,
+        *,
+        scanner: ContentScanner,
+        vector_store: RAGVectorStore,
+        integrity_key: bytes,
+        chunk_chars: int = 1200,
+        overlap_chars: int = 120,
+        max_chunks_per_document: int = 5,
     ) -> None:
-        if (not 200 <= chunk_chars <= self._MAX_CHUNK_CHARS
-                or not 0 <= overlap_chars < chunk_chars or max_chunks_per_document < 1):
+        if (
+            not 200 <= chunk_chars <= self._MAX_CHUNK_CHARS
+            or not 0 <= overlap_chars < chunk_chars
+            or max_chunks_per_document < 1
+        ):
             raise ValueError("invalid chunk configuration")
         if len(integrity_key) < 32:
             raise ValueError("integrity_key must be a server secret of at least 32 bytes")
@@ -166,19 +182,38 @@ class RAGSecurityPipeline:
     def _integrity_tag(self, row: dict[str, Any]) -> str:
         """HMAC over identity, ACL and content fields: a store-side edit cannot be re-signed."""
         fields = (
-            "tenant_id", "owner_user_id", "document_id", "chunk_id", "content_sha256",
-            "source_uri", "source_hash", "embedding_version", "embedding_sha256", "sensitivity",
+            "tenant_id",
+            "owner_user_id",
+            "document_id",
+            "chunk_id",
+            "content_sha256",
+            "source_uri",
+            "source_hash",
+            "embedding_version",
+            "embedding_sha256",
+            "sensitivity",
         )
         message = json.dumps([row.get(name) for name in fields]).encode()
         return hmac.new(self._integrity_key, message, hashlib.sha256).hexdigest()
 
     async def ingest(
-        self, document: RAGDocument, *, embed: AsyncCallback,
-        verify_source: AsyncCallback | None, verify_ownership: AsyncCallback | None,
+        self,
+        document: RAGDocument,
+        *,
+        embed: AsyncCallback,
+        verify_source: AsyncCallback | None,
+        verify_ownership: AsyncCallback | None,
         aasf_authorize: AsyncCallback | None,
     ) -> list[RAGChunk]:
-        if not all((document.document_id, document.tenant_id, document.owner_user_id,
-                    document.source_uri, document.content)):
+        if not all(
+            (
+                document.document_id,
+                document.tenant_id,
+                document.owner_user_id,
+                document.source_uri,
+                document.content,
+            )
+        ):
             raise RAGSecurityError("document source and ownership metadata required")
         if len(document.content) > self._MAX_DOCUMENT_CHARS:
             raise RAGSecurityError("document size limit exceeded")
@@ -188,29 +223,51 @@ class RAGSecurityPipeline:
             raise RAGSecurityError("source verification required")
         if verify_source is None or verify_ownership is None or aasf_authorize is None:
             raise RAGSecurityError("trusted source, ownership and AASF providers are required")
-        if await _bounded(verify_source(
-            source_uri=document.source_uri, document_id=document.document_id,
-            tenant_id=document.tenant_id,
-        )) is not True:
+        if (
+            await _bounded(
+                verify_source(
+                    source_uri=document.source_uri,
+                    document_id=document.document_id,
+                    tenant_id=document.tenant_id,
+                )
+            )
+            is not True
+        ):
             raise RAGSecurityError("source verification failed")
-        if await _bounded(verify_ownership(
-            user_id=document.owner_user_id, tenant_id=document.tenant_id,
-            resource_id=document.document_id,
-        )) is not True:
+        if (
+            await _bounded(
+                verify_ownership(
+                    user_id=document.owner_user_id,
+                    tenant_id=document.tenant_id,
+                    resource_id=document.document_id,
+                )
+            )
+            is not True
+        ):
             raise RAGSecurityError("document ownership verification failed")
-        if not _permitted(await asyncio.wait_for(aasf_authorize(
-            action="rag.document.ingest", resource_id=document.document_id,
-            owner_user_id=document.owner_user_id, tenant_id=document.tenant_id,
-        ), _EXTERNAL_TIMEOUT_SECONDS)):
+        if not _permitted(
+            await asyncio.wait_for(
+                aasf_authorize(
+                    action="rag.document.ingest",
+                    resource_id=document.document_id,
+                    owner_user_id=document.owner_user_id,
+                    tenant_id=document.tenant_id,
+                ),
+                _EXTERNAL_TIMEOUT_SECONDS,
+            )
+        ):
             raise RAGSecurityError("AASF denied document ingestion")
         source_hash = _sha256(document.content)
         if document.source_hash and document.source_hash != source_hash:
             raise RAGSecurityError("source content hash mismatch")
-        scan = await _bounded(self.scanner.inspect(
-            document.content, source_kind="rag_document", content_ref=document.document_id
-        ))
+        scan = await _bounded(
+            self.scanner.inspect(
+                document.content, source_kind="rag_document", content_ref=document.document_id
+            )
+        )
         if getattr(scan, "outcome", None) not in {
-            AISLOutcome.ALLOW, AISLOutcome.ALLOW_WITH_RESTRICTIONS
+            AISLOutcome.ALLOW,
+            AISLOutcome.ALLOW_WITH_RESTRICTIONS,
         }:
             raise RAGSecurityError("document injection/security scan did not allow ingestion")
 
@@ -239,29 +296,50 @@ class RAGSecurityPipeline:
                 raise RAGSecurityError("embedding provider returned invalid vector")
             row: dict[str, Any] = {
                 "chunk_id": f"{document.document_id}:{source_hash[:12]}:{index}",
-                "document_id": document.document_id, "tenant_id": document.tenant_id,
-                "owner_user_id": document.owner_user_id, "content_sha256": digest,
-                "source_uri": document.source_uri, "source_hash": source_hash,
+                "document_id": document.document_id,
+                "tenant_id": document.tenant_id,
+                "owner_user_id": document.owner_user_id,
+                "content_sha256": digest,
+                "source_uri": document.source_uri,
+                "source_hash": source_hash,
                 "embedding_version": document.embedding_version,
-                "embedding_sha256": _vector_sha256(vector), "sensitivity": sensitivity,
+                "embedding_sha256": _vector_sha256(vector),
+                "sensitivity": sensitivity,
             }
-            chunks.append(RAGChunk(
-                **row, text=text, taint=taint, embedding=tuple(vector),
-                integrity_tag=self._integrity_tag(row),
-                metadata={"chunk_index": index, "source_verified": True},
-            ))
+            chunks.append(
+                RAGChunk(
+                    **row,
+                    text=text,
+                    taint=taint,
+                    embedding=tuple(vector),
+                    integrity_tag=self._integrity_tag(row),
+                    metadata={"chunk_index": index, "source_verified": True},
+                )
+            )
         if not chunks:
             raise RAGSecurityError("no unique safe chunks produced")
         await _bounded(self.vector_store.upsert_chunks(chunks))
         return chunks
 
     async def retrieve(
-        self, *, query: str, query_vector: list[float], tenant_id: str, user_id: str,
-        document_acl: list[str], aasf_authorize: AsyncCallback | None,
-        rerank: AsyncCallback | None = None, limit: int = 10,
+        self,
+        *,
+        query: str,
+        query_vector: list[float],
+        tenant_id: str,
+        user_id: str,
+        document_acl: list[str],
+        aasf_authorize: AsyncCallback | None,
+        rerank: AsyncCallback | None = None,
+        limit: int = 10,
     ) -> list[dict[str, Any]]:
-        if (not query.strip() or not tenant_id or not user_id or not document_acl
-                or not 1 <= limit <= 100):
+        if (
+            not query.strip()
+            or not tenant_id
+            or not user_id
+            or not document_acl
+            or not 1 <= limit <= 100
+        ):
             raise RAGSecurityError("retrieval context and document ACL are required")
         if len(query) > self._MAX_QUERY_CHARS or not _valid_vector(query_vector):
             raise RAGSecurityError("invalid query")
@@ -270,16 +348,29 @@ class RAGSecurityPipeline:
             raise RAGSecurityError("query rejected by injection screening")
         if aasf_authorize is None:
             raise RAGSecurityError("AASF authorization unavailable")
-        if not _permitted(await asyncio.wait_for(aasf_authorize(
-            action="rag.retrieve", resource_id=f"rag:{tenant_id}",
-            owner_user_id=user_id, tenant_id=tenant_id,
-        ), _EXTERNAL_TIMEOUT_SECONDS)):
+        if not _permitted(
+            await asyncio.wait_for(
+                aasf_authorize(
+                    action="rag.retrieve",
+                    resource_id=f"rag:{tenant_id}",
+                    owner_user_id=user_id,
+                    tenant_id=tenant_id,
+                ),
+                _EXTERNAL_TIMEOUT_SECONDS,
+            )
+        ):
             raise RAGSecurityError("AASF denied RAG retrieval")
         # ACL filters are mandatory at the storage query; the checks below are a second layer.
-        rows = await asyncio.wait_for(self.vector_store.search(
-            query_vector=query_vector, tenant_id=tenant_id, user_id=user_id,
-            document_acl=document_acl, limit=min(limit * 4, 100),
-        ), _EXTERNAL_TIMEOUT_SECONDS)
+        rows = await asyncio.wait_for(
+            self.vector_store.search(
+                query_vector=query_vector,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                document_acl=document_acl,
+                limit=min(limit * 4, 100),
+            ),
+            _EXTERNAL_TIMEOUT_SECONDS,
+        )
         valid: list[dict[str, Any]] = []
         seen: set[str] = set()
         for row in rows:
@@ -290,18 +381,23 @@ class RAGSecurityPipeline:
             if row["content_sha256"] in seen:
                 continue
             # Each chunk is independently authorized; document-level filtering is not a grant.
-            if not _permitted(await asyncio.wait_for(aasf_authorize(
-                action="rag.chunk.read", resource_id=str(row["chunk_id"]),
-                owner_user_id=user_id, tenant_id=tenant_id,
-            ), _EXTERNAL_TIMEOUT_SECONDS)):
+            if not _permitted(
+                await asyncio.wait_for(
+                    aasf_authorize(
+                        action="rag.chunk.read",
+                        resource_id=str(row["chunk_id"]),
+                        owner_user_id=user_id,
+                        tenant_id=tenant_id,
+                    ),
+                    _EXTERNAL_TIMEOUT_SECONDS,
+                )
+            ):
                 continue
             seen.add(row["content_sha256"])
             clean = {k: v for k, v in row.items() if k != "embedding"}
             taint = dict(row.get("taint") or {})
             taint["labels"] = list(taint.get("labels") or [TaintLevel.UNTRUSTED.value])
-            taint["transformations"] = [
-                *taint.get("transformations", []), "rag_retrieval_rescan"
-            ]
+            taint["transformations"] = [*taint.get("transformations", []), "rag_retrieval_rescan"]
             clean["taint"] = taint
             clean["trust_status"] = "UNVERIFIED"
             valid.append(clean)
@@ -313,7 +409,8 @@ class RAGSecurityPipeline:
             # The reranker only chooses the order: its rows are never used as content.
             by_id = {r["chunk_id"]: r for r in valid}
             valid = [
-                by_id.pop(r["chunk_id"]) for r in ranked
+                by_id.pop(r["chunk_id"])
+                for r in ranked
                 if isinstance(r, dict) and r.get("chunk_id") in by_id
             ]
 
@@ -355,13 +452,17 @@ class RAGSecurityPipeline:
                 tuple(stored.get("source_ids") or (row["document_id"],)),
                 tuple(stored.get("transformations") or ()),
             ).derive("rag_context_build")
-            segments.append(ContextSegment(
-                row["text"], "UNTRUSTED_DATA", "DATA_ONLY", taint, row["chunk_id"]
-            ))
+            segments.append(
+                ContextSegment(row["text"], "UNTRUSTED_DATA", "DATA_ONLY", taint, row["chunk_id"])
+            )
         return tuple(segments)
 
     async def delete_document_version(
-        self, *, tenant_id: str, document_id: str, source_hash: str,
+        self,
+        *,
+        tenant_id: str,
+        document_id: str,
+        source_hash: str,
         vector_owner: RAGVectorStore | None,
     ) -> int:
         """Delegates deletion to the real vector-store owner; AISL owns no index lifecycle."""
@@ -369,12 +470,18 @@ class RAGSecurityPipeline:
             raise RAGSecurityError(
                 "vector storage owner adapter unavailable; deletion not acknowledged"
             )
-        return await _bounded(vector_owner.delete_document_version(
-            tenant_id=tenant_id, document_id=document_id, source_hash=source_hash
-        ))
+        _ret: int = await _bounded(
+            vector_owner.delete_document_version(
+                tenant_id=tenant_id, document_id=document_id, source_hash=source_hash
+            )
+        )
+        return _ret
 
     def verify_citations(
-        self, *, answer: str, citations: list[dict[str, Any]],
+        self,
+        *,
+        answer: str,
+        citations: list[dict[str, Any]],
         retrieved_chunks: list[dict[str, Any]],
     ) -> bool:
         """Checks that citations point to retrieved sources; not that claims are true."""
@@ -388,7 +495,8 @@ class RAGSecurityPipeline:
                 return False
             quote = citation.get("quote")
             if quote is not None and (
-                not isinstance(quote, str) or not quote.strip()
+                not isinstance(quote, str)
+                or not quote.strip()
                 or quote not in str(allowed[key].get("text", ""))
             ):
                 return False

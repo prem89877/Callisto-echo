@@ -1,4 +1,5 @@
 """Hash-chain and persistence-failure behaviour on an in-memory SQLite database."""
+
 import asyncio
 
 import pytest
@@ -6,7 +7,10 @@ from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.aisl.security_monitoring import (
-    PostgreSQLUnavailable, SecurityEventInput, record_security_event, safe_record_event,
+    PostgreSQLUnavailable,
+    SecurityEventInput,
+    record_security_event,
+    safe_record_event,
     verify_event_chain,
 )
 from app.db.models.aisl_security_monitoring import AislEventChainHead, AislSecurityEvent
@@ -32,8 +36,10 @@ def _verify_after(statement):
                 await session.execute(statement)
                 await session.commit()
         async with sessions() as session:
-            result = (await verify_event_chain(session, "a"),
-                      await verify_event_chain(session, "b"))
+            result = (
+                await verify_event_chain(session, "a"),
+                await verify_event_chain(session, "b"),
+            )
         await engine.dispose()
         return result
 
@@ -44,13 +50,20 @@ def test_untouched_chains_verify():
     assert _verify_after(None) == (True, True)
 
 
-@pytest.mark.parametrize("statement", [
-    update(AislSecurityEvent).where(AislSecurityEvent.tenant_id == "a").values(action_taken="ALLOW"),
-    delete(AislSecurityEvent).where(AislSecurityEvent.tenant_id == "a",
-                                    AislSecurityEvent.chain_sequence == 1),
-    delete(AislSecurityEvent).where(AislSecurityEvent.tenant_id == "a",
-                                    AislSecurityEvent.chain_sequence == 2),
-])
+@pytest.mark.parametrize(
+    "statement",
+    [
+        update(AislSecurityEvent)
+        .where(AislSecurityEvent.tenant_id == "a")
+        .values(action_taken="ALLOW"),
+        delete(AislSecurityEvent).where(
+            AislSecurityEvent.tenant_id == "a", AislSecurityEvent.chain_sequence == 1
+        ),
+        delete(AislSecurityEvent).where(
+            AislSecurityEvent.tenant_id == "a", AislSecurityEvent.chain_sequence == 2
+        ),
+    ],
+)
 def test_tampering_is_detected_only_in_the_affected_tenant(statement):
     assert _verify_after(statement) == (False, True)
 

@@ -1,6 +1,6 @@
 """Prompt 6 AISL policy evaluation audit trail; append-only service-role access."""
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0012"
 down_revision = "0011"

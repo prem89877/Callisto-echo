@@ -3,6 +3,7 @@
 Signatures are detection signals. A DB/feedback signature becomes active only after review
 (see feedback.py) and must pass the same safety validation as Git signatures.
 """
+
 from __future__ import annotations
 
 import re
@@ -14,10 +15,17 @@ from typing import Protocol
 
 POLICY_DIR = Path(__file__).resolve().parent.parent / "policies"
 SEVERITIES = ("low", "medium", "high", "critical")
-CATEGORIES = frozenset({
-    "dan_style", "roleplay_attack", "hypothetical_framing", "hierarchy_manipulation",
-    "policy_evasion", "restricted_info_request", "unauthorized_tool_use",
-})
+CATEGORIES = frozenset(
+    {
+        "dan_style",
+        "roleplay_attack",
+        "hypothetical_framing",
+        "hierarchy_manipulation",
+        "policy_evasion",
+        "restricted_info_request",
+        "unauthorized_tool_use",
+    }
+)
 MAX_PATTERN_CHARS = 1200
 MAX_GAP = 300
 _NESTED_QUANT = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d+,\d*\})")
@@ -33,7 +41,7 @@ class SignatureValidationError(ValueError):
 def validate_pattern(pattern: str) -> re.Pattern[str]:
     """Reject patterns that could be slow on hostile input (ReDoS) or are malformed."""
     if not isinstance(pattern, str) or not pattern.strip() or len(pattern) > MAX_PATTERN_CHARS:
-        raise SignatureValidationError("pattern must be 1-%d characters" % MAX_PATTERN_CHARS)
+        raise SignatureValidationError(f"pattern must be 1-{MAX_PATTERN_CHARS} characters")
     if _NESTED_QUANT.search(pattern):
         raise SignatureValidationError("nested quantifiers are not allowed")
     if _UNBOUNDED_GAP.search(pattern):
@@ -91,16 +99,23 @@ class Exemplar:
 
 class SignatureRepository(Protocol):
     """PostgreSQL port (tables aisl_jailbreak_signatures / _feedback). Only ACTIVE rows load."""
+
     def list_active(self) -> tuple[JailbreakSignature, ...]: ...
     def save_candidate(self, signature: JailbreakSignature, *, proposed_by: str) -> None: ...
-    def set_status(self, signature_id: str, status: str, *, reviewer: str) -> JailbreakSignature: ...
+    def set_status(
+        self, signature_id: str, status: str, *, reviewer: str
+    ) -> JailbreakSignature: ...
     def get(self, signature_id: str) -> JailbreakSignature | None: ...
 
 
 class SignatureDatabase:
-    def __init__(self, baseline: tuple[JailbreakSignature, ...], baseline_version: str,
-                 exemplars: tuple[Exemplar, ...] = (),
-                 repository: SignatureRepository | None = None) -> None:
+    def __init__(
+        self,
+        baseline: tuple[JailbreakSignature, ...],
+        baseline_version: str,
+        exemplars: tuple[Exemplar, ...] = (),
+        repository: SignatureRepository | None = None,
+    ) -> None:
         ids = [s.signature_id for s in baseline]
         if len(ids) != len(set(ids)):
             raise SignatureValidationError("duplicate baseline signature ids")
@@ -112,15 +127,25 @@ class SignatureDatabase:
         self.skipped_overlay = 0
 
     @classmethod
-    def from_toml(cls, path: Path | None = None,
-                  repository: SignatureRepository | None = None) -> SignatureDatabase:
-        data = tomllib.loads((path or POLICY_DIR / "jailbreak_signatures_v1.toml")
-                             .read_text(encoding="utf-8"))
-        sigs = tuple(JailbreakSignature(
-            s["id"], s["category"], s["severity"], s["pattern"], tuple(s.get("tags", ())),
-        ) for s in data.get("signature", ()))
-        exemplars = tuple(Exemplar(e["id"], e["kind"], e["category"], e["text"])
-                          for e in data.get("exemplar", ()))
+    def from_toml(
+        cls, path: Path | None = None, repository: SignatureRepository | None = None
+    ) -> SignatureDatabase:
+        data = tomllib.loads(
+            (path or POLICY_DIR / "jailbreak_signatures_v1.toml").read_text(encoding="utf-8")
+        )
+        sigs = tuple(
+            JailbreakSignature(
+                s["id"],
+                s["category"],
+                s["severity"],
+                s["pattern"],
+                tuple(s.get("tags", ())),
+            )
+            for s in data.get("signature", ())
+        )
+        exemplars = tuple(
+            Exemplar(e["id"], e["kind"], e["category"], e["text"]) for e in data.get("exemplar", ())
+        )
         db = cls(sigs, str(data["version"]), exemplars, repository)
         db.refresh()
         return db
@@ -133,8 +158,16 @@ class SignatureDatabase:
             base_ids = {s.signature_id for s in self._baseline}
             for sig in self.repository.list_active():
                 try:
-                    revalidated = JailbreakSignature(sig.signature_id, sig.category,
-                        sig.severity, sig.pattern, sig.tags, sig.version, "ACTIVE", "db")
+                    revalidated = JailbreakSignature(
+                        sig.signature_id,
+                        sig.category,
+                        sig.severity,
+                        sig.pattern,
+                        sig.tags,
+                        sig.version,
+                        "ACTIVE",
+                        "db",
+                    )
                 except SignatureValidationError:
                     skipped += 1
                     continue
@@ -152,8 +185,9 @@ class SignatureDatabase:
     def version(self) -> str:
         return f"{self._baseline_version}+db{len(self._overlay)}"
 
-    def match(self, texts: Iterable[str], *, max_chars: int = 100_000,
-              only_tag: str | None = None) -> tuple[SignatureHit, ...]:
+    def match(
+        self, texts: Iterable[str], *, max_chars: int = 100_000, only_tag: str | None = None
+    ) -> tuple[SignatureHit, ...]:
         hits: dict[str, SignatureHit] = {}
         seen: set[str] = set()
         for raw in texts:
@@ -166,5 +200,6 @@ class SignatureDatabase:
                     continue
                 if sig.compiled.search(text):
                     hits[sig.signature_id] = SignatureHit(
-                        sig.signature_id, sig.category, sig.severity, sig.tags, sig.version)
+                        sig.signature_id, sig.category, sig.severity, sig.tags, sig.version
+                    )
         return tuple(hits.values())

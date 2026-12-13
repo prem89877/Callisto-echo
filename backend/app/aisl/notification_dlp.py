@@ -1,10 +1,13 @@
 """REBUILT 2026-12-10 from the caller contract (original lost). Review pending."""
+
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing import Any
 
 from app.aisl.sensitive_data import ScanStatus, SensitiveDataDetector
+from app.security.data_protection import Classification
 from app.security.redaction import redact_text
 
 
@@ -14,12 +17,25 @@ class NotificationInspection:
     reason: str
 
 
-def inspect_notification(*, title, message, metadata=None, action_reference="",
-                         payload_preview=None, classification=None) -> NotificationInspection:
+def inspect_notification(
+    *,
+    title: str,
+    message: str,
+    metadata: dict[str, Any] | None = None,
+    action_reference: str = "",
+    payload_preview: Any = None,
+    classification: Classification | None = None,
+) -> NotificationInspection:
     """Any finding or scan doubt is unsafe. Classification is enforced by the caller."""
     try:
-        text = "\n".join((title, message, action_reference or "", json.dumps(
-            [metadata, payload_preview], ensure_ascii=False)))
+        text = "\n".join(
+            (
+                title,
+                message,
+                action_reference or "",
+                json.dumps([metadata, payload_preview], ensure_ascii=False),
+            )
+        )
         scan = SensitiveDataDetector().scan(text)
     except Exception:
         return NotificationInspection(False, "scan_failed")

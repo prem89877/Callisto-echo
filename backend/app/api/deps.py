@@ -9,6 +9,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from app.aisl.ingress import AISLIngress
+from app.aisl.jailbreak import AISLChatGate
 from app.auth import http_errors
 from app.auth.exceptions import (
     AuthServiceUnavailableError,
@@ -21,8 +23,6 @@ from app.auth.verifier import SupabaseJwtVerifier
 from app.core.config import Settings
 from app.core.exceptions import AppError
 from app.db.rls import attach_user_context
-from app.aisl.ingress import AISLIngress
-from app.aisl.jailbreak import AISLChatGate
 
 logger = logging.getLogger("callisto.auth")
 
@@ -51,8 +51,11 @@ def aisl_event_sink_available(request: Request) -> bool:
 def require_aisl_event_sink(request: Request) -> None:
     """Fail closed (503) when no AISL event sink exists outside the test environment."""
     if not aisl_event_sink_available(request):
-        raise AppError("AI security inspection is unavailable.", status_code=503,
-                       code="aisl_event_sink_unavailable")
+        raise AppError(
+            "AI security inspection is unavailable.",
+            status_code=503,
+            code="aisl_event_sink_unavailable",
+        )
 
 
 def get_aisl_ingress(request: Request) -> AISLIngress:
@@ -60,8 +63,9 @@ def get_aisl_ingress(request: Request) -> AISLIngress:
     require_aisl_event_sink(request)
     ingress: AISLIngress | None = getattr(request.app.state, "aisl_ingress", None)
     if ingress is None:
-        raise AppError("AI security inspection is unavailable.", status_code=503,
-                       code="aisl_unavailable")
+        raise AppError(
+            "AI security inspection is unavailable.", status_code=503, code="aisl_unavailable"
+        )
     return ingress
 
 
@@ -73,8 +77,9 @@ def get_aisl_gate(request: Request) -> AISLChatGate:
     require_aisl_event_sink(request)
     gate: AISLChatGate | None = getattr(request.app.state, "aisl_gate", None)
     if gate is None:
-        raise AppError("AI security inspection is unavailable.", status_code=503,
-                       code="aisl_unavailable")
+        raise AppError(
+            "AI security inspection is unavailable.", status_code=503, code="aisl_unavailable"
+        )
     return gate
 
 

@@ -1,4 +1,5 @@
 """Small, typed AISL configuration foundation; no runtime secrets belong here."""
+
 from dataclasses import dataclass
 
 MAX_HEURISTIC_SCAN_CHARS = 1_000_000
@@ -17,7 +18,8 @@ class AISLConfig:
         # would let an attacker pad content so that trailing text escapes inspection.
         if not 1 <= self.max_content_chars <= MAX_HEURISTIC_SCAN_CHARS:
             raise ValueError(
-                f"AISL max_content_chars must be between 1 and {MAX_HEURISTIC_SCAN_CHARS}")
+                f"AISL max_content_chars must be between 1 and {MAX_HEURISTIC_SCAN_CHARS}"
+            )
         if self.unknown_outcome != "UNKNOWN":
             raise ValueError("AISL unknown outcome must remain fail-closed UNKNOWN")
         if not self.policy_version or len(self.policy_version) > 64:

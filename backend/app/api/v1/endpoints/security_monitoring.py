@@ -1,7 +1,7 @@
 """Prompt 11 admin-only security dashboard and incident operations API."""
 
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -54,7 +54,7 @@ class DetectionReviewBody(BaseModel):
     evidence_ref: str | None = Field(default=None, max_length=256, pattern=r"^[A-Za-z0-9_.:/-]+$")
 
 
-async def _require_admin(request: Request, user, operation: str) -> None:
+async def _require_admin(request: Request, user: Any, operation: str) -> None:
     """Require a trusted, short-lived, MFA-backed admin grant; never trust user metadata."""
     provider = getattr(request.app.state, "aasf_admin_policy_provider", None)
     if provider is None:

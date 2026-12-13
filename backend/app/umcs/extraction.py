@@ -11,7 +11,8 @@ Ownership of decisions:
 
 Final stage order (see ``PIPELINE_STAGE_ORDER``). Nothing is persisted before AASF permits,
 including conflict rows. Every adapter failure fails closed.
-"""
+"""  # noqa: E501
+
 from __future__ import annotations
 
 import asyncio
@@ -558,9 +559,7 @@ class UMCSExtractionPipeline:
                 "aasf_authorization_timeout", ExtractionStatus.FAILED
             ) from None
         except Exception:
-            raise ExtractionRejected(
-                "aasf_authorization_error", ExtractionStatus.FAILED
-            ) from None
+            raise ExtractionRejected("aasf_authorization_error", ExtractionStatus.FAILED) from None
         raw_status = getattr(decision, "status", None)
         status_value = getattr(raw_status, "value", raw_status)
         allowed = getattr(decision, "allowed", None)
@@ -658,9 +657,7 @@ class UMCSExtractionPipeline:
         embedding = (
             None
             if restricted
-            else await self.generate_embedding(
-                assessment.content, owner=owner, memory_id=memory_id
-            )
+            else await self.generate_embedding(assessment.content, owner=owner, memory_id=memory_id)
         )
 
         try:

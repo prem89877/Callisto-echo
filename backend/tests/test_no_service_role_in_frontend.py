@@ -14,8 +14,12 @@ def _frontend_files() -> list[Path]:
     for name in FRONTEND_DIRS:
         base = ROOT / name
         if base.is_dir():
-            files.extend(p for p in base.rglob("*") if p.is_file() and p.suffix in
-                         {".ts", ".tsx", ".js", ".jsx", ".mjs", ".css", ".json", ".env"})
+            files.extend(
+                p
+                for p in base.rglob("*")
+                if p.is_file()
+                and p.suffix in {".ts", ".tsx", ".js", ".jsx", ".mjs", ".css", ".json", ".env"}
+            )
     files.extend(p for p in (ROOT / "next.config.ts", ROOT / "package.json") if p.is_file())
     return files
 

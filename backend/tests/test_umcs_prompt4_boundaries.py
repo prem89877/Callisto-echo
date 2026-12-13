@@ -1,5 +1,6 @@
 """UMCS Prompt 4 boundary tests that need no database (secret guard, classification mapping,
 notification recipient isolation, privileged-operation auditing, service-role restrictions)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -41,10 +42,10 @@ def test_extra_sensitive_maps_to_secret_and_canonical_levels_are_kept() -> None:
     assert normalize_classification("SECRET") is Classification.SECRET
 
 
-def test_legacy_sensitive_is_unresolved_and_never_auto_mapped() -> None:
-    assert "SENSITIVE" not in LEGACY_CLASSIFICATION_MAP
-    with pytest.raises(ValueError):
-        normalize_classification("SENSITIVE")
+def test_legacy_sensitive_maps_to_confidential_by_owner_decision() -> None:
+    assert LEGACY_CLASSIFICATION_MAP["SENSITIVE"] is Classification.CONFIDENTIAL
+    assert normalize_classification("SENSITIVE") is Classification.CONFIDENTIAL
+    assert normalize_classification("sensitive") is not Classification.SECRET
 
 
 @pytest.mark.parametrize("value", ["RESTRICTED", "NORMAL", "TOP_SECRET", "", "LOW", "PERSONAL"])

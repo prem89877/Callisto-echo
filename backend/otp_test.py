@@ -1,5 +1,14 @@
-import os, re, sys, time, json, base64, getpass, asyncio
-import httpx, asyncpg
+import asyncio
+import base64
+import getpass
+import json
+import os
+import re
+import sys
+import time
+
+import asyncpg
+import httpx
 
 API = "http://127.0.0.1:8000/api/v1"
 CODEF = os.path.expanduser("~/otp_last.txt")

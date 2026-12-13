@@ -397,8 +397,7 @@ def test_adapters_are_per_site_and_versioned():
         is SessionState.EXPIRED
     )
     assert (
-        monitor.evaluate(BrowserSignals(site=SITE, http_status=403)).state
-        is SessionState.UNKNOWN
+        monitor.evaluate(BrowserSignals(site=SITE, http_status=403)).state is SessionState.UNKNOWN
     )
     assert (
         monitor.evaluate(BrowserSignals(site="bank.example", http_status=403)).adapter_version

@@ -8,6 +8,7 @@ messages and memory content are never logged or returned.
 TOME, WORE and SREM adapters are NOT here: no concrete contract for them exists in this
 repository (see PROMPT9_TASK_CONTINUITY_CONTRACT.md).
 """
+
 from __future__ import annotations
 
 import logging
@@ -62,7 +63,9 @@ logger = logging.getLogger("callisto.umcs.recovery_adapters")
 SessionFactory = Callable[[], AsyncSession]
 EmbedHook = Callable[[uuid.UUID, uuid.UUID], Awaitable[None]]  # (owner, memory_id)
 
-_SENSITIVE_FIELDS = frozenset({"vault_record_id", "sensitivity", "key_reference", "vault_object_ref"})
+_SENSITIVE_FIELDS = frozenset(
+    {"vault_record_id", "sensitivity", "key_reference", "vault_object_ref"}
+)
 
 
 def map_save_exception(exc: Exception) -> SaveError:
@@ -103,8 +106,10 @@ def build_save_request(owner_user_id: uuid.UUID, payload: MemoryCreate) -> SaveR
             f"|{payload.retention_class}"
         ),
     )
-    keyed = payload if payload.idempotency_key == key else payload.model_copy(
-        update={"idempotency_key": key}
+    keyed = (
+        payload
+        if payload.idempotency_key == key
+        else payload.model_copy(update={"idempotency_key": key})
     )
     return SaveRequest(
         owner_user_id=str(owner_user_id),
@@ -131,7 +136,10 @@ class DbMemoryPersistPort:
 
     async def persist(self, request: SaveRequest) -> PersistedRef:
         payload = request.payload
-        if not isinstance(payload, MemoryCreate) or payload.idempotency_key != request.idempotency_key:
+        if (
+            not isinstance(payload, MemoryCreate)
+            or payload.idempotency_key != request.idempotency_key
+        ):
             raise SaveError(INVALID_DATA, retryable=False)
         try:
             owner = uuid.UUID(request.owner_user_id)

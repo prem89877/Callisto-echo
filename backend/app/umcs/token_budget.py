@@ -8,6 +8,7 @@ dropped rather than overflowing the model's window.
 
 Metrics produced here are logged; no sensitive content is logged.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -56,8 +57,8 @@ def estimate_tokens_bulk(
 class BudgetAllocation:
     """Result of applying a TokenBudget to a prioritized item list."""
 
-    kept: list[int]          # indices into the input list, in priority order
-    dropped: list[int]       # indices that did not fit
+    kept: list[int]  # indices into the input list, in priority order
+    dropped: list[int]  # indices that did not fit
     kept_tokens: int
     dropped_tokens: int
     overflow: bool
@@ -115,9 +116,7 @@ def build_budget(
     if reserved_system_tokens < 0 or reserved_user_tokens < 0:
         raise ValueError("reserved token budgets must be non-negative.")
     if reserved_system_tokens + reserved_user_tokens >= total_tokens:
-        raise ValueError(
-            "Reserved system + user tokens must leave room for retrieved context."
-        )
+        raise ValueError("Reserved system + user tokens must leave room for retrieved context.")
     return TokenBudget(
         total=total_tokens,
         reserved_system=reserved_system_tokens,

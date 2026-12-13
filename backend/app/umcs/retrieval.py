@@ -7,6 +7,7 @@ Does NOT own: CIMS embedding generation (stays in `embedding_engine`), AISL
 screening (stays in `aisl`), AASF authorization, pgvector index tuning beyond
 the per-query `ef_search` hint.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -16,7 +17,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -33,6 +34,10 @@ from app.umcs.repository import (
 )
 
 logger = logging.getLogger("callisto.umcs.retrieval")
+
+# If the forced-HNSW path returns fewer rows than this although the owner is known to have more
+# (owner size > cutoff >= this value), the exact (planner-default) query is run instead.
+HNSW_MIN_ROWS = 10
 
 
 class SearchMode(StrEnum):
@@ -68,6 +73,7 @@ class RetrievalResult:
     ef_search_used: int = 0
     dedup_removed: int = 0
     scanned_candidates: int = 0
+    hnsw_forced: bool = False
 
 
 def _validate_query_vector(query_embedding: list[float], expected_dim: int) -> None:
@@ -92,16 +98,14 @@ def _dedup_by_content_sha256(
 ) -> tuple[list[dict[str, Any]], int]:
     seen: dict[str, dict[str, Any]] = {}
     for row in rows:
-        key = row.get("content_sha256") or row.get("memory_id")
+        key = cast(str, row.get("content_sha256") or row.get("memory_id"))
         if key not in seen or row["similarity"] > seen[key]["similarity"]:
             seen[key] = row
     deduped = sorted(seen.values(), key=lambda r: r["similarity"], reverse=True)
     return deduped, len(rows) - len(deduped)
 
 
-def _apply_threshold(
-    rows: list[dict[str, Any]], min_similarity: float
-) -> list[dict[str, Any]]:
+def _apply_threshold(rows: list[dict[str, Any]], min_similarity: float) -> list[dict[str, Any]]:
     if min_similarity <= 0.0:
         return rows
     return [r for r in rows if r["similarity"] >= min_similarity]
@@ -141,6 +145,49 @@ def _apply_filters_clause(filters: RetrievalFilters | None) -> tuple[str, dict[s
     return " AND " + " AND ".join(clauses), params
 
 
+async def _owner_exceeds_cutoff(
+    session: AsyncSession,
+    *,
+    owner: uuid.UUID,
+    model: str,
+    version: str,
+    dimensions: int,
+    cutoff: int,
+) -> bool:
+    """Cheap bounded size check: does this owner have MORE than ``cutoff`` READY embeddings?
+
+    Counts at most ``cutoff + 1`` rows (LIMIT inside the subquery), so cost does not grow with
+    owner size. Runs on the request session, i.e. under RLS, and also filters on the owner.
+    """
+    sql = text(
+        """
+        SELECT count(*) AS n FROM (
+            SELECT 1
+            FROM umcs_memory_embeddings e
+            WHERE e.user_id = :owner
+              AND e.tenant_id = :tenant
+              AND e.status = 'READY'
+              AND e.embedding_dimension = :dimensions
+              AND e.embedding_model = :model
+              AND e.embedding_version = :version
+            LIMIT :cap
+        ) s
+        """
+    )
+    result = await session.execute(
+        sql,
+        {
+            "owner": owner,
+            "tenant": str(owner),
+            "dimensions": dimensions,
+            "model": model,
+            "version": version,
+            "cap": cutoff + 1,
+        },
+    )
+    return int(result.scalar_one()) > cutoff
+
+
 async def _run_pgvector_query(
     session: AsyncSession,
     *,
@@ -153,8 +200,52 @@ async def _run_pgvector_query(
     ef_search: int,
     extra_where: str,
     extra_params: dict[str, Any],
+    force_hnsw: bool = False,
+    relaxed_iterative: bool = False,
 ) -> list[dict[str, Any]]:
+    """Run the vector query. ``force_hnsw`` disables the planner's explicit-sort plan for THIS
+    statement only (``SET LOCAL enable_sort = off`` then ``RESET`` right after it)."""
     await session.execute(text(f"SET LOCAL hnsw.ef_search = {int(ef_search)}"))
+    if relaxed_iterative:
+        # Owner decision (12 Dec 2026): keep scanning the HNSW index until enough rows pass
+        # the owner/tenant filter. Requires pgvector >= 0.8.0 (Supabase runs 0.8.2).
+        await session.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
+    if force_hnsw:
+        await session.execute(text("SET LOCAL enable_sort = off"))
+    try:
+        return await _execute_pgvector_select(
+            session,
+            owner=owner,
+            vector_literal=vector_literal,
+            model=model,
+            version=version,
+            dimensions=dimensions,
+            limit=limit,
+            extra_where=extra_where,
+            extra_params=extra_params,
+        )
+    finally:
+        if force_hnsw:
+            try:
+                await session.execute(text("RESET enable_sort"))
+            except Exception:
+                # The statement failed and the transaction is aborted (or the call was
+                # cancelled). SET LOCAL dies with the transaction; the caller rolls back.
+                logger.debug("UMCS retrieval: RESET enable_sort skipped (transaction aborted)")
+
+
+async def _execute_pgvector_select(
+    session: AsyncSession,
+    *,
+    owner: uuid.UUID,
+    vector_literal: str,
+    model: str,
+    version: str,
+    dimensions: int,
+    limit: int,
+    extra_where: str,
+    extra_params: dict[str, Any],
+) -> list[dict[str, Any]]:
     sql = text(
         """
         SELECT m.memory_id, m.kind, m.category, m.content, m.content_sha256,
@@ -298,6 +389,82 @@ async def _run_exact_match(
     ]
 
 
+async def _routed_pgvector_query(
+    session: AsyncSession,
+    *,
+    force_hnsw: bool,
+    **kwargs: Any,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Run the vector query; if the forced-HNSW path comes back short, redo it with the exact plan.
+
+    Returns ``(rows, hnsw_used)``. The exact query is the unchanged default-planner query, so a
+    short HNSW answer (e.g. a selective filter starving the index scan) never loses results.
+    """
+    rows = await _run_pgvector_query(session, force_hnsw=force_hnsw, **kwargs)
+    if force_hnsw and len(rows) < HNSW_MIN_ROWS:
+        rows = await _run_pgvector_query(session, force_hnsw=False, **kwargs)
+        return rows, False
+    return rows, force_hnsw
+
+
+async def _decide_force_hnsw(
+    session: AsyncSession,
+    *,
+    owner: uuid.UUID,
+    model: str,
+    version: str,
+    dimensions: int,
+    hnsw_owner_cutoff: int,
+) -> bool:
+    if hnsw_owner_cutoff <= 0:
+        return False
+    return await _owner_exceeds_cutoff(
+        session,
+        owner=owner,
+        model=model,
+        version=version,
+        dimensions=dimensions,
+        cutoff=hnsw_owner_cutoff,
+    )
+
+
+async def _single_scan(
+    session: AsyncSession,
+    *,
+    owner: uuid.UUID,
+    vector_literal: str,
+    model: str,
+    version: str,
+    dimensions: int,
+    limit: int,
+    ef_search: int,
+    extra_where: str,
+    extra_params: dict[str, Any],
+    hnsw_owner_cutoff: int,
+) -> tuple[list[dict[str, Any]], bool]:
+    force = await _decide_force_hnsw(
+        session,
+        owner=owner,
+        model=model,
+        version=version,
+        dimensions=dimensions,
+        hnsw_owner_cutoff=hnsw_owner_cutoff,
+    )
+    return await _routed_pgvector_query(
+        session,
+        force_hnsw=force,
+        owner=owner,
+        vector_literal=vector_literal,
+        model=model,
+        version=version,
+        dimensions=dimensions,
+        limit=max(limit, 50),
+        ef_search=ef_search,
+        extra_where=extra_where,
+        extra_params=extra_params,
+    )
+
+
 async def _iterative_scan(
     session: AsyncSession,
     *,
@@ -312,19 +479,30 @@ async def _iterative_scan(
     min_similarity: float,
     extra_where: str,
     extra_params: dict[str, Any],
-) -> tuple[list[dict[str, Any]], int, int]:
+    hnsw_owner_cutoff: int = 0,
+) -> tuple[list[dict[str, Any]], int, int, bool]:
     """Widen ``hnsw.ef_search`` until enough deduplicated rows meet the threshold.
 
     Returns the UNTHRESHOLDED candidates of the last pass (so the caller can apply the
     threshold and, if configured, disclose a fallback), the total rows scanned and the
-    ``ef_search`` value actually reached. Owner/tenant predicates are part of every pass.
+    ``ef_search`` value actually reached, and whether the forced-HNSW path produced the rows.
+    Owner/tenant predicates are part of every pass. The owner-size check runs once per call.
     """
     ef = max(10, int(initial_ef_search))
     max_ef = max(ef, int(max_ef_search))
     total_scanned = 0
+    force = await _decide_force_hnsw(
+        session,
+        owner=owner,
+        model=model,
+        version=version,
+        dimensions=dimensions,
+        hnsw_owner_cutoff=hnsw_owner_cutoff,
+    )
     while True:
-        rows = await _run_pgvector_query(
+        rows, force = await _routed_pgvector_query(
             session,
+            force_hnsw=force,
             owner=owner,
             vector_literal=vector_literal,
             model=model,
@@ -334,11 +512,12 @@ async def _iterative_scan(
             ef_search=ef,
             extra_where=extra_where,
             extra_params=extra_params,
+            relaxed_iterative=True,
         )
         total_scanned += len(rows)
         deduped, _ = _dedup_by_content_sha256(rows)
         if len(_apply_threshold(deduped, min_similarity)) >= limit or ef >= max_ef:
-            return rows, total_scanned, ef
+            return rows, total_scanned, ef, force
         ef = min(max_ef, ef * 2)
 
 
@@ -358,6 +537,7 @@ async def retrieve_memories(
     iterative_scan: bool = True,
     max_ef_search: int = 400,
     query_text: str | None = None,
+    hnsw_owner_cutoff: int = 0,
 ) -> RetrievalResult:
     """Orchestrate a bounded, filtered, deduped retrieval against pgvector."""
     # --- input validation first: cheap, database-free, and identical on every dialect ---
@@ -375,6 +555,8 @@ async def retrieve_memories(
         raise ValueError("timeout_seconds must be between 0 and 30.")
     if not 10 <= ef_search <= 1000 or not 10 <= max_ef_search <= 1000:
         raise ValueError("ef_search values must be between 10 and 1000.")
+    if hnsw_owner_cutoff != 0 and not HNSW_MIN_ROWS <= hnsw_owner_cutoff <= 1_000_000:
+        raise ValueError("hnsw_owner_cutoff must be 0 (disabled) or between 10 and 1000000.")
     if mode_enum == SearchMode.EXACT:
         if not (query_text and query_text.strip()):
             raise ValueError("Exact retrieval requires the query text.")
@@ -392,6 +574,7 @@ async def retrieve_memories(
     extra_where, extra_params = _apply_filters_clause(filters)
 
     started = time.perf_counter()
+    hnsw_forced = False
     try:
         if mode_enum == SearchMode.EXACT:
             rows = await asyncio.wait_for(
@@ -408,7 +591,7 @@ async def retrieve_memories(
             ef_used = 0
             scanned = len(rows)
         elif iterative_scan:
-            rows, scanned, ef_used = await asyncio.wait_for(
+            rows, scanned, ef_used, hnsw_forced = await asyncio.wait_for(
                 _iterative_scan(
                     session,
                     owner=owner,
@@ -422,22 +605,24 @@ async def retrieve_memories(
                     min_similarity=min_similarity,
                     extra_where=extra_where,
                     extra_params=extra_params,
+                    hnsw_owner_cutoff=hnsw_owner_cutoff,
                 ),
                 timeout=timeout_seconds,
             )
         else:
-            rows = await asyncio.wait_for(
-                _run_pgvector_query(
+            rows, hnsw_forced = await asyncio.wait_for(
+                _single_scan(
                     session,
                     owner=owner,
                     vector_literal=vector_literal,
                     model=active_space.active_model,
                     version=active_space.active_version,
                     dimensions=active_space.active_dimensions,
-                    limit=max(limit, 50),
+                    limit=limit,
                     ef_search=ef_search,
                     extra_where=extra_where,
                     extra_params=extra_params,
+                    hnsw_owner_cutoff=hnsw_owner_cutoff,
                 ),
                 timeout=timeout_seconds,
             )
@@ -483,6 +668,7 @@ async def retrieve_memories(
         ef_search_used=ef_used,
         dedup_removed=removed,
         scanned_candidates=scanned,
+        hnsw_forced=hnsw_forced,
     )
 
 

@@ -659,7 +659,8 @@ class IncidentAdapters:
         adapter = getattr(self, system.lower(), None)
         if adapter is None:
             raise RuntimeError(f"owner_adapter_unavailable:{system}")
-        return adapter
+        _ret: OwnerAdapter = adapter
+        return _ret
 
 
 ACTION_OWNERS = {

@@ -1,4 +1,5 @@
 """Shared Prompt 8 content checks; reuses the Prompt 2 detector and sensitive-data scanner."""
+
 from __future__ import annotations
 
 import re

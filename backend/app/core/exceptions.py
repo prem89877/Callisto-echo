@@ -155,14 +155,18 @@ def register_exception_handlers(app: FastAPI) -> None:
     CORS headers on 500 responses.
     """
     app.add_exception_handler(
-        AppError, app_error_handler  # type: ignore[arg-type]
+        AppError,
+        app_error_handler,  # type: ignore[arg-type]
     )
     app.add_exception_handler(
-        StarletteHTTPException, http_exception_handler  # type: ignore[arg-type]
+        StarletteHTTPException,
+        http_exception_handler,  # type: ignore[arg-type]
     )
     app.add_exception_handler(
-        RequestValidationError, validation_exception_handler  # type: ignore[arg-type]
+        RequestValidationError,
+        validation_exception_handler,  # type: ignore[arg-type]
     )
     app.add_exception_handler(
-        sa_exc.SQLAlchemyError, database_error_handler  # type: ignore[arg-type]
+        sa_exc.SQLAlchemyError,
+        database_error_handler,  # type: ignore[arg-type]
     )

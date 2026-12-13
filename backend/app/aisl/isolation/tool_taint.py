@@ -4,6 +4,7 @@ Deterministic (no LLM): planner-declared source ids are unioned with value/shing
 against non-privileged context items. Overlap that the planner did not declare is flagged as
 low-confidence provenance. Signal only; AASF remains the authorization point.
 """
+
 from __future__ import annotations
 
 import re
@@ -32,9 +33,12 @@ class ArgumentProvenance:
         return bool(self.tainted_arguments)
 
 
-def assess_arguments(context: SecureContext, arguments: dict[str, Any], *,
-                     declared_sources: dict[str, tuple[str, ...]] | None = None
-                     ) -> ArgumentProvenance:
+def assess_arguments(
+    context: SecureContext,
+    arguments: dict[str, Any],
+    *,
+    declared_sources: dict[str, tuple[str, ...]] | None = None,
+) -> ArgumentProvenance:
     declared = declared_sources or {}
     items = [i for i in context.items if i.section is not ContextSection.PRIVILEGED]
     normalized = [(i.source_id, _norm(i.text)) for i in items]
@@ -48,9 +52,13 @@ def assess_arguments(context: SecureContext, arguments: dict[str, Any], *,
         words = text.split()
         if len(text) >= 4:
             for sid, body in normalized:
-                if text in body or (len(words) >= SHINGLE and any(
-                        " ".join(words[i:i + SHINGLE]) in body
-                        for i in range(len(words) - SHINGLE + 1))):
+                if text in body or (
+                    len(words) >= SHINGLE
+                    and any(
+                        " ".join(words[i : i + SHINGLE]) in body
+                        for i in range(len(words) - SHINGLE + 1)
+                    )
+                ):
                     if sid not in found and sid not in declared.get(name, ()):
                         undeclared = True
                     found.add(sid)

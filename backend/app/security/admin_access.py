@@ -3,6 +3,7 @@
 Role names and emergency approver taxonomy remain [VALIDATE WITH AASF]. A deployment
 must inject a trusted server-side policy provider; user metadata is never authoritative.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -25,18 +26,24 @@ class AdminGrant:
 
 
 class AdminPolicyProvider(Protocol):
-    async def grant_for(self, *, actor_user_id: UUID, operation: str,
-                        subject_user_id: UUID | None) -> AdminGrant | None: ...
+    async def grant_for(
+        self, *, actor_user_id: UUID, operation: str, subject_user_id: UUID | None
+    ) -> AdminGrant | None: ...
 
 
 class AdminAccessDenied(PermissionError):
     pass
 
 
-def validate_admin_grant(grant: AdminGrant | None, *, actor_user_id: UUID,
-                          operation: str, subject_user_id: UUID | None,
-                          authentication_level: str,
-                          now: datetime | None = None) -> AdminGrant:
+def validate_admin_grant(
+    grant: AdminGrant | None,
+    *,
+    actor_user_id: UUID,
+    operation: str,
+    subject_user_id: UUID | None,
+    authentication_level: str,
+    now: datetime | None = None,
+) -> AdminGrant:
     """Validate least privilege, MFA, expiry and separation-of-duties evidence."""
     instant = now or datetime.now(UTC)
     if grant is None:
@@ -49,8 +56,11 @@ def validate_admin_grant(grant: AdminGrant | None, *, actor_user_id: UUID,
         raise AdminAccessDenied("privileged operation requires verified MFA/AAL2")
     if grant.expires_at.tzinfo is None or grant.expires_at <= instant:
         raise AdminAccessDenied("administrative grant expired")
-    if subject_user_id == actor_user_id and operation in {"change_privilege", "delete_account",
-                                                          "export_all_user_data"}:
+    if subject_user_id == actor_user_id and operation in {
+        "change_privilege",
+        "delete_account",
+        "export_all_user_data",
+    }:
         raise AdminAccessDenied("separation of duties required for this operation")
     if grant.emergency:
         if not grant.emergency_approval_reference or not grant.approver_user_id:

@@ -1,4 +1,5 @@
 """Prompt 8 — context assembly & token-budget tests."""
+
 from __future__ import annotations
 
 import uuid
@@ -50,7 +51,8 @@ async def _seed_memory(db, owner, content: str, memory_type: str = "FACT") -> No
     """
     async with db() as seed_session:
         await create_memory(
-            seed_session, owner_user_id=owner,
+            seed_session,
+            owner_user_id=owner,
             payload=MemoryCreate(memory_type=memory_type, content=content),
         )
 
@@ -235,10 +237,7 @@ async def test_untrusted_content_separated_from_trusted_instructions(db) -> None
         )
         # Trusted instructions live in their own field, not mixed with memories.
         assert output.system_instructions == ["trusted system instruction"]
-        assert any(
-            m["content"] == "untrusted retrieved fact"
-            for m in output.long_term_memories
-        )
+        assert any(m["content"] == "untrusted retrieved fact" for m in output.long_term_memories)
         # Memories do not appear inside system_instructions.
         assert "untrusted retrieved fact" not in output.system_instructions
 
@@ -278,12 +277,9 @@ async def test_ui_history_separation_internal_memory_not_shown_as_chat(db) -> No
             ),
         )
         # Internal memory is under long_term_memories, NOT under short_term_context.
-        assert any(
-            m["content"] == "Prefers terse answers" for m in output.long_term_memories
-        )
+        assert any(m["content"] == "Prefers terse answers" for m in output.long_term_memories)
         assert not any(
-            c.get("content") == "Prefers terse answers"
-            for c in output.short_term_context
+            c.get("content") == "Prefers terse answers" for c in output.short_term_context
         )
 
 

@@ -1,8 +1,9 @@
 """Shared, immutable AISL contracts. Outcomes are security signals, not authorization decisions."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
 import hashlib
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
@@ -25,17 +26,20 @@ class TaintLevel(StrEnum):
     SANITIZED = "SANITIZED"
 
 
-RESTRICTED_TAINT: frozenset[TaintLevel] = frozenset({
-    TaintLevel.UNTRUSTED,
-    TaintLevel.EXTERNAL,
-    TaintLevel.USER_SUPPLIED,
-    TaintLevel.DERIVED_FROM_UNTRUSTED,
-})
+RESTRICTED_TAINT: frozenset[TaintLevel] = frozenset(
+    {
+        TaintLevel.UNTRUSTED,
+        TaintLevel.EXTERNAL,
+        TaintLevel.USER_SUPPLIED,
+        TaintLevel.DERIVED_FROM_UNTRUSTED,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
 class ProvenanceMetadata:
     """Reference to provenance asserted by NEIA; AISL cannot mint trusted provenance."""
+
     source_id: str | None = None
     source_kind: str = "unknown"
     source_uri: str | None = None
@@ -49,12 +53,24 @@ class ProvenanceMetadata:
     content_sha256: str | None = None
 
     def __post_init__(self) -> None:
-        for name in ("source_id", "source_uri", "captured_at", "integrity_reference", "owner", "content_sha256"):
+        for name in (
+            "source_id",
+            "source_uri",
+            "captured_at",
+            "integrity_reference",
+            "owner",
+            "content_sha256",
+        ):
             value = getattr(self, name)
             if value is not None and (not isinstance(value, str) or len(value) > 2048):
                 raise ValueError(f"provenance {name} must be a string of at most 2048 characters")
-        for name, limit in (("source_kind", 64), ("asserted_by", 64), ("trust_status", 32),
-                            ("instruction_authority", 32), ("sensitivity", 32)):
+        for name, limit in (
+            ("source_kind", 64),
+            ("asserted_by", 64),
+            ("trust_status", 32),
+            ("instruction_authority", 32),
+            ("sensitivity", 32),
+        ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value or len(value) > limit:
                 raise ValueError(f"provenance {name} must contain 1-{limit} characters")
@@ -72,14 +88,15 @@ class TaintMetadata:
         transformations = tuple(self.transformations)
         if any(not isinstance(item, str) or not item or len(item) > 256 for item in source_ids):
             raise ValueError("taint source_ids must be non-empty strings up to 256 characters")
-        if any(not isinstance(item, str) or not item or len(item) > 128
-               for item in transformations):
+        if any(
+            not isinstance(item, str) or not item or len(item) > 128 for item in transformations
+        ):
             raise ValueError("taint transformations must be non-empty strings up to 128 characters")
         object.__setattr__(self, "labels", tuple(dict.fromkeys(labels)))
         object.__setattr__(self, "source_ids", source_ids)
         object.__setattr__(self, "transformations", transformations)
 
-    def derive(self, transformation: str) -> "TaintMetadata":
+    def derive(self, transformation: str) -> TaintMetadata:
         """Derived content retains taint; a transformation is not proof of sanitization."""
         if not isinstance(transformation, str) or not transformation or len(transformation) > 128:
             raise ValueError("transformation must contain 1-128 characters")
@@ -119,10 +136,17 @@ class AISLInspectionRequest:
         if self.provenance.content_sha256 not in (None, calculated_hash):
             raise ValueError("provenance content hash does not match inspection content")
         if self.provenance.content_sha256 is None:
-            object.__setattr__(self, "provenance", replace(self.provenance, content_sha256=calculated_hash))
+            object.__setattr__(
+                self, "provenance", replace(self.provenance, content_sha256=calculated_hash)
+            )
         if not self.taint.source_ids and self.provenance.source_id:
-            object.__setattr__(self, "taint", TaintMetadata(
-                self.taint.labels, (self.provenance.source_id,), self.taint.transformations))
+            object.__setattr__(
+                self,
+                "taint",
+                TaintMetadata(
+                    self.taint.labels, (self.provenance.source_id,), self.taint.transformations
+                ),
+            )
         if not isinstance(self.metadata, dict):
             raise ValueError("metadata must be a dictionary")
 
@@ -136,8 +160,12 @@ class AISLFinding:
     source_kind: str = "unknown"
 
     def __post_init__(self) -> None:
-        for name, limit in (("finding_id", 128), ("category", 64),
-                            ("description_code", 128), ("source_kind", 64)):
+        for name, limit in (
+            ("finding_id", 128),
+            ("category", 64),
+            ("description_code", 128),
+            ("source_kind", 64),
+        ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value or len(value) > limit:
                 raise ValueError(f"finding {name} must contain 1-{limit} characters")

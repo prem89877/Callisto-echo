@@ -4,6 +4,7 @@ Each repository call gets its own session because ``attach_user_context`` must r
 session is first used. PostgreSQL/RLS behaviour is covered by the existing Postgres suites and
 needs deployment-level verification.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -84,7 +85,8 @@ async def _count(db, owner: uuid.UUID) -> int:
 async def _seed(db, owner: uuid.UUID, content: str, memory_type: str = "FACT", **kw: Any) -> str:
     async with db() as session:
         record = await create_memory(
-            session, owner_user_id=owner,
+            session,
+            owner_user_id=owner,
             payload=MemoryCreate(memory_type=memory_type, content=content, **kw),
         )
         return str(record.memory_id)
@@ -94,7 +96,8 @@ def _operational_error() -> OperationalError:
     return OperationalError("SELECT 1", {}, Exception("connection refused"))
 
 
-# --- error classification --------------------------------------------------------------------------
+# --- error classification
+# --------------------------------------------------------------------------
 def test_repository_and_database_errors_map_to_safe_classified_codes() -> None:
     cases = [
         (UMCSOwnershipError("x"), "ownership_required", False),
@@ -117,21 +120,26 @@ def test_save_request_gets_a_stable_idempotency_key() -> None:
     owner = uuid.uuid4()
     first = build_save_request(owner, MemoryCreate(memory_type="FACT", content="Lives in Pune"))
     again = build_save_request(owner, MemoryCreate(memory_type="FACT", content="Lives in Pune"))
-    other = build_save_request(uuid.uuid4(), MemoryCreate(memory_type="FACT", content="Lives in Pune"))
+    other = build_save_request(
+        uuid.uuid4(), MemoryCreate(memory_type="FACT", content="Lives in Pune")
+    )
     assert first.idempotency_key == again.idempotency_key != other.idempotency_key
     assert first.payload.idempotency_key == first.idempotency_key
     caller_key = build_save_request(
-        owner, MemoryCreate(memory_type="FACT", content="x", idempotency_key="mine-1"))
+        owner, MemoryCreate(memory_type="FACT", content="x", idempotency_key="mine-1")
+    )
     assert caller_key.idempotency_key == "mine-1"
 
 
-# --- save with real repository -----------------------------------------------------------------------
+# --- save with real repository
+# -----------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_save_is_verified_against_the_database(db) -> None:
     owner = uuid.uuid4()
     coord = make_memory_save_coordinator(db, max_memories=100)
     outcome = await coord.save(
-        build_save_request(owner, MemoryCreate(memory_type="FACT", content="Likes tea")))
+        build_save_request(owner, MemoryCreate(memory_type="FACT", content="Likes tea"))
+    )
     assert outcome.ok and outcome.state is SaveState.SAVED and outcome.memory_id
     assert await _count(db, owner) == 1
 
@@ -159,9 +167,11 @@ async def test_database_connection_failure_is_retried_then_succeeds(db) -> None:
         return db()
 
     coord = make_memory_save_coordinator(
-        flaky_factory, max_memories=100, sleep=_no_sleep, policy=RetryPolicy(max_attempts=4))
+        flaky_factory, max_memories=100, sleep=_no_sleep, policy=RetryPolicy(max_attempts=4)
+    )
     outcome = await coord.save(
-        build_save_request(owner, MemoryCreate(memory_type="FACT", content="Likes tea")))
+        build_save_request(owner, MemoryCreate(memory_type="FACT", content="Likes tea"))
+    )
     assert outcome.ok and outcome.attempts == 3
     assert await _count(db, owner) == 1
 
@@ -174,9 +184,11 @@ async def test_database_down_reports_failure_and_keeps_the_memory_for_retry(db) 
         raise _operational_error()
 
     coord = make_memory_save_coordinator(
-        dead_factory, max_memories=100, sleep=_no_sleep, policy=RetryPolicy(max_attempts=2))
+        dead_factory, max_memories=100, sleep=_no_sleep, policy=RetryPolicy(max_attempts=2)
+    )
     outcome = await coord.save(
-        build_save_request(owner, MemoryCreate(memory_type="FACT", content="Likes tea")))
+        build_save_request(owner, MemoryCreate(memory_type="FACT", content="Likes tea"))
+    )
     assert outcome.ok is False and outcome.message == FAILURE_MESSAGE
     assert outcome.failure_code == "db_unavailable" and outcome.preserved is True
     assert len(coord.buffer) == 1
@@ -186,8 +198,11 @@ async def test_database_down_reports_failure_and_keeps_the_memory_for_retry(db) 
 async def test_authentication_secret_is_rejected_permanently_and_not_stored(db) -> None:
     owner = uuid.uuid4()
     coord = make_memory_save_coordinator(db, max_memories=100, sleep=_no_sleep)
-    outcome = await coord.save(build_save_request(
-        owner, MemoryCreate(memory_type="FACT", content="my website password: hunter22x")))
+    outcome = await coord.save(
+        build_save_request(
+            owner, MemoryCreate(memory_type="FACT", content="my website password: hunter22x")
+        )
+    )
     assert outcome.ok is False and outcome.failure_code == "secret_rejected"
     assert outcome.state is SaveState.FAILED_PERMANENT and outcome.attempts == 1
     assert await _count(db, owner) == 0 and len(coord.buffer) == 0
@@ -199,7 +214,8 @@ async def test_storage_limit_is_a_permanent_reported_failure(db) -> None:
     await _seed(db, owner, "first")
     coord = make_memory_save_coordinator(db, max_memories=1, sleep=_no_sleep)
     outcome = await coord.save(
-        build_save_request(owner, MemoryCreate(memory_type="FACT", content="second")))
+        build_save_request(owner, MemoryCreate(memory_type="FACT", content="second"))
+    )
     assert outcome.ok is False and outcome.failure_code == "storage_limit"
     assert await _count(db, owner) == 1
 
@@ -212,17 +228,23 @@ async def test_verification_fails_closed_for_missing_or_mismatched_rows(db) -> N
     verify = DbMemoryVerifyPort(db)
     assert await verify.verify(request, PersistedRef(memory_id, str(owner), request.content_sha256))
     assert not await verify.verify(
-        request, PersistedRef(str(uuid.uuid4()), str(owner), request.content_sha256))
+        request, PersistedRef(str(uuid.uuid4()), str(owner), request.content_sha256)
+    )
     assert not await verify.verify(request, PersistedRef("not-a-uuid", str(owner), "x"))
     other_hash = build_save_request(owner, MemoryCreate(memory_type="FACT", content="other"))
     assert not await verify.verify(
-        other_hash, PersistedRef(memory_id, str(owner), other_hash.content_sha256))
-    stranger = build_save_request(uuid.uuid4(), MemoryCreate(memory_type="FACT", content="Likes tea"))
+        other_hash, PersistedRef(memory_id, str(owner), other_hash.content_sha256)
+    )
+    stranger = build_save_request(
+        uuid.uuid4(), MemoryCreate(memory_type="FACT", content="Likes tea")
+    )
     assert not await verify.verify(
-        stranger, PersistedRef(memory_id, stranger.owner_user_id, stranger.content_sha256))
+        stranger, PersistedRef(memory_id, stranger.owner_user_id, stranger.content_sha256)
+    )
 
 
-# --- context loader -----------------------------------------------------------------------------------------
+# --- context loader
+# -----------------------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_context_port_returns_task_memory_preferences_and_reports_missing_refs(db) -> None:
     owner = uuid.uuid4()
@@ -231,8 +253,11 @@ async def test_context_port_returns_task_memory_preferences_and_reports_missing_
     unrelated = await _seed(db, owner, "Unrelated fact about gardening")
     ghost = str(uuid.uuid4())
     ctx = await UMCSDbContextPort(db).load_context(
-        owner_user_id=str(owner), user_task_id="task-1", run_id=None,
-        conversation_ref="conv-1", memory_refs=[unrelated, ghost, "not-a-uuid"],
+        owner_user_id=str(owner),
+        user_task_id="task-1",
+        run_id=None,
+        conversation_ref="conv-1",
+        memory_refs=[unrelated, ghost, "not-a-uuid"],
     )
     contents = {m["content"] for m in ctx.memories}
     assert {"Flight is on 3 Feb", "Unrelated fact about gardening"} <= contents  # ref'd by WORE
@@ -247,8 +272,12 @@ async def test_context_port_does_not_leak_other_owners_memory(db) -> None:
     owner, stranger = uuid.uuid4(), uuid.uuid4()
     theirs = await _seed(db, stranger, "Stranger secret plan", task_ref="task-1")
     ctx = await UMCSDbContextPort(db).load_context(
-        owner_user_id=str(owner), user_task_id="task-1", run_id=None,
-        conversation_ref="conv-1", memory_refs=[theirs])
+        owner_user_id=str(owner),
+        user_task_id="task-1",
+        run_id=None,
+        conversation_ref="conv-1",
+        memory_refs=[theirs],
+    )
     assert ctx.memories == () and ctx.missing_memory_ids == (theirs,)
 
 
@@ -259,11 +288,16 @@ async def test_context_port_database_failure_is_a_retrieval_error() -> None:
 
     with pytest.raises(MemoryRetrievalError):
         await UMCSDbContextPort(dead_factory).load_context(
-            owner_user_id=str(uuid.uuid4()), user_task_id="task-1", run_id=None,
-            conversation_ref="conv-1", memory_refs=[])
+            owner_user_id=str(uuid.uuid4()),
+            user_task_id="task-1",
+            run_id=None,
+            conversation_ref="conv-1",
+            memory_refs=[],
+        )
 
 
-# --- end to end: fake TOME/WORE + real UMCS context --------------------------------------------------------------
+# --- end to end: fake TOME/WORE + real UMCS context
+# --------------------------------------------------------------
 class _Tome:
     async def get_user_task(self, *, owner_user_id: str, user_task_id: str):
         return {"title": "Book flights"}
@@ -289,14 +323,22 @@ async def test_recovery_end_to_end_with_real_umcs_context_and_missing_memory(db)
     await _seed(db, owner, "Flight is on 3 Feb", task_ref="task-1")
     ghost = str(uuid.uuid4())
     checkpoint = WORECheckpoint(
-        run_id="run-1", checkpoint_id="cp-1", execution_status="RUNNING",
-        steps=(StepRecord("s1", StepState.COMPLETED, externally_verified=True),
-               StepRecord("s2", StepState.PENDING)),
+        run_id="run-1",
+        checkpoint_id="cp-1",
+        execution_status="RUNNING",
+        steps=(
+            StepRecord("s1", StepState.COMPLETED, externally_verified=True),
+            StepRecord("s2", StepState.PENDING),
+        ),
         memory_refs=(ghost,),
     )
     result = await recover_task_context(
-        owner_user_id=str(owner), user_task_id="task-1", conversation_ref="conv-1",
-        tome=_Tome(), wore=_Wore(checkpoint), umcs=UMCSDbContextPort(db),
+        owner_user_id=str(owner),
+        user_task_id="task-1",
+        conversation_ref="conv-1",
+        tome=_Tome(),
+        wore=_Wore(checkpoint),
+        umcs=UMCSDbContextPort(db),
     )
     assert result.status is RecoveryStatus.DEGRADED  # ghost memory ref is missing
     assert result.degraded_notes == ("memory_missing",)
@@ -304,7 +346,8 @@ async def test_recovery_end_to_end_with_real_umcs_context_and_missing_memory(db)
     assert [m["content"] for m in result.working_context["memories"]] == ["Flight is on 3 Feb"]
 
 
-# --- routes -----------------------------------------------------------------------------------------------------------
+# --- routes ---------------------------------------------------------------------------------------
+# --------------------
 def test_prompt9_routes_are_registered_and_do_not_shadow_existing_ones() -> None:
     from app.api.v1.endpoints.umcs import router
 

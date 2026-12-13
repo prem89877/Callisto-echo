@@ -1,4 +1,5 @@
 """Prompt 9 — memory save recovery tests (scripted persist/verify ports; no database)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -26,8 +27,12 @@ SECRET_TEXT = "TOPSECRET-extracted-memory-text"
 
 
 def request(key: str = "k1", owner: str = OWNER, sha: str = "sha-1") -> SaveRequest:
-    return SaveRequest(owner_user_id=owner, idempotency_key=key, content_sha256=sha,
-                       payload={"content": SECRET_TEXT})
+    return SaveRequest(
+        owner_user_id=owner,
+        idempotency_key=key,
+        content_sha256=sha,
+        payload={"content": SECRET_TEXT},
+    )
 
 
 def good_ref(req: SaveRequest, **kw: Any) -> PersistedRef:
@@ -62,17 +67,25 @@ class Verify:
         return res
 
 
-def coordinator(persist: Persist, verify: Verify | None = None, *, attempts: int = 3,
-                timeout: float = 1.0, **kw: Any):
+def coordinator(
+    persist: Persist,
+    verify: Verify | None = None,
+    *,
+    attempts: int = 3,
+    timeout: float = 1.0,
+    **kw: Any,
+):
     delays: list[float] = []
 
     async def fake_sleep(seconds: float) -> None:
         delays.append(seconds)
 
     coord = MemorySaveCoordinator(
-        persist, verify or Verify(True),
+        persist,
+        verify or Verify(True),
         policy=RetryPolicy(max_attempts=attempts, attempt_timeout=timeout),
-        sleep=fake_sleep, **kw,
+        sleep=fake_sleep,
+        **kw,
     )
     return coord, delays
 
@@ -81,7 +94,8 @@ def transient(code: str = "db_unavailable") -> SaveError:
     return SaveError(code, retryable=True)
 
 
-# --- success ---------------------------------------------------------------------------------------
+# --- success
+# ---------------------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_verified_save_reports_success_and_releases_the_held_copy() -> None:
     req = request()
@@ -93,7 +107,8 @@ async def test_verified_save_reports_success_and_releases_the_held_copy() -> Non
     assert coord.tracker.ui_status(OWNER, "k1") == {"state": "SAVED", "message": SUCCESS_MESSAGE}
 
 
-# --- failures: DB connection / API / transaction, controlled retry ---------------------------------
+# --- failures: DB connection / API / transaction, controlled retry
+# ---------------------------------
 @pytest.mark.asyncio
 async def test_transient_database_failure_is_retried_with_the_same_idempotency_key() -> None:
     persist = Persist(transient("db_unavailable"), transient("transaction_failed"), good_ref)
@@ -127,8 +142,14 @@ async def test_unsaved_memory_is_preserved_after_a_retryable_failure_not_lost() 
 
 @pytest.mark.asyncio
 async def test_permanent_failures_are_not_retried_and_are_reported() -> None:
-    for code in ("invalid_schema", "invalid_data", "storage_limit", "secret_rejected",
-                 "ownership_required", "idempotency_key_reuse"):
+    for code in (
+        "invalid_schema",
+        "invalid_data",
+        "storage_limit",
+        "secret_rejected",
+        "ownership_required",
+        "idempotency_key_reuse",
+    ):
         persist = Persist(SaveError(code, retryable=False))
         coord, delays = coordinator(persist)
         outcome = await coord.save(request())
@@ -147,7 +168,8 @@ async def test_unexpected_exception_fails_closed_without_retry() -> None:
     assert len(persist.calls) == 1 and "hunter2" not in outcome.message
 
 
-# --- database response validation ----------------------------------------------------------------------
+# --- database response validation
+# ----------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_invalid_database_responses_are_rejected_not_trusted() -> None:
     bad_responses = [
@@ -163,7 +185,8 @@ async def test_invalid_database_responses_are_rejected_not_trusted() -> None:
         assert outcome.ok is False and outcome.failure_code == "invalid_db_response"
 
 
-# --- persistence verification / partial save ---------------------------------------------------------------
+# --- persistence verification / partial save
+# ---------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_partial_save_that_cannot_be_verified_is_not_success() -> None:
     coord, _ = coordinator(Persist(good_ref), Verify(False), attempts=2)
@@ -186,7 +209,8 @@ async def test_verification_failure_is_classified_and_retried() -> None:
     assert (await coord.save(request())).ok
 
 
-# --- timeouts / unique constraint / concurrency ----------------------------------------------------------------
+# --- timeouts / unique constraint / concurrency
+# ----------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_retrieval_free_save_timeout_is_retried_safely() -> None:
     persist = Persist("hang", good_ref)
@@ -231,7 +255,8 @@ async def test_concurrent_version_conflict_is_retryable() -> None:
     assert (await coord.save(request())).ok
 
 
-# --- idempotent retry across calls ---------------------------------------------------------------------------------
+# --- idempotent retry across calls
+# ---------------------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_repeating_a_saved_request_does_not_write_again() -> None:
     persist = Persist(good_ref)
@@ -261,7 +286,8 @@ async def test_embedding_failure_does_not_hide_or_fail_a_saved_memory() -> None:
     assert outcome.ok and outcome.embedding_pending is True
 
 
-# --- buffer / tracker bounds ---------------------------------------------------------------------------------------------
+# --- buffer / tracker bounds
+# ---------------------------------------------------------------------------------------------
 def test_buffer_is_bounded_per_owner_and_refuses_loudly_when_full() -> None:
     buf = UnsavedMemoryBuffer(max_per_owner=2, max_total=10)
     assert buf.hold(request("a")) and buf.hold(request("b"))
@@ -280,8 +306,9 @@ def test_buffer_expires_old_items_and_logs_it() -> None:
 
 @pytest.mark.asyncio
 async def test_save_still_attempts_when_preservation_is_refused_but_flags_it() -> None:
-    coord, _ = coordinator(Persist(transient()), attempts=1,
-                           buffer=UnsavedMemoryBuffer(max_per_owner=0))
+    coord, _ = coordinator(
+        Persist(transient()), attempts=1, buffer=UnsavedMemoryBuffer(max_per_owner=0)
+    )
     outcome = await coord.save(request())
     assert outcome.ok is False and outcome.preserved is False  # caller is told it is not held
 
@@ -305,7 +332,8 @@ def test_idempotency_key_is_stable_and_owner_scoped() -> None:
     assert len(a) <= 128
 
 
-# --- logging hygiene -------------------------------------------------------------------------------------------------------
+# --- logging hygiene ------------------------------------------------------------------------------
+# -------------------------
 @pytest.mark.asyncio
 async def test_memory_content_never_reaches_the_logs() -> None:
     records: list[str] = []

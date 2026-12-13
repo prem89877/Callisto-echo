@@ -32,11 +32,22 @@ def test_windows_and_encoded_path_traversal_detected():
 
 def test_encoded_xss_is_detected_and_ordinary_prose_is_not_flagged():
     scanner = PayloadSecurityScanner()
-    assert "xss_script_tag" in {f.category for f in scanner.inspect("%3Cscript%3Ealert(1)%3C/script%3E").findings}
-    assert "xss_script_tag" in {f.category for f in scanner.inspect("&lt;script&gt;x&lt;/script&gt;").findings}
-    for ok in ("Section one\n--\nSection two", "and x = 5 is the answer", "# Title\n\nbody", "a == b"):
+    assert "xss_script_tag" in {
+        f.category for f in scanner.inspect("%3Cscript%3Ealert(1)%3C/script%3E").findings
+    }
+    assert "xss_script_tag" in {
+        f.category for f in scanner.inspect("&lt;script&gt;x&lt;/script&gt;").findings
+    }
+    for ok in (
+        "Section one\n--\nSection two",
+        "and x = 5 is the answer",
+        "# Title\n\nbody",
+        "a == b",
+    ):
         assert scanner.inspect(ok).verdict is SecurityVerdict.CLEAN, ok
-    assert "sql_comment_or_tautology" in {f.category for f in scanner.inspect("x' OR 'a'='a").findings}
+    assert "sql_comment_or_tautology" in {
+        f.category for f in scanner.inspect("x' OR 'a'='a").findings
+    }
 
 
 def test_redirect_pattern_has_no_catastrophic_backtracking():

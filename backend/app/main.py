@@ -18,6 +18,7 @@ from app.core.logging_config import configure_logging
 from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.schemas.common import ErrorResponse
 from app.services.system import API_DESCRIPTION
+from app.umcs.vault_service import configure_vault
 
 OPENAPI_TAGS = [
     {"name": "info", "description": "API metadata."},
@@ -52,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    configure_vault(enabled=settings.umcs_vault_enabled)
     app.state.db_engine = None  # set by the lifespan when DATABASE_URL is configured
     app.state.db_session_factory = None
     app.state.aisl_security_event_sink = None

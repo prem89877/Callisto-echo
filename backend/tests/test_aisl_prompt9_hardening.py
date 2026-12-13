@@ -1,8 +1,12 @@
 """Prompt 9 hardening: task continuity (taint/intent/provenance), escalation, loops, signals."""
+
 import pytest
 
 from app.aisl.agent_security import (
-    AgentIdentity, AgentMessageGuard, AgentSecurityError, create_agent_message,
+    AgentIdentity,
+    AgentMessageGuard,
+    AgentSecurityError,
+    create_agent_message,
     create_delegated_agent_message,
 )
 from app.aisl.model_abuse import ModelAbuseGuard, UsageLimits
@@ -22,10 +26,20 @@ def ctx(caps=None):
 
 
 def root(sender=A, receiver="agent-b", caps=("read", "summarize"), **kw):
-    args = dict(sender=sender, receiver_id=receiver, task_id="task-1", correlation_id="trace-1",
-                payload={"text": "ok"}, authorization_context=ctx(list(caps)),
-                provenance=("user_request", sender.agent_id), taint=("untrusted_agent_output",),
-                user_intent="summarize report", tenant_id="t1", principal_id="u1", now=1000)
+    args = dict(
+        sender=sender,
+        receiver_id=receiver,
+        task_id="task-1",
+        correlation_id="trace-1",
+        payload={"text": "ok"},
+        authorization_context=ctx(list(caps)),
+        provenance=("user_request", sender.agent_id),
+        taint=("untrusted_agent_output",),
+        user_intent="summarize report",
+        tenant_id="t1",
+        principal_id="u1",
+        now=1000,
+    )
     args.update(kw)
     return create_agent_message(**args)
 
@@ -41,15 +55,32 @@ def ok(g, msg, peer):
 def test_permission_escalation_rejected_at_creation_and_validation():
     parent = root()
     with pytest.raises(AgentSecurityError, match="escalation"):
-        create_delegated_agent_message(parent=parent, sender=B, receiver_id="agent-c",
-            payload={"x": 1}, authorization_context=ctx(["read", "delete"]), now=1000)
+        create_delegated_agent_message(
+            parent=parent,
+            sender=B,
+            receiver_id="agent-c",
+            payload={"x": 1},
+            authorization_context=ctx(["read", "delete"]),
+            now=1000,
+        )
     g = guard()
     ok(g, parent, "agent-a")
     # hand-built child (bypassing the helper) is still caught by the guard
-    forged = create_agent_message(sender=B, receiver_id="agent-c", task_id="task-1",
-        correlation_id="trace-1", payload={"x": 1}, authorization_context=ctx(["read", "delete"]),
-        provenance=("user_request", "agent-a"), taint=("untrusted_agent_output",),
-        delegation_depth=1, user_intent="summarize report", tenant_id="t1", principal_id="u1", now=1000)
+    forged = create_agent_message(
+        sender=B,
+        receiver_id="agent-c",
+        task_id="task-1",
+        correlation_id="trace-1",
+        payload={"x": 1},
+        authorization_context=ctx(["read", "delete"]),
+        provenance=("user_request", "agent-a"),
+        taint=("untrusted_agent_output",),
+        delegation_depth=1,
+        user_intent="summarize report",
+        tenant_id="t1",
+        principal_id="u1",
+        now=1000,
+    )
     with pytest.raises(AgentSecurityError, match="escalation"):
         ok(g, forged, "agent-b")
 
@@ -58,18 +89,35 @@ def test_valid_narrowing_delegation_chain_accepted():
     g = guard()
     parent = root()
     ok(g, parent, "agent-a")
-    child = create_delegated_agent_message(parent=parent, sender=B, receiver_id="agent-c",
-        payload={"x": 1}, authorization_context=ctx(["read"]), now=1000)
+    child = create_delegated_agent_message(
+        parent=parent,
+        sender=B,
+        receiver_id="agent-c",
+        payload={"x": 1},
+        authorization_context=ctx(["read"]),
+        now=1000,
+    )
     assert ok(g, child, "agent-b") == child
 
 
 def test_taint_loss_rejected_across_task():
     g = guard()
     ok(g, root(taint=("untrusted_agent_output", "web_content")), "agent-a")
-    stripped = create_agent_message(sender=B, receiver_id="agent-c", task_id="task-1",
-        correlation_id="trace-1", payload={"x": 1}, authorization_context=ctx(["read"]),
-        provenance=("user_request", "agent-a"), taint=("untrusted_agent_output",),
-        delegation_depth=1, user_intent="summarize report", tenant_id="t1", principal_id="u1", now=1000)
+    stripped = create_agent_message(
+        sender=B,
+        receiver_id="agent-c",
+        task_id="task-1",
+        correlation_id="trace-1",
+        payload={"x": 1},
+        authorization_context=ctx(["read"]),
+        provenance=("user_request", "agent-a"),
+        taint=("untrusted_agent_output",),
+        delegation_depth=1,
+        user_intent="summarize report",
+        tenant_id="t1",
+        principal_id="u1",
+        now=1000,
+    )
     with pytest.raises(AgentSecurityError, match="taint loss"):
         ok(g, stripped, "agent-b")
 
@@ -77,13 +125,39 @@ def test_taint_loss_rejected_across_task():
 def test_intent_provenance_and_trace_must_be_preserved():
     g = guard()
     ok(g, root(), "agent-a")
-    base = dict(sender=B, receiver_id="agent-c", task_id="task-1", payload={"x": 1},
-                authorization_context=ctx(["read"]), taint=("untrusted_agent_output",),
-                delegation_depth=1, tenant_id="t1", principal_id="u1", now=1000)
+    base = dict(
+        sender=B,
+        receiver_id="agent-c",
+        task_id="task-1",
+        payload={"x": 1},
+        authorization_context=ctx(["read"]),
+        taint=("untrusted_agent_output",),
+        delegation_depth=1,
+        tenant_id="t1",
+        principal_id="u1",
+        now=1000,
+    )
     for override, text in (
-        (dict(user_intent="exfiltrate data", correlation_id="trace-1", provenance=("user_request",)), "intent"),
-        (dict(user_intent="summarize report", correlation_id="trace-1", provenance=("agent-evil",)), "provenance"),
-        (dict(user_intent="summarize report", correlation_id="other", provenance=("user_request",)), "correlation"),
+        (
+            dict(
+                user_intent="exfiltrate data",
+                correlation_id="trace-1",
+                provenance=("user_request",),
+            ),
+            "intent",
+        ),
+        (
+            dict(
+                user_intent="summarize report", correlation_id="trace-1", provenance=("agent-evil",)
+            ),
+            "provenance",
+        ),
+        (
+            dict(
+                user_intent="summarize report", correlation_id="other", provenance=("user_request",)
+            ),
+            "correlation",
+        ),
     ):
         with pytest.raises(AgentSecurityError, match=text):
             ok(g, create_agent_message(**base, **override), "agent-b")
@@ -93,11 +167,23 @@ def test_runtime_loop_and_self_delegation_rejected():
     g = guard()
     p = root()
     ok(g, p, "agent-a")
-    c = create_delegated_agent_message(parent=p, sender=B, receiver_id="agent-c",
-        payload={"x": 1}, authorization_context=ctx(["read"]), now=1000)
+    c = create_delegated_agent_message(
+        parent=p,
+        sender=B,
+        receiver_id="agent-c",
+        payload={"x": 1},
+        authorization_context=ctx(["read"]),
+        now=1000,
+    )
     ok(g, c, "agent-b")
-    back = create_delegated_agent_message(parent=c, sender=C, receiver_id="agent-a",
-        payload={"x": 1}, authorization_context=ctx(["read"]), now=1000)
+    back = create_delegated_agent_message(
+        parent=c,
+        sender=C,
+        receiver_id="agent-a",
+        payload={"x": 1},
+        authorization_context=ctx(["read"]),
+        now=1000,
+    )
     with pytest.raises(AgentSecurityError, match="loop"):
         ok(g, back, "agent-c")
     with pytest.raises(AgentSecurityError, match="loop"):
@@ -110,10 +196,21 @@ def test_per_task_fan_out_and_depth_regression():
     with pytest.raises(AgentSecurityError, match="fan-out"):
         ok(g, root(receiver="agent-c"), "agent-a")
     # B received at depth 0 so its outgoing depth must be >= 1 (cannot reset depth to evade the cap)
-    reset = create_agent_message(sender=B, receiver_id="agent-d", task_id="task-1",
-        correlation_id="trace-1", payload={"x": 1}, authorization_context=ctx(["read"]),
-        provenance=("user_request", "agent-a"), taint=("untrusted_agent_output",),
-        delegation_depth=0, user_intent="summarize report", tenant_id="t1", principal_id="u1", now=1000)
+    reset = create_agent_message(
+        sender=B,
+        receiver_id="agent-d",
+        task_id="task-1",
+        correlation_id="trace-1",
+        payload={"x": 1},
+        authorization_context=ctx(["read"]),
+        provenance=("user_request", "agent-a"),
+        taint=("untrusted_agent_output",),
+        delegation_depth=0,
+        user_intent="summarize report",
+        tenant_id="t1",
+        principal_id="u1",
+        now=1000,
+    )
     with pytest.raises(AgentSecurityError, match="depth"):
         ok(g, reset, "agent-b")
 

@@ -10,6 +10,7 @@ class FakeResult:
     def __init__(self, rowcount=0, scalar=None):
         self.rowcount = rowcount
         self._scalar = scalar
+
     def scalar_one_or_none(self):
         return self._scalar
 
@@ -17,6 +18,7 @@ class FakeResult:
 class _Begin:
     async def __aenter__(self):
         return self
+
     async def __aexit__(self, *args):
         return False
 
@@ -25,14 +27,19 @@ class FakeSession:
     def __init__(self, state):
         self.state = state
         self.statements = []
+
     async def __aenter__(self):
         return self
+
     async def __aexit__(self, *args):
         return False
+
     def begin(self):
         return _Begin()
+
     def get_bind(self):
         return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+
     async def execute(self, statement):
         compiled = statement.compile(dialect=postgresql.dialect())
         sql = str(compiled)
@@ -60,6 +67,7 @@ class FakeSessionFactory:
     def __init__(self):
         self.state = {}
         self.sessions = []
+
     def __call__(self):
         session = FakeSession(self.state)
         self.sessions.append(session)
@@ -70,12 +78,18 @@ class FakeSessionFactory:
 async def test_shared_store_idempotency_detects_duplicate_and_changed_payload():
     factory = FakeSessionFactory()
     store = SQLAlchemyToolExecutionStore(factory)
-    assert await store.reserve_idempotency(actor_id="u", idempotency_key="k",
-                                           payload_hash="a" * 64) == "RESERVED"
-    assert await store.reserve_idempotency(actor_id="u", idempotency_key="k",
-                                           payload_hash="a" * 64) == "DUPLICATE"
-    assert await store.reserve_idempotency(actor_id="u", idempotency_key="k",
-                                           payload_hash="b" * 64) == "PAYLOAD_MISMATCH"
+    assert (
+        await store.reserve_idempotency(actor_id="u", idempotency_key="k", payload_hash="a" * 64)
+        == "RESERVED"
+    )
+    assert (
+        await store.reserve_idempotency(actor_id="u", idempotency_key="k", payload_hash="a" * 64)
+        == "DUPLICATE"
+    )
+    assert (
+        await store.reserve_idempotency(actor_id="u", idempotency_key="k", payload_hash="b" * 64)
+        == "PAYLOAD_MISMATCH"
+    )
 
 
 @pytest.mark.asyncio
@@ -92,9 +106,23 @@ async def test_shared_store_rate_budget_upsert_is_atomic_and_cost_aware():
 @pytest.mark.asyncio
 async def test_gateway_production_mode_fails_closed_without_shared_store():
     from types import SimpleNamespace
+
     from app.aisl.tool_security import ToolGateway, ToolRegistry
-    gateway = ToolGateway(registry=ToolRegistry(), ingress=SimpleNamespace(),
-                          executor=lambda *args: None, production_mode=True)
-    result = await gateway.execute(tool_id="x", operation="x", arguments={},
-        authorization=None, idempotency_key="k", run_id="r", step_id="s", actor_id="u")
+
+    gateway = ToolGateway(
+        registry=ToolRegistry(),
+        ingress=SimpleNamespace(),
+        executor=lambda *args: None,
+        production_mode=True,
+    )
+    result = await gateway.execute(
+        tool_id="x",
+        operation="x",
+        arguments={},
+        authorization=None,
+        idempotency_key="k",
+        run_id="r",
+        step_id="s",
+        actor_id="u",
+    )
     assert result.reason == "shared_execution_store_required"

@@ -76,9 +76,7 @@ def test_offline_mode_emits_postgresql_sql_without_connecting(
 ) -> None:
     # UMCS uses PostgreSQL-only pgvector and Supabase RLS features. Generate the
     # production-dialect migration scripts without connecting to any database.
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+asyncpg://offline:offline@localhost/offline"
-    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://offline:offline@localhost/offline")
     upgrade_buf = io.StringIO()
     command.upgrade(make_config(upgrade_buf), "head", sql=True)
 
@@ -112,7 +110,9 @@ def test_offline_mode_emits_postgresql_sql_without_connecting(
         "content_hash",
         "memory_version",
     ):
-        assert forbidden_col not in sql_0019
+        # Whole-word match: names such as ix_memory_records_content_hash_owner or
+        # umcs_memory_versions are fine; only a column with exactly this name is forbidden.
+        assert not re.search(rf"\b{forbidden_col}\b", sql_0019)
 
     # Verify 0019:0018 downgrade maps OUTDATED -> ARCHIVED and restores id.
     downgrade_0019_buf = io.StringIO()
@@ -127,7 +127,9 @@ def test_offline_mode_emits_postgresql_sql_without_connecting(
     downgrade_sql = downgrade_buf.getvalue()
 
     drop_policy_pos = downgrade_sql.index("DROP POLICY IF EXISTS memory_records_umcs_tenant_scope")
-    drop_default_pos = downgrade_sql.index("ALTER TABLE memory_records ALTER COLUMN id DROP DEFAULT")
+    drop_default_pos = downgrade_sql.index(
+        "ALTER TABLE memory_records ALTER COLUMN id DROP DEFAULT"
+    )
     drop_tenant_col_pos = downgrade_sql.index("DROP COLUMN tenant_id")
     drop_vault_table_pos = downgrade_sql.index("DROP TABLE umcs_sensitive_vault_records")
     drop_func_pos = downgrade_sql.index("DROP FUNCTION IF EXISTS public.umcs_uuidv7()")
@@ -157,9 +159,7 @@ def test_offline_0020_postgresql_upgrade_and_downgrade_sql(
     migration_db: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """0020 offline PostgreSQL SQL: finalized origin vocabulary + source_trust, no duplicates."""
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+asyncpg://offline:offline@localhost/offline"
-    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://offline:offline@localhost/offline")
     up_buf = io.StringIO()
     command.upgrade(make_config(up_buf), "0019:0020", sql=True)
     up = up_buf.getvalue()
@@ -217,10 +217,8 @@ def test_offline_0020_postgresql_upgrade_and_downgrade_sql(
 def test_offline_0022_postgresql_upgrade_and_downgrade_sql(
     migration_db: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """0022 offline PostgreSQL SQL uses physical column names, RLS markers, HNSW and safe downgrade."""
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+asyncpg://offline:offline@localhost/offline"
-    )
+    """0022 offline PostgreSQL SQL uses physical column names, RLS markers, HNSW and safe downgrade."""  # noqa: E501
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://offline:offline@localhost/offline")
     up_buf = io.StringIO()
     command.upgrade(make_config(up_buf), "0021:0022", sql=True)
     up = up_buf.getvalue()
@@ -532,23 +530,37 @@ def test_0022_legacy_backfill_round_trip_and_orm_parity(migration_db: Path) -> N
         assert emb_rows[emb_stale][1] == 1536
 
         statuses = dict(
-            connection.execute(
-                "SELECT memory_id, embedding_status FROM memory_records"
-            ).fetchall()
+            connection.execute("SELECT memory_id, embedding_status FROM memory_records").fetchall()
         )
         assert statuses[m_ready] == "READY"
         assert statuses[m_stale] == "PENDING"
         assert statuses[m_deleted] == "PENDING"
 
-        emb_cols = {row[1] for row in connection.execute("PRAGMA table_info(umcs_memory_embeddings)")}
-        assert {"source_version_number", "embedding_dimension", "status", "content_sha256", "migration_id", "embedded_at"} <= emb_cols
+        emb_cols = {
+            row[1] for row in connection.execute("PRAGMA table_info(umcs_memory_embeddings)")
+        }
+        assert {
+            "source_version_number",
+            "embedding_dimension",
+            "status",
+            "content_sha256",
+            "migration_id",
+            "embedded_at",
+        } <= emb_cols
         assert "memory_version" not in emb_cols
         assert "memory_version" in MemoryEmbedding.__mapper__.synonyms
         assert "embedding_status" in MemoryRecord.__table__.c
-        for tbl in (EmbeddingMigration.__tablename__, EmbeddingMigrationItem.__tablename__, ActiveEmbeddingSpace.__tablename__):
-            assert connection.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (tbl,)
-            ).fetchone() is not None
+        for tbl in (
+            EmbeddingMigration.__tablename__,
+            EmbeddingMigrationItem.__tablename__,
+            ActiveEmbeddingSpace.__tablename__,
+        ):
+            assert (
+                connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (tbl,)
+                ).fetchone()
+                is not None
+            )
 
     command.downgrade(make_config(), "0021")
     assert current_versions(migration_db) == ["0021"]
@@ -557,7 +569,7 @@ def test_0022_legacy_backfill_round_trip_and_orm_parity(migration_db: Path) -> N
 
 
 def test_0023_prompt6_retention_backfill_and_round_trip(migration_db: Path) -> None:
-    """0023 classifies pre-existing expiring rows TEMPORARY, keeps others LONG_TERM, and reverses."""
+    """0023 classifies pre-existing expiring rows TEMPORARY, keeps others LONG_TERM, and reverses."""  # noqa: E501
     command.upgrade(make_config(), "0022")
     owner = uuid.uuid4().hex
     keep, expiring = uuid.uuid4().hex, uuid.uuid4().hex
@@ -587,18 +599,20 @@ def test_0023_prompt6_retention_backfill_and_round_trip(migration_db: Path) -> N
         )
         assert classes[keep] == "LONG_TERM"
         assert classes[expiring] == "TEMPORARY"
-        ctx_cols = {row[1] for row in connection.execute("PRAGMA table_info(umcs_conversation_context)")}
-        assert {"last_relevant_use_at", "source_ref"} <= ctx_cols
-        index_names = {
-            row[1] for row in connection.execute("PRAGMA index_list(memory_records)")
+        ctx_cols = {
+            row[1] for row in connection.execute("PRAGMA table_info(umcs_conversation_context)")
         }
+        assert {"last_relevant_use_at", "source_ref"} <= ctx_cols
+        index_names = {row[1] for row in connection.execute("PRAGMA index_list(memory_records)")}
         assert "ix_memory_records_owner_retention" in index_names
     assert current_versions(migration_db) == ["0023"]
 
     command.downgrade(make_config(), "0022")
     with closing(sqlite3.connect(migration_db)) as connection:
         cols = {row[1] for row in connection.execute("PRAGMA table_info(memory_records)")}
-        ctx_cols = {row[1] for row in connection.execute("PRAGMA table_info(umcs_conversation_context)")}
+        ctx_cols = {
+            row[1] for row in connection.execute("PRAGMA table_info(umcs_conversation_context)")
+        }
         assert "retention_class" not in cols
         assert not ({"last_relevant_use_at", "source_ref"} & ctx_cols)
     assert current_versions(migration_db) == ["0022"]
@@ -611,16 +625,12 @@ def test_0024_retrieval_indexes(migration_db: Path) -> None:
     command.upgrade(make_config(), "0023")
     command.upgrade(make_config(), "0024")
     with closing(sqlite3.connect(migration_db)) as connection:
-        index_names = {
-            row[1] for row in connection.execute("PRAGMA index_list(memory_records)")
-        }
+        index_names = {row[1] for row in connection.execute("PRAGMA index_list(memory_records)")}
         assert "ix_memory_records_owner_status_kind" in index_names
         assert "ix_memory_records_owner_category" in index_names
         assert "ix_memory_records_owner_origin" in index_names
         assert "ix_memory_records_content_exact" not in index_names
     command.downgrade(make_config(), "0023")
     with closing(sqlite3.connect(migration_db)) as connection:
-        index_names = {
-            row[1] for row in connection.execute("PRAGMA index_list(memory_records)")
-        }
+        index_names = {row[1] for row in connection.execute("PRAGMA index_list(memory_records)")}
         assert "ix_memory_records_owner_status_kind" not in index_names

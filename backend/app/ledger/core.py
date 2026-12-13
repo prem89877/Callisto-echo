@@ -1,4 +1,5 @@
 """Pure ledger state machine and safe execution. No flow keeps its own ledger."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -11,11 +12,13 @@ TRANSITIONS = {
     "INTENDED": {"SENT", "FAILED"},
     "SENT": {"CONFIRMED", "FAILED", "UNKNOWN"},
     "UNKNOWN": {"CONFIRMED", "FAILED"},
-    "CONFIRMED": set(), "FAILED": set(),
+    "CONFIRMED": set(),
+    "FAILED": set(),
 }
 # MVP boundary: the user pays on the merchant page; CALLISTO never executes these.
-PAYMENT_ACTIONS = frozenset({"payment_execution", "bill_payment", "change_fee_payment",
-                             "high_impact_financial_operation"})
+PAYMENT_ACTIONS = frozenset(
+    {"payment_execution", "bill_payment", "change_fee_payment", "high_impact_financial_operation"}
+)
 
 
 class DuplicateAction(PermissionError):
@@ -36,19 +39,40 @@ class Verifier(Protocol):
 class Store(Protocol):
     async def create(self, record: dict) -> str: ...  # raises DuplicateAction
     async def get(self, user_id: str, action_id: str) -> dict | None: ...
-    async def move(self, user_id: str, action_id: str, old: str, new: str,
-                   **values: Any) -> bool: ...
+    async def move(
+        self, user_id: str, action_id: str, old: str, new: str, **values: Any
+    ) -> bool: ...
 
 
-def build_record(*, user_id: str, run_id: str, step_id: str, action: str, target: str,
-                 parameters: dict, parameter_hash: str, approval_ref: str | None,
-                 intent: str) -> dict:
+def build_record(
+    *,
+    user_id: str,
+    run_id: str,
+    step_id: str,
+    action: str,
+    target: str,
+    parameters: dict,
+    parameter_hash: str,
+    approval_ref: str | None,
+    intent: str,
+) -> dict:
     if find_forbidden_keys(parameters):
         raise PermissionError("Prohibited secret field in action parameters")
     host = urlsplit(target if "://" in target else f"https://{target}").hostname or target
-    return dict(user_id=user_id, run_id=run_id, step_id=step_id, provider=host, route=target,
-                action_type=action, intent=intent[:4000], parameter_hash=parameter_hash,
-                approval_ref=approval_ref, state="INTENDED", external_reference=None, evidence={})
+    return dict(
+        user_id=user_id,
+        run_id=run_id,
+        step_id=step_id,
+        provider=host,
+        route=target,
+        action_type=action,
+        intent=intent[:4000],
+        parameter_hash=parameter_hash,
+        approval_ref=approval_ref,
+        state="INTENDED",
+        external_reference=None,
+        evidence={},
+    )
 
 
 class ActionLedger:
@@ -60,10 +84,10 @@ class ActionLedger:
             raise PermissionError("No outcome verifier: external action refused")
         return await self.store.create(record)
 
-    async def move(self, user_id: str, action_id: str, old: str, new: str,
-                   **values: Any) -> None:
-        if new not in TRANSITIONS[old] or not await self.store.move(user_id, action_id, old, new,
-                                                                    **values):
+    async def move(self, user_id: str, action_id: str, old: str, new: str, **values: Any) -> None:
+        if new not in TRANSITIONS[old] or not await self.store.move(
+            user_id, action_id, old, new, **values
+        ):
             raise PermissionError(f"Illegal or stale ledger transition {old}->{new}")
 
     async def reconcile(self, user_id: str, action_id: str) -> str:
@@ -88,6 +112,12 @@ class ActionLedger:
         new = outcome.state if outcome.state in {"CONFIRMED", "FAILED"} else "UNKNOWN"
         if new != state:
             evidence = {} if find_forbidden_keys(outcome.evidence) else outcome.evidence
-            await self.move(user_id, action_id, state, new, evidence=evidence,
-                            external_reference=outcome.external_reference)
+            await self.move(
+                user_id,
+                action_id,
+                state,
+                new,
+                evidence=evidence,
+                external_reference=outcome.external_reference,
+            )
         return new  # UNKNOWN means: user intervention, no automatic retry

@@ -154,8 +154,11 @@ def test_invalid_status_and_negative_amount_rejected(tmp_path: Path) -> None:
         async with factory() as session:
             session.add(
                 m.BrowserProfile(
-                    user_id=USER_A, device_id="device-0001", label="L",
-                    site_domain="example.com", status="hacked",
+                    user_id=USER_A,
+                    device_id="device-0001",
+                    label="L",
+                    site_domain="example.com",
+                    status="hacked",
                 )
             )
             with pytest.raises(IntegrityError):

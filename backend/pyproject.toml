@@ -9,7 +9,11 @@ select = ["E", "F", "W", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 # Generated migrations may import helpers they do not use.
-"migrations/versions/*.py" = ["F401"]
+# Applied revisions are kept byte-stable: long SQL strings are not wrapped.
+"migrations/versions/*.py" = ["F401", "E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Query", "fastapi.Depends", "fastapi.Header", "fastapi.Path", "fastapi.Body"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]

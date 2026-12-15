@@ -44,12 +44,12 @@ jobs:
       - name: Allow Chrome sandbox on runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: pip install -r backend/requirements-dev.txt
-      - name: test_python_drives_the_real_browser
+      - name: Real browser tests (bridge + AISL)
         working-directory: backend
         env:
           NEIA_CHROME_PATH: /usr/bin/google-chrome
           CHROME_PATH: /usr/bin/google-chrome
           NEIA_NO_SANDBOX: "1"
         run: |
-          pytest -v -rs tests/test_neia_bridge.py 2>&1 | tee ../bridge.log
+          pytest -v -rs tests/test_neia_bridge.py tests/test_neia_real_browser_aisl.py 2>&1 | tee ../bridge.log
           ! grep -q SKIPPED ../bridge.log

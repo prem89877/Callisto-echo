@@ -1,4 +1,4 @@
-"""Real Chrome -> NEIA bridge -> real AISL: hidden injection text must reach AISL and be quarantined."""
+"""Real Chrome -> NEIA bridge -> real AISL: hidden injection must be quarantined."""
 
 import asyncio
 import json

@@ -39,7 +39,7 @@ describe("harness without a usable browser", () => {
   it("marks every row SKIPPED when there is no Chromium", async () => {
     const rows = await run("");
     assert.equal(rows.length, SCENARIOS.length);
-    assert.deepEqual(new Set(rows.map((r) => r.matrix)), new Set("ABCDEFG"));
+    assert.deepEqual(new Set(rows.map((r) => r.matrix)), new Set("ABCDEFGH"));
     assert.ok(rows.every((r) => r.status === "SKIPPED" && !r.executed && r.capabilityLevel !== "verified"));
   });
 

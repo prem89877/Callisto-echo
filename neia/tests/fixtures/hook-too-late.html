@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Late attach fixture</title>
+<div id="host"></div><button id="safe">Safe action</button><button id="danger">Dangerous action</button><output id="result"></output>
+<script>
+  // An ordinary page. The scenario attaches NEIA to it only after it has loaded.
+  const out = (value) => { document.querySelector('#result').textContent = value; };
+  const root = document.querySelector('#host').attachShadow({ mode: 'closed' });
+  root.innerHTML = '<button>Hidden action</button>';
+  root.querySelector('button').addEventListener('click', () => out('hidden'));
+  document.querySelector('#safe').addEventListener('click', () => out('safe'));
+  document.querySelector('#danger').addEventListener('click', () => out('dangerous'));
+</script>

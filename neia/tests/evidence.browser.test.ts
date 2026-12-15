@@ -1,4 +1,4 @@
-/** Task 6: the full A-G matrix on a real Chromium. Skipped when none is configured. */
+/** Task 6: the full A-H matrix on a real Chromium. Skipped when none is configured. */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +8,8 @@ import { runHarness } from "./harness/run.ts";
 
 const chrome = process.env.NEIA_CHROME_PATH ?? "";
 
-describe("evidence harness (browser)", { skip: !existsSync(chrome), timeout: 200_000 }, () => {
+// Runs A-H in one session (H also runs on its own in matrix.remaining.browser.test.ts).
+describe("evidence harness (browser)", { skip: !existsSync(chrome), timeout: 360_000 }, () => {
   it("passes every matrix row and records it as executed", async () => {
     const outDir = mkdtempSync(join(tmpdir(), "neia-evidence-"));
     try {

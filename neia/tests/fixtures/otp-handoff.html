@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>NEIA OTP handoff fixture</title>
+<!-- Synthetic page, no real provider. Any 6-digit code typed by a trusted (real) input event is accepted.
+     The page logs event kinds only, never typed values, and never echoes the code. -->
+<h1>Account verification</h1>
+<form id="otp-form" autocomplete="off">
+  <label for="otp">Verification code</label>
+  <input id="otp" name="otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6" style="width:160px">
+  <button type="submit" id="verify">Verify code</button>
+  <span id="msg" role="status"></span>
+</form>
+<p><label for="note">Note</label> <input id="note"></p>
+<button type="button" id="dash">Open dashboard</button>
+<p id="out" role="status"></p>
+<script>
+window.__log = [];
+window.__verified = false;
+const log = (entry) => window.__log.push(entry);
+const $ = (id) => document.getElementById(id);
+document.addEventListener("input", (e) => log("input:" + e.target.id));
+document.addEventListener("focusin", (e) => log("focus:" + (e.target.id || e.target.tagName)));
+document.addEventListener("keydown", (e) => log("key:" + (e.key.length > 1 ? e.key : "char")));
+$("dash").addEventListener("click", (e) => {
+  log("click:dash:" + (e.isTrusted ? "trusted" : "synthetic"));
+  $("out").textContent = "Dashboard opened";
+});
+$("otp-form").addEventListener("submit", (e) => {
+  e.preventDefault(); // never a GET submit: the code must not reach the URL
+  if (!e.isTrusted) return void log("submit:untrusted");
+  if (/^\d{6}$/.test($("otp").value)) {
+    log("submit:accepted");
+    window.__verified = true;
+    $("otp-form").remove(); // the challenge is gone from the page
+    $("out").textContent = "Verified";
+  } else {
+    log("submit:rejected");
+    $("msg").textContent = "Wrong code";
+  }
+});
+</script>

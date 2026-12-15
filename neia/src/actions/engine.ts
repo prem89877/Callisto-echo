@@ -7,7 +7,7 @@ import type { ApprovalPort } from "../agent/ports.ts";
 import type { CdpConnection } from "../cdp/connection.ts";
 import type { ContextEngine } from "../context/engine.ts";
 import type { ContextIR, IRElement } from "../context/ir.ts";
-import { locateElement } from "../context/visual.ts";
+import { isFresh, locateElement } from "../context/visual.ts";
 import { redactUrl } from "../errors.ts";
 import { detectChallenges, inspectFamily, type ChallengeKind } from "../infra/challenge.ts";
 import type { DownloadGuard } from "../infra/downloads.ts";
@@ -23,7 +23,8 @@ import { isConsequential, isSensitiveField, navigationProblem } from "./policy.t
 import { call, FACTS, FOCUS, GROUP, HAS_TEXT, resolveObject, SELECT, type Facts } from "./probe.ts";
 import { classify, mayRetry, securityClassOf, STRATEGIES } from "./recovery.ts";
 import {
-  describeElement, identityConfidence, matches, resolveQuery, sameIdentity, type ResolvedBy,
+  describeElement, identityConfidence, matches, resolveQuery, sameIdentity, toCandidate,
+  type ResolvedBy,
 } from "./resolve.ts";
 import {
   ACTION_VERSION, ActionFailure, emptyEvidence, type ActionRequest, type ActionResult,
@@ -476,9 +477,13 @@ export class ActionEngine {
     const { targetId, kind } = request;
     // Before INSPECT: a challenge page may no longer contain the target at all.
     if (kind !== "scroll") await this.assertNoChallenge(request);
+    this.assertScreenshotCurrent(request);
     let found = await this.inspect(targetId, target, result);
     const { element } = found;
     result.elementId = element.id;
+    if (request.visualEvidence && request.visualEvidence.elementId !== element.id) {
+      throw new ActionFailure("stale_reference", "The screenshot shows a different element; take a new one");
+    }
     result.identity = identityConfidence(
       element, found.ir, found.how, "query" in target ? target.query : undefined,
     );
@@ -489,6 +494,8 @@ export class ActionEngine {
       kind, [element.name, element.description ?? ""], facts, key,
     );
 
+    this.assertHookTrusted(found.ir, element, result.consequential);
+    this.assertLabelMatchesText(found.ir, element);
     if (result.identity.level === "low") {
       throw new ActionFailure("low_confidence", result.identity.reasons.join("; "));
     }
@@ -618,6 +625,39 @@ export class ActionEngine {
     else if (!effect || result.consequential) result.state = "uncertain";
     // An expectation that already held before the action proves nothing.
     else result.state = "completed";
+  }
+
+  /** A screenshot is only evidence for the document and moment it was taken in. */
+  private assertScreenshotCurrent(request: ActionRequest): void {
+    const evidence = request.visualEvidence;
+    if (evidence && !isFresh(evidence, this.targets.frames)) {
+      throw new ActionFailure("stale_reference",
+        "The screenshot is stale (the document changed or it is too old); take a new one");
+    }
+  }
+
+  /**
+   * Where the hook was replaced or arrived after the document, closed shadow content cannot be
+   * trusted to be complete. Refuse what depends on it and every consequential action there.
+   */
+  private assertHookTrusted(ir: ContextIR, element: IRElement, consequential: boolean): void {
+    const injection = ir.frames?.find((f) => f.frameId === element.frameId)?.injection;
+    if (injection !== "tampered" && injection !== "after_load") return;
+    if (consequential || element.inClosedShadow || element.shadowHosts.length > 0) {
+      throw new ActionFailure("injection_failed",
+        `The page instrumentation is ${injection}; this action is refused`);
+    }
+  }
+
+  /** The accessible name is what NEIA matched on; if the visible text disagrees, ask first. */
+  private assertLabelMatchesText(ir: ContextIR, element: IRElement): void {
+    const mismatch = ir.warnings?.some(
+      (w) => w.code === "label_text_mismatch" && w.elementId === element.id);
+    if (mismatch) {
+      throw new ActionFailure("dom_ax_mismatch",
+        "The visible text and the accessible name differ; confirm which control is meant",
+        [toCandidate(element)]);
+    }
   }
 
   private async approve(

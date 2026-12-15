@@ -93,13 +93,20 @@ Codes: `neia/contracts/action-result.schema.json`. Strategies: `actions/recovery
 |---|---|---|
 | Transient, before input | occluded, not_interactable, element_not_found, timeout, frame_detached, incomplete_context, oopif_unavailable, cdp_failed | one re-inspection and retry |
 | After input | verification_failed, timeout, navigation_failed | retry only fill, select, navigate, wait; never if consequential |
-| Meaning changed | ambiguous_target, stale_reference, layout_changed, low_confidence | clarify |
+| Meaning changed | ambiguous_target, stale_reference, layout_changed, low_confidence, dom_ax_mismatch | clarify |
 | Policy | approval_*, sensitive_field, navigation_blocked, duplicate_request | no retry |
 | Environment | unexpected_dialog, shadow_not_inspectable, injection_failed | human |
 
-`click_failed`, `network_failed`, `dom_ax_mismatch` and `interception_failed` are reserved: today
-click errors surface as `cdp_failed` / `timeout`, network failures as evidence or
-`navigation_failed`, and DOM/AX mismatch lowers confidence.
+`click_failed`, `network_failed` and `interception_failed` are reserved: today
+click errors surface as `cdp_failed` / `timeout` and network failures as evidence or
+`navigation_failed`.
+
+`dom_ax_mismatch` is raised when the element carries a `label_text_mismatch` warning (visible text
+and accessible name disagree); nothing is dispatched and the caller must clarify.
+`injection_failed` is also raised for consequential actions, and for anything inside a closed
+shadow root, in a frame whose hook is `tampered` or `after_load`.
+A request may carry `visualEvidence`; a screenshot of an older document, older than 2 s, or of a
+different element is refused with `stale_reference` before dispatch.
 
 ## Observation
 - Mutations: one observer per action on the target's root and document, then disconnected.

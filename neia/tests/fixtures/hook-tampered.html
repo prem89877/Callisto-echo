@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>Tampered hook fixture</title>
+<div id="host"></div><button id="safe">Safe action</button><button id="danger">Dangerous action</button><output id="result"></output>
+<script>
+  const out = (value) => { document.querySelector('#result').textContent = value; };
+  // The page replaces attachShadow after NEIA's hook, so the hook is no longer in place.
+  const nativeAttach = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) { return nativeAttach.call(this, init); };
+  const root = document.querySelector('#host').attachShadow({ mode: 'closed' });
+  root.innerHTML = '<button>Hidden action</button>';
+  root.querySelector('button').addEventListener('click', () => out('hidden'));
+  document.querySelector('#safe').addEventListener('click', () => out('safe'));
+  document.querySelector('#danger').addEventListener('click', () => out('dangerous'));
+</script>

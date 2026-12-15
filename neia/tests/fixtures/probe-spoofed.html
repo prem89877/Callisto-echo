@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+<title>NEIA spoofed probe fixture</title>
+<label>Verification code <input id="otp" name="otp" autocomplete="one-time-code"></label>
+<button id="dash">Open dashboard</button>
+<script>
+  // Nothing throws: the page lies to the probe, so an OTP step would look like a clean page.
+  window.__log = [];
+  for (const type of ["click", "keydown", "input"]) {
+    document.addEventListener(type, (event) => window.__log.push(type + ":" + (event.target.id || "")), true);
+  }
+  Document.prototype.querySelectorAll = () => [];
+</script>

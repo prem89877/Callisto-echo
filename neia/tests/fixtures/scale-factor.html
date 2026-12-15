@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Scale factor fixture</title>
+<style>
+  body{margin:0;padding:40px}
+  button{width:220px;height:90px;font-size:20px}
+  output{display:block;height:24px}
+  #zoomed{zoom:1.5}
+  .spacer{height:1400px}
+</style>
+<button id="target">Scaled target</button><output id="result"></output>
+<div id="zoomed"><button id="z">Zoomed target</button></div>
+<div class="spacer"></div>
+<button id="far">Far target</button>
+<script>
+  const out = (value) => { document.querySelector('#result').textContent = value; };
+  document.querySelector('#target').addEventListener('click', () => out('correct-target'));
+  document.querySelector('#z').addEventListener('click', () => out('zoomed-target'));
+  document.querySelector('#far').addEventListener('click', () => out('far-target'));
+</script>

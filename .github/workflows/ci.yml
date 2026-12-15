@@ -39,7 +39,13 @@ jobs:
       - run: pip install -r requirements-dev.txt "mypy==1.20.2"
       - run: ruff check .
       - run: mypy app
-      - run: pytest -q
+      - name: Run pytest -q
+        run: |
+          set -o pipefail
+          pytest -q -rfE 2>&1 | tee pytest.log || {
+            grep -E "^(FAILED|ERROR) " pytest.log | head -9 | sed "s/^/::error::/"
+            exit 1
+          }
         env:
           TEST_POSTGRES_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/rls_test
 

@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+<title>NEIA broken probe fixture</title>
+<div id="host"></div>
+<input id="note" aria-label="Note">
+<button id="dash">Open dashboard</button>
+<script>
+  // A page that breaks the hook and then blocks an API the challenge probe needs.
+  window.__log = [];
+  for (const type of ["click", "keydown", "input"]) {
+    document.addEventListener(type, (event) => window.__log.push(type + ":" + (event.target.id || "")), true);
+  }
+  Element.prototype.attachShadow = function () { throw new TypeError("shadow roots are disabled"); };
+  const blocked = () => { throw new TypeError("this API is disabled on this page"); };
+  Document.prototype.querySelectorAll = blocked;
+  performance.getEntriesByType = blocked;
+</script>

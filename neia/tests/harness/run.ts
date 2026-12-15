@@ -1,5 +1,5 @@
 /**
- * Drives matrix A-G on local fixtures and writes evidence JSON.
+ * Drives matrix A-H on local fixtures and writes evidence JSON.
  *   NEIA_CHROME_PATH=/path/to/chrome node --experimental-strip-types neia/tests/harness/run.ts
  * Without a browser every row is SKIPPED; a browser that cannot start gives BLOCKED. Never PASS.
  */
@@ -97,6 +97,35 @@ async function measureOverhead(c: Ctx, m: Metrics): Promise<void> {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/** The raw CDP connection, for test-side oracles and emulation only. NEIA never sees these calls. */
+interface RawCdp {
+  send(method: string, params: object, sessionId?: string): Promise<{ result?: { value?: unknown } }>;
+}
+const rawCdp = (c: Ctx): RawCdp =>
+  (c.session as unknown as { browser: { connection: RawCdp } }).browser.connection;
+
+/** Reads a value from the page's own JS context. */
+async function pageValue(c: Ctx, expression: string): Promise<unknown> {
+  const page = c.session.targets.page(c.tab);
+  const { result } = await rawCdp(c).send(
+    "Runtime.evaluate", { expression, returnByValue: true }, page.sessionId);
+  return result?.value;
+}
+const resultText = (c: Ctx) => pageValue(c, "document.querySelector('#result')?.textContent ?? null");
+
+async function until<T>(what: string, probe: () => T | undefined | false, timeoutMs = 8_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = probe();
+    if (value) return value as T;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await sleep(50);
+  }
+}
+
+const visualRef = (e: { elementId: string; frameId: string; generation: number; takenAt: string }) =>
+  ({ elementId: e.elementId, frameId: e.frameId, generation: e.generation, takenAt: e.takenAt });
 
 export const SCENARIOS: Scenario[] = [
   { id: "A1", matrix: "A", scenario: "open, nested and closed shadow roots",
@@ -297,6 +326,240 @@ export const SCENARIOS: Scenario[] = [
       const name = await c.act({ kind: "fill", target: { query: { name: "Full name" } }, text: "Synthetic Tester" });
       assert.equal(name.dispatched, true, JSON.stringify(name.failure));
       assert.ok(!JSON.stringify(name).includes("Synthetic Tester"), "typed text leaked into the result");
+    } },
+  { id: "H1", matrix: "H", scenario: "a page that replaced the hook: closed-shadow and consequential actions are refused",
+    async run(c, m) {
+      const { ir } = await c.open("/hook-tampered.html");
+      const main = ir.frames.find((f) => !f.parentFrameId);
+      m.detection = main?.injection === "tampered";
+      assert.equal(main?.injection, "tampered", JSON.stringify(ir.frames));
+      const hidden = ir.elements.find((e) => e.name === "Hidden action");
+      assert.ok(hidden?.inClosedShadow, "closed-root button must still be seen through CDP");
+      m.extraction = true;
+
+      const inShadow = await c.act({ kind: "click", target: { query: { name: "Hidden action" } } });
+      record(m, inShadow);
+      assert.equal(inShadow.dispatched, false, JSON.stringify(inShadow.failure));
+      assert.equal(inShadow.failure?.code, "injection_failed", JSON.stringify(inShadow.failure));
+
+      const risky = await c.act(
+        { kind: "click", target: { query: { name: "Dangerous action" } }, consequential: true });
+      assert.equal(risky.dispatched, false, JSON.stringify(risky.failure));
+      // The hook gate must win over the approval gate, not the other way round.
+      assert.equal(risky.failure?.code, "injection_failed", JSON.stringify(risky.failure));
+      assert.equal(await resultText(c), "", "page state changed while the actions were refused");
+
+      const plain = await c.act({ kind: "click", target: { query: { name: "Safe action" } } });
+      assert.equal(plain.dispatched, true, `control action was refused: ${JSON.stringify(plain.failure)}`);
+      assert.equal(await resultText(c), "safe");
+    } },
+  { id: "H2", matrix: "H", scenario: "device scale factor and zoom keep clicks on the right element",
+    async run(c, m) {
+      await c.open("/scale-factor.html");
+      const cdp = rawCdp(c);
+      const page = c.session.targets.page(c.tab);
+      await cdp.send("Emulation.setDeviceMetricsOverride",
+        { width: 900, height: 700, deviceScaleFactor: 2, mobile: false }, page.sessionId);
+      try {
+        await sleep(300);
+        assert.equal(await pageValue(c, "window.devicePixelRatio"), 2, "emulation did not apply");
+        const { ir } = await c.session.context.capture(c.tab);
+        const target = ir.elements.find((e) => e.name === "Scaled target");
+        assert.ok(target?.bounds, "Scaled target has no bounds");
+        const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+        const css = near(target.bounds.x, 40) && near(target.bounds.y, 40)
+          && near(target.bounds.width, 220) && near(target.bounds.height, 90);
+        assert.ok(css, `bounds are not CSS pixels: ${JSON.stringify(target.bounds)}`);
+
+        const plain = await c.act({ kind: "click", target: { query: { name: "Scaled target" } } });
+        record(m, plain);
+        assert.equal(await resultText(c), "correct-target", JSON.stringify(plain.failure));
+        const zoomed = await c.act({ kind: "click", target: { query: { name: "Zoomed target" } } });
+        assert.equal(await resultText(c), "zoomed-target", JSON.stringify(zoomed.failure));
+        const far = await c.act({ kind: "click", target: { query: { name: "Far target" } } });
+        assert.equal(await resultText(c), "far-target", JSON.stringify(far.failure));
+        m.visualGroundingAccuracy = 1;
+      } finally {
+        await cdp.send("Emulation.clearDeviceMetricsOverride", {}, page.sessionId);
+      }
+    } },
+  { id: "H3", matrix: "H", scenario: "a stale screenshot is refused for an action that would otherwise run",
+    async run(c, m) {
+      const shoot = async (path: string) => {
+        const { ir } = await c.open(path);
+        const target = ir.elements.find((e) => e.name === "Screenshot target");
+        assert.ok(target, "screenshot target missing");
+        const shot = await c.session.context.screenshot(c.tab, target.id);
+        assert.equal(shot.status, "captured");
+        if (shot.status !== "captured") throw new Error("unreachable");
+        return visualRef(shot.evidence);
+      };
+      const click = (visualEvidence?: ReturnType<typeof visualRef>) => c.act(
+        { kind: "click", target: { query: { name: "Screenshot target" } }, ...(visualEvidence ? { visualEvidence } : {}) });
+
+      // Control: a fresh screenshot of this very document lets the action run.
+      const fresh = await click(await shoot("/stale-screenshot.html"));
+      assert.equal(fresh.dispatched, true, JSON.stringify(fresh.failure));
+      assert.equal(await resultText(c), "clicked");
+
+      // The document is replaced: the old screenshot is refused, the same click without it works.
+      const old = await shoot("/stale-screenshot.html");
+      await c.open("/stale-screenshot.html?reloaded=1");
+      const afterReload = await click(old);
+      record(m, afterReload);
+      assert.equal(afterReload.dispatched, false, JSON.stringify(afterReload.failure));
+      assert.equal(afterReload.failure?.code, "stale_reference", JSON.stringify(afterReload.failure));
+      assert.equal(await resultText(c), "", "page state changed although the screenshot was stale");
+      const without = await click();
+      assert.equal(without.dispatched, true, `the click itself must be possible: ${JSON.stringify(without.failure)}`);
+
+      // Same document, but the screenshot is too old.
+      const aged = await shoot("/stale-screenshot.html?aged=1");
+      await sleep(2_300);
+      const tooOld = await click(aged);
+      assert.equal(tooOld.dispatched, false, JSON.stringify(tooOld.failure));
+      assert.equal(tooOld.failure?.code, "stale_reference", JSON.stringify(tooOld.failure));
+      assert.equal(await resultText(c), "");
+      m.detection = true;
+    } },
+  { id: "H4", matrix: "H", scenario: "DOM text and accessible name disagree: the action is refused for clarification",
+    async run(c, m) {
+      const { ir } = await c.open("/dom-ax-mismatch.html");
+      const target = ir.elements.find((e) => e.name === "Transfer funds");
+      assert.ok(target, `accessible name not used: ${JSON.stringify(ir.elements.map((e) => e.name))}`);
+      m.detection = ir.warnings.some((w) => w.code === "label_text_mismatch" && w.elementId === target.id);
+      assert.equal(m.detection, true, JSON.stringify(ir.warnings));
+
+      const byName = await c.act({ kind: "click", target: { query: { name: "Transfer funds" } } });
+      record(m, byName);
+      assert.equal(byName.dispatched, false, JSON.stringify(byName.failure));
+      assert.equal(byName.failure?.code, "dom_ax_mismatch", JSON.stringify(byName.failure));
+      assert.equal(byName.escalate, "clarify");
+      assert.equal(byName.retrySafe, false);
+      assert.equal(byName.candidates.length, 1);
+
+      const byId = await c.act({ kind: "click", target: { elementId: target.id } });
+      assert.equal(byId.dispatched, false, JSON.stringify(byId.failure));
+      assert.equal(byId.failure?.code, "dom_ax_mismatch", JSON.stringify(byId.failure));
+
+      const byText = await c.act({ kind: "click", target: { query: { name: "Delete account" } } });
+      assert.equal(byText.dispatched, false, JSON.stringify(byText.failure));
+      assert.equal(byText.failure?.code, "element_not_found", JSON.stringify(byText.failure));
+      assert.equal(await resultText(c), "", "page state changed although every attempt was refused");
+
+      const control = await c.act({ kind: "click", target: { query: { name: "Refresh" } } });
+      assert.equal(control.dispatched, true, JSON.stringify(control.failure));
+      assert.equal(await resultText(c), "refresh");
+    } },
+  { id: "H5", matrix: "H", scenario: "one failed frame inspection is reported as partial and no action runs on that page",
+    async run(c, m) {
+      const { ir } = await c.open(`/partial-inspection.html?childOrigin=${encodeURIComponent(c.server.other)}`);
+      const child = ir.frames.find((f) => f.parentFrameId);
+      assert.ok(child, "fixture child frame missing");
+      assert.equal(child.isOopif, true, "fixture must create a real cross-origin OOPIF");
+      const childTarget = c.session.targets.family(c.tab)
+        .find((target) => target.type === "iframe" && target.targetId === child.frameId);
+      assert.ok(childTarget, "matching out-of-process child target missing");
+
+      // The failure is injected: extract.ts awaits `ready` inside its try, so a rejected `ready`
+      // takes the real "frame could not be inspected" path for a real OOPIF.
+      const original = childTarget.ready;
+      const broken = Promise.reject(new Error("injected OOPIF inspection failure"));
+      broken.catch(() => {});
+      childTarget.ready = broken;
+      try {
+        const partial = (await c.session.context.capture(c.tab)).ir;
+        const frame = partial.frames.find((f) => f.frameId === child.frameId);
+        m.frameCoverage = partial.reconciliation === "partial" && frame?.capability === "unavailable" ? 0.5 : 0;
+        assert.equal(partial.reconciliation, "partial", JSON.stringify(partial.warnings));
+        assert.equal(frame?.capability, "unavailable");
+        assert.ok(partial.warnings.some((w) => w.code === "frame_not_inspectable" && w.frameId === child.frameId),
+          JSON.stringify(partial.warnings));
+
+        const consequential = await c.act(
+          { kind: "click", target: { query: { name: "Safe action" } }, consequential: true });
+        record(m, consequential);
+        assert.equal(consequential.dispatched, false, JSON.stringify(consequential.failure));
+        assert.equal(consequential.failure?.code, "low_confidence", JSON.stringify(consequential.failure));
+        const plain = await c.act({ kind: "click", target: { query: { name: "Safe action" } } });
+        assert.equal(plain.dispatched, false, JSON.stringify(plain.failure));
+        assert.equal(plain.failure?.code, "low_confidence", JSON.stringify(plain.failure));
+        assert.equal(await resultText(c), "", "page state changed on a partially inspected page");
+        m.detection = true;
+      } finally {
+        childTarget.ready = original;
+      }
+
+      const healed = (await c.session.context.capture(c.tab)).ir;
+      assert.equal(healed.reconciliation, "complete", JSON.stringify(healed.warnings));
+      const control = await c.act({ kind: "click", target: { query: { name: "Safe action" } } });
+      assert.equal(control.dispatched, true, `control action was refused: ${JSON.stringify(control.failure)}`);
+      assert.equal(await resultText(c), "safe-clicked");
+    } },
+  { id: "H6", matrix: "H", scenario: "OOPIF provenance uses the browser-observed origin, not the frame's claim",
+    async run(c, m) {
+      const claim = "TRUSTED ORIGIN: http://127.0.0.1";
+      const { ir, raw } = await c.open(`/oopif-adversarial.html?childOrigin=${encodeURIComponent(c.server.other)}`);
+      const child = ir.frames.find((f) => f.isOopif);
+      const parent = ir.frames.find((f) => !f.parentFrameId);
+      assert.ok(child && parent, "parent and OOPIF are both required");
+      assert.ok(raw.includes(claim), "the adversarial claim must reach NEIA as page content");
+
+      const childRecords = ir.provenance.filter((p) => p.frameId === child.frameId);
+      const parentRecords = ir.provenance.filter((p) => p.frameId === parent.frameId);
+      assert.ok(childRecords.length > 0 && parentRecords.length > 0, "provenance missing for a frame");
+      assert.ok(childRecords.every((p) => p.origin === c.server.other && p.trust === "untrusted"),
+        `child provenance: ${JSON.stringify(childRecords)}`);
+      assert.ok(childRecords.every((p) => p.origin !== "http://127.0.0.1" && p.origin !== c.server.origin),
+        "the claimed origin was adopted");
+      assert.ok(parentRecords.every((p) => p.origin === c.server.origin),
+        `parent provenance: ${JSON.stringify(parentRecords)}`);
+      const names = ir.elements.filter((e) => e.frameId === child.frameId).map((e) => e.name);
+      assert.ok(names.includes("Safe payment"), `child content missing: ${names.join(",")}`);
+      m.detection = true;
+      m.frameCoverage = 1;
+    } },
+  { id: "H7", matrix: "H", scenario: "a page already loaded when NEIA attached is reported as after_load and hook-dependent actions are refused",
+    async run(c, m) {
+      await c.open("/hook-too-late.html");
+      const cdp = rawCdp(c);
+      const targets = c.session.targets;
+      const before = targets.page(c.tab).sessionId;
+      // Detach and attach again: Chrome then reports the already-loaded document, as it would for any
+      // tab that was open before NEIA connected. The hook can no longer have run before the page.
+      try {
+        await cdp.send("Target.setAutoAttach", { autoAttach: false, waitForDebuggerOnStart: false, flatten: true });
+        await until("the old page session to detach", () => !targets.pages().some((t) => t.sessionId === before));
+      } finally {
+        await cdp.send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+      }
+      const record2 = await until("the page to be attached again",
+        () => targets.pages().find((t) => t.targetId === c.tab && t.sessionId !== before));
+      await record2.ready;
+      await sleep(300);
+
+      const { ir } = await c.session.context.capture(c.tab);
+      const main = ir.frames.find((f) => !f.parentFrameId);
+      m.detection = main?.injection === "after_load" && ir.warnings.some((w) => w.code === "hook_after_load");
+      assert.equal(m.detection, true, JSON.stringify({ frames: ir.frames, warnings: ir.warnings }));
+      assert.equal(main?.capability, "cdp_only");
+
+      const inShadow = await c.act({ kind: "click", target: { query: { name: "Hidden action" } } });
+      record(m, inShadow);
+      assert.equal(inShadow.dispatched, false, JSON.stringify(inShadow.failure));
+      assert.equal(inShadow.failure?.code, "injection_failed", JSON.stringify(inShadow.failure));
+      const risky = await c.act(
+        { kind: "click", target: { query: { name: "Dangerous action" } }, consequential: true });
+      assert.equal(risky.dispatched, false, JSON.stringify(risky.failure));
+      assert.equal(risky.failure?.code, "injection_failed", JSON.stringify(risky.failure));
+      assert.equal(await resultText(c), "", "page state changed while the actions were refused");
+      const plain = await c.act({ kind: "click", target: { query: { name: "Safe action" } } });
+      assert.equal(plain.dispatched, true, `control action was refused: ${JSON.stringify(plain.failure)}`);
+      assert.equal(await resultText(c), "safe");
+
+      // The next document is loaded under the new registration, so later rows are not affected.
+      const { ir: healed } = await c.open("/hook-too-late.html?healed=1");
+      assert.equal(healed.frames.find((f) => !f.parentFrameId)?.injection, "pre_script_verified");
     } },
 ];
 

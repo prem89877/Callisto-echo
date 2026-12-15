@@ -43,16 +43,18 @@ NEIA ka apna koi migration ya test-user test is checklist mein nahi hai.
 - [x] `alembic current` = `0024 (head)` (15 Dec 2026, read-only check, koi migration nahi chalayi)
 - [x] Part 3 dobara verify (15 Dec 2026, Termux, read-only): local `alembic heads` = `0024 (head)`, Supabase staging `alembic current` = `0024 (head)`; koi migration nahi chalayi. Part 3 mein aur koi test nahi hai.
 
-## Part 4: Chromium aur real Chrome tests (baaki)
-Termux mein abhi Chromium nahi mila.
-- [ ] Chromium suites: `node --experimental-strip-types --test neia/tests/*.browser.test.ts neia/tests/browser.test.ts`
-- [ ] `test_python_drives_the_real_browser` (Chrome chahiye; handlers ke saath update hua hai, chala nahi)
-- [ ] Same-origin iframe, cross-origin iframe (OOPIF) aur closed shadow ke text par sahi `frameId` + `origin`
-- [ ] `<iframe sandbox>`, `data:` iframe → `origin: "null"` + `opaque-origin` taint
-- [ ] `about:blank` / `srcdoc` iframe → parent ka inherited origin
-- [ ] `Page.createIsolatedWorld` har frame par chalta hai (fail hua to sab opaque dikhega)
-- [ ] Hidden prompt-injection text `raw_content` mein aata hai aur AISL use scan karta hai
-- [ ] Capture latency: har frame par 2 extra CDP calls
+## Part 4: Chromium aur real Chrome tests (DONE, GitHub CI par)
+Termux (Android) par Chromium crash karta hai (`SIGTRAP`), isliye ye tests GitHub Actions `NEIA browser tests`
+(`.github/workflows/neia-browser.yml`, ubuntu-latest, stock Google Chrome) mein chalte hain. Workflow `# SKIP` ya
+`SKIPPED` aane par fail hota hai, isliye green ka matlab tests sach mein chale (15 Dec 2026).
+- [x] Chromium suites: `node --experimental-strip-types --test neia/tests/*.browser.test.ts neia/tests/browser.test.ts` (CI job `chromium-suites`, green, 0 skip)
+- [x] `test_python_drives_the_real_browser` (CI job `python-real-browser`, green, 0 skip)
+- [x] Same-origin iframe, cross-origin iframe (OOPIF) aur closed shadow ke text par sahi `frameId` + `origin` (`neia/tests/provenance.browser.test.ts`)
+- [x] `<iframe sandbox>`, `data:` iframe -> `origin: "null"` + `opaque-origin` taint (`provenance.browser.test.ts`)
+- [x] `about:blank` / `srcdoc` iframe -> parent ka inherited origin (`provenance.browser.test.ts`)
+- [x] `Page.createIsolatedWorld` har frame par chalta hai (`provenance.browser.test.ts`: calls >= frames, har frame ka provenance record)
+- [x] Hidden prompt-injection text (`display:none`, `opacity:0`) `raw_content` mein aata hai aur real AISL use QUARANTINE karta hai (`provenance.browser.test.ts` + `backend/tests/test_neia_real_browser_aisl.py`)
+- [x] Capture latency: har frame par 2 extra CDP calls (isolated world + origin read) gine gaye; exact count CI log mein `# frames=... createIsolatedWorld=... originReads=... lastCaptureMs=...` line mein dikhta hai. Test sirf `>= frames` aur capture < 15 s check karta hai, koi tight latency budget nahi.
 
 ## Integration (abhi baaki)
 - [ ] Real CIMS `capability_handler` register karo (provider review records ke saath)
@@ -61,12 +63,28 @@ Termux mein abhi Chromium nahi mila.
 - [ ] App mein `NEIABridge` ko handlers ke saath construct karo (abhi koi production caller nahi hai)
 - [ ] Production env mein dono dev flags set nahi hain
 
-## Pending code (is round mein shuru nahi kiya)
-- [ ] Task 3: human handoff ka real implementation
-- [ ] Task 4: CAPTCHA detection, download blocking, CSP reporting
-- [ ] Task 5: redaction coverage (jsDialog, network evidence, bridge logs), audit, failure-class mapping
-- [ ] Task 6: test evidence schema, Chromium runner, fixtures
-- [ ] Prompt 5/5 shuru nahi karna jab tak upar ke gates band na hon
+## Prompt 4 tasks 3-6 (code maujood hai; 15 Dec 2026 dobara chalaya)
+Purani "Pending code" list stale thi: code `neia/src/infra/*`, `neia/tests/*` mein pehle se hai (`docs/neia/PROMPT4_REPORT.md`).
+Termux par non-browser tests: 145 passed, 0 failed, 0 skipped (`handoff`, `handoff.wiring`, `humanstep`, `blocking`, `redaction`, `evidence`, `security`, `bridge`).
+Browser tests GitHub CI par green (`blocking`, `evidence`, `session-audit`, `enforcement`, `actions`, `context`, `browser`).
+- [x] Task 3: human handoff (state machine, gate, auto-start, CIMS-driven start) - unit/wiring/humanstep tests pass
+- [x] Task 4: CAPTCHA detection, download blocking (`blocking.browser.test.ts`, CI green); CSP/probe failure sirf fake CDP se test hua
+- [x] Task 5: redaction (`redaction.test.ts`) aur session audit (`session-audit.browser.test.ts`, CI green)
+- [x] Task 6: test evidence schema, Chromium runner aur fixtures (`evidence.browser.test.ts` matrix harness, CI green)
+- [ ] Real handoff end-to-end (block -> user acts -> complete -> resume) kisi local CAPTCHA/OTP-style page par: abhi nahi chala
+      Naya test: `neia/tests/handoff.e2e.browser.test.ts` (fixture: `neia/tests/fixtures/otp-handoff.html`, CI job `chromium-suites` ke glob mein apne aap aata hai)
+      - `blocks, hands off, lets the user enter the OTP, resumes on a fresh inspection`
+      - `denies and never resumes when the user does not finish before the timeout`
+      - `denies and never resumes when the handoff is cancelled`
+      - `the typed code is in no audit event, notice, action result or capture`
+      (Tick tab hoga jab CI green dikhe; abhi sirf sandbox Chromium 131 par chala, stock Chrome par CI baaki)
+- [ ] Matrix ki baaki rows: hook-too-late, scale factor, stale screenshot, DOM/accessibility mismatch, partial inspection failure, OOPIF adversarial: CI par abhi chalani hain
+      Browser test: `neia/tests/matrix.remaining.browser.test.ts` (scenarios H1-H7 in `neia/tests/harness/run.ts`; H1 tampered hook, H7 page already loaded at attach, H2 scale/zoom, H3 stale screenshot, H4 DOM/AX mismatch, H5 partial inspection, H6 OOPIF provenance)
+      Unit test (fake CDP, local pass): `neia/tests/gates.unit.test.ts`
+      Fixtures: `hook-tampered.html`, `hook-too-late.html`, `scale-factor.html`, `stale-screenshot.html`, `dom-ax-mismatch.html`, `partial-inspection.html`, `partial-inspection-child.html`, `oopif-adversarial.html`, `oopif-adversarial-child.html`
+      Product gates added: `dom_ax_mismatch`, `injection_failed` for tampered/after_load frames, `visualEvidence` freshness (`stale_reference`) in `neia/src/actions/engine.ts`
+- [ ] Aisa real page jo probe ko fail kare (abhi sirf fake CDP)
+- [ ] Prompt 5/5 shuru nahi karna jab tak upar ke gates aur Integration ke gates band na hon
 
 ## Known limitations
 - `visible_text` DOM text node hai; hidden text bhi shamil ho sakta hai.

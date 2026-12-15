@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Partial inspection fixture</title>
+<button id="safe">Safe action</button><output id="result"></output>
+<iframe id="restricted" style="width:320px;height:120px"></iframe>
+<script>
+  document.querySelector('#safe').addEventListener('click', () => { document.querySelector('#result').textContent = 'safe-clicked'; });
+  // Use the harness's localhost alias so Chrome creates a real cross-origin OOPIF.
+  const childOrigin = new URLSearchParams(location.search).get('childOrigin');
+  document.querySelector('#restricted').src = `${childOrigin}/partial-inspection-child.html`;
+</script>

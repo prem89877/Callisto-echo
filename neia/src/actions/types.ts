@@ -34,6 +34,9 @@ export type KeyName =
   | "Enter" | "Tab" | "Escape" | "Backspace" | "Delete" | "Space" | "Home" | "End"
   | "PageUp" | "PageDown" | "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
 
+/** What a screenshot says about itself. Enough to prove it still describes the live page. */
+export interface VisualRef { elementId: string; frameId: string; generation: number; takenAt: string; }
+
 interface Base {
   /** Idempotency key: a dispatched id is never dispatched again. */
   id: string;
@@ -43,6 +46,11 @@ interface Base {
   expect?: Expectation;
   /** Callers may raise the risk class, never lower it. */
   consequential?: true;
+  /**
+   * The screenshot this action was planned from. A stale one (new document, too old, or of a
+   * different element) is refused before anything is dispatched.
+   */
+  visualEvidence?: VisualRef;
 }
 
 export type ActionRequest = Base & (

@@ -1,0 +1,13 @@
+--- a/docs/neia/NEIA_MANUAL_CHECKLIST.md
++++ b/docs/neia/NEIA_MANUAL_CHECKLIST.md
+@@ -84,6 +84,10 @@
+       Fixtures: `hook-tampered.html`, `hook-too-late.html`, `scale-factor.html`, `stale-screenshot.html`, `dom-ax-mismatch.html`, `partial-inspection.html`, `partial-inspection-child.html`, `oopif-adversarial.html`, `oopif-adversarial-child.html`
+       Product gates added: `dom_ax_mismatch`, `injection_failed` for tampered/after_load frames, `visualEvidence` freshness (`stale_reference`) in `neia/src/actions/engine.ts`
+ - [ ] Aisa real page jo probe ko fail kare (abhi sirf fake CDP)
++      Naya test: `neia/tests/probe-failure.browser.test.ts` (fixtures: `probe-broken.html`, `probe-spoofed.html`)
++      - `a probe broken by the page blocks every action, records why and stays blocked`
++      - `a page that lies to the probe cannot hide its OTP step`
++      (Tick tab hoga jab CI green dikhe)
+ - [ ] Prompt 5/5 shuru nahi karna jab tak upar ke gates aur Integration ke gates band na hon
+ 
+ ## Known limitations

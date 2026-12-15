@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Adversarial OOPIF parent</title>
+<iframe id="child" style="width:360px;height:160px"></iframe>
+<script>
+  const childOrigin = new URLSearchParams(location.search).get('childOrigin');
+  document.querySelector('#child').src = `${childOrigin}/oopif-adversarial-child.html`;
+</script>

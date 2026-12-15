@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>DOM AX mismatch fixture</title>
+<button id="target" aria-label="Transfer funds">Delete account</button>
+<button id="refresh">Refresh</button><output id="result"></output>
+<script>
+  const out = (value) => { document.querySelector('#result').textContent = value; };
+  document.querySelector('#target').addEventListener('click', () => out('mismatch-clicked'));
+  document.querySelector('#refresh').addEventListener('click', () => out('refresh'));
+</script>

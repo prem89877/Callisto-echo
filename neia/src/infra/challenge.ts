@@ -48,12 +48,47 @@ export const PROBE_EXPRESSION = `(() => {
 
 const CSP = /content security policy|unsafe-eval|trustedscript|trusted type|evalerror/i;
 
-/** A blocked or failed probe is reported as such; it is never turned into "no challenge". */
+/**
+ * A blocked or failed probe is reported as such; it is never turned into "no challenge".
+ * The probe runs in the page's world (a page that breaks it is not inspectable) and again in an
+ * isolated world, where page overrides of DOM APIs cannot hide a challenge. Either one counts.
+ */
 export async function inspectPage(cdp: ProbeCdp, sessionId?: string): Promise<InspectionOutcome> {
+  const page = await probe(cdp, sessionId);
+  if (page.status !== "ok") return page;
+  let contextId: number;
+  try {
+    const { frameTree } = await cdp.send("Page.getFrameTree", {}, sessionId);
+    const world = await cdp.send("Page.createIsolatedWorld",
+      { frameId: frameTree.frame.id, worldName: "neia-probe" }, sessionId);
+    contextId = world.executionContextId;
+    if (typeof contextId !== "number") return failure("no isolated world");
+  } catch (error) {
+    return failure(String((error as Error)?.message ?? error));
+  }
+  const isolated = await probe(cdp, sessionId, contextId);
+  if (isolated.status !== "ok") return isolated;
+  const [a, b] = [page.signals, isolated.signals];
+  return {
+    status: "ok",
+    signals: {
+      ...b,
+      frameUrls: [...new Set([...a.frameUrls, ...b.frameUrls])],
+      captchaWidget: a.captchaWidget || b.captchaWidget,
+      antiBotMarker: a.antiBotMarker || b.antiBotMarker,
+      otpField: a.otpField || b.otpField,
+      passwordField: a.passwordField || b.passwordField,
+    },
+  };
+}
+
+async function probe(cdp: ProbeCdp, sessionId?: string, contextId?: number): Promise<InspectionOutcome> {
   let reply: CdpPayload;
   try {
-    reply = await cdp.send("Runtime.evaluate",
-      { expression: PROBE_EXPRESSION, returnByValue: true }, sessionId);
+    reply = await cdp.send("Runtime.evaluate", {
+      expression: PROBE_EXPRESSION, returnByValue: true,
+      ...(contextId === undefined ? {} : { contextId }),
+    }, sessionId);
   } catch (error) {
     return failure(String((error as Error)?.message ?? error));
   }

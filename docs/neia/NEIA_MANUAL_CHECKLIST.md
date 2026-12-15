@@ -71,20 +71,30 @@ Browser tests GitHub CI par green (`blocking`, `evidence`, `session-audit`, `enf
 - [x] Task 4: CAPTCHA detection, download blocking (`blocking.browser.test.ts`, CI green); CSP/probe failure sirf fake CDP se test hua
 - [x] Task 5: redaction (`redaction.test.ts`) aur session audit (`session-audit.browser.test.ts`, CI green)
 - [x] Task 6: test evidence schema, Chromium runner aur fixtures (`evidence.browser.test.ts` matrix harness, CI green)
-- [ ] Real handoff end-to-end (block -> user acts -> complete -> resume) kisi local CAPTCHA/OTP-style page par: abhi nahi chala
+- [x] Real handoff end-to-end (block -> user acts -> complete -> resume) kisi local CAPTCHA/OTP-style page par
+      CI green (15 Dec 2026): run 49469538161, commit c90114b, stock Google Chrome, `pipefail` ke saath. Isse pehle ke green runs bharosemand nahi the: `| tee` test failure chhupa deta tha.
       Naya test: `neia/tests/handoff.e2e.browser.test.ts` (fixture: `neia/tests/fixtures/otp-handoff.html`, CI job `chromium-suites` ke glob mein apne aap aata hai)
       - `blocks, hands off, lets the user enter the OTP, resumes on a fresh inspection`
       - `denies and never resumes when the user does not finish before the timeout`
       - `denies and never resumes when the handoff is cancelled`
       - `the typed code is in no audit event, notice, action result or capture`
-      (Tick tab hoga jab CI green dikhe; abhi sirf sandbox Chromium 131 par chala, stock Chrome par CI baaki)
-- [ ] Matrix ki baaki rows: hook-too-late, scale factor, stale screenshot, DOM/accessibility mismatch, partial inspection failure, OOPIF adversarial: CI par abhi chalani hain
+      (Pehle sandbox Chromium par pre-check hua tha)
+      - [x] Pre-check (15 Dec 2026): Claude sandbox Chromium (Playwright build 1243, stock Chrome nahi), Node 22: saare browser tests 45/45 pass, 0 skip.
+- [x] Matrix ki baaki rows: hook-too-late, scale factor, stale screenshot, DOM/accessibility mismatch, partial inspection failure, OOPIF adversarial
+      CI green (15 Dec 2026): run 49469538161, commit c90114b, stock Google Chrome, `pipefail` ke saath. Isse pehle ke green runs bharosemand nahi the: `| tee` test failure chhupa deta tha.
       Browser test: `neia/tests/matrix.remaining.browser.test.ts` (scenarios H1-H7 in `neia/tests/harness/run.ts`; H1 tampered hook, H7 page already loaded at attach, H2 scale/zoom, H3 stale screenshot, H4 DOM/AX mismatch, H5 partial inspection, H6 OOPIF provenance)
       Unit test (fake CDP, local pass): `neia/tests/gates.unit.test.ts`
       Fixtures: `hook-tampered.html`, `hook-too-late.html`, `scale-factor.html`, `stale-screenshot.html`, `dom-ax-mismatch.html`, `partial-inspection.html`, `partial-inspection-child.html`, `oopif-adversarial.html`, `oopif-adversarial-child.html`
       Product gates added: `dom_ax_mismatch`, `injection_failed` for tampered/after_load frames, `visualEvidence` freshness (`stale_reference`) in `neia/src/actions/engine.ts`
-- [ ] Aisa real page jo probe ko fail kare (abhi sirf fake CDP)
+      - [x] Unit gates (15 Dec 2026, Termux, Node 24.17.0): `gates.unit.test.ts` 11/11 pass
+      - [x] Pre-check (15 Dec 2026, sandbox Chromium): H1-H7 sab PASS.
+- [x] Aisa real page jo probe ko fail kare
+      CI green (15 Dec 2026): run 49469538161, commit c90114b, stock Google Chrome, `pipefail` ke saath. Isse pehle ke green runs bharosemand nahi the: `| tee` test failure chhupa deta tha.
+      Test: `neia/tests/probe-failure.browser.test.ts` (fixtures `probe-broken.html`, `probe-spoofed.html`)
+      - [x] Bug mila aur fix kiya (15 Dec 2026): jhooth bolne wala page OTP field probe se chhupa sakta tha. `challenge.ts.patch` apply kiya (probe ab isolated world mein bhi chalta hai).
+      - [x] Pre-check (sandbox Chromium): fix se pehle spoofed-page test FAIL, fix ke baad dono pass.
 - [ ] Prompt 5/5 shuru nahi karna jab tak upar ke gates aur Integration ke gates band na hon
+- [x] Saare non-browser NEIA tests, fix ke saath (15 Dec 2026, Termux, Node 24.17.0): 197 passed, 0 failed, 0 skipped; `tsc --noEmit` clean
 
 ## Known limitations
 - `visible_text` DOM text node hai; hidden text bhi shamil ho sakta hai.

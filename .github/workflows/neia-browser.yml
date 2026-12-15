@@ -26,6 +26,7 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
           NEIA_NO_SANDBOX: "1"
         run: |
+          set -o pipefail
           node --experimental-strip-types --test \
             neia/tests/*.browser.test.ts neia/tests/browser.test.ts 2>&1 | tee browser.log
           ! grep -q "# SKIP" browser.log
@@ -51,5 +52,6 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
           NEIA_NO_SANDBOX: "1"
         run: |
+          set -o pipefail
           pytest -v -rs tests/test_neia_bridge.py tests/test_neia_real_browser_aisl.py 2>&1 | tee ../bridge.log
           ! grep -q SKIPPED ../bridge.log

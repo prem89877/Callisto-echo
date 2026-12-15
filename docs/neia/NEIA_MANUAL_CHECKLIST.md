@@ -1,104 +1,21 @@
-# NEIA manual checklist (Prompt 4/5)
-
-## Is round mein kya hua
-- [x] Task 1: bridge ke through CIMS / AASF / audit (code + fake tests)
-- [x] Task 2: provenance NEIA → Python → AISL (code + fake tests)
-
-## Part 1: offline automated tests (DONE)
-- [x] Real pytest: `python -m pytest -q backend/tests/test_neia_*.py`
-      (15 Dec 2026, Termux: 112 passed, 1 skipped, 12 subtests passed; skip = browser test, Node 22.6+ aur Chrome chahiye)
-- [x] AISL regression: `python -m pytest -q backend/tests/test_aisl_prompt2_integration.py backend/tests/test_aisl_prompt5_tool_security.py backend/tests/test_aisl_prompt14_resilience_conformance.py`
-      (15 Dec 2026, Termux: 73 passed)
-- [x] Node tests bina browser wale (`neia/tests/*.test.ts`, `*.browser.test.ts` aur `browser.test.ts` chhod kar):
-      15 Dec 2026, Termux, Node 24.17.0: 186 passed, 0 failed, 0 skipped
-
-## Part 2: backend suite aur code checks (DONE; sirf `package-lock.json` sync baaki)
-Full backend suite ke liye sirf throw-away local PostgreSQL use karein.
-- [x] Poora backend test suite, throw-away local PostgreSQL (`TEST_POSTGRES_URL`) ke saath
-      (15 Dec 2026, Termux, Python 3.13): 1644 passed, 2 skipped, 0 failed (13m14s).
-      Skips: `tests/test_neia_bridge.py` (Node 22.6+ aur Chrome chahiye) aur UMCS concurrency test (`UMCS_TEST_DATABASE_URL` set nahi). Test DB baad mein drop kar di.
-- [x] Backend typecheck: `python -m mypy app` mein 2 errors the, dono fix kiye; ab `Success: no issues found in 182 source files`
-  - `backend/app/neia/context_ir.py:51`: `_load` ka `no-any-return`; ab `return cast(dict[str, Any], data)` (import mein `cast` joda)
-  - `backend/app/neia/bridge.py:176`: `__aexit__(self, *_)` ke `_` se type takra raha tha; local variable `_` ko `_done` rename kiya
-  - Fix ke baad `tests/test_neia_*.py`: 112 passed, 1 skipped, 12 subtests passed
-- [x] Backend lint: `ruff check .` mein 20 errors the (E501 x16, I001 x2, UP017 x2), sab fix kiye; ab `All checks passed!`
-  - I001 aur UP017: `ruff --fix` (imports sort, `datetime.UTC`)
-  - E501: lambi lines wrap ki (sirf formatting, logic wahi): `app/neia/security.py`, `tests/test_neia_security.py`, `tests/test_neia_bridge.py`, `tests/test_neia_bridge_ports.py`, `tests/test_neia_provenance.py`
-  - Fix ke baad: mypy clean, `tests/test_neia_*.py` 112 passed, 1 skipped
-- [x] Frontend (15 Dec 2026, Termux, Node 24.17.0): `npx tsc --noEmit` clean (0 errors); `npx eslint .` 0 errors, 6 warnings (unused vars: `components/layout/sidebar.tsx` `FOCUS_INPUT_KEYS`, `neia/src/context/extract.ts` `_s`/`_e`, `neia/src/frames/manager.ts` `_loader`/`_predates`/`_hook`). Warnings abhi chhodi hain.
-- [x] Final Termux run (15 Dec 2026, saare fixes lagne ke baad, Python 3.13, Node 24.17.0; Termux aur zip ki 7 changed files ke checksums same)
-  - Full backend suite (throw-away PostgreSQL, baad mein drop): 1644 passed, 2 skipped, 0 failed (10m13s)
-  - `mypy app`: no issues found in 182 source files
-  - `ruff check .`: All checks passed
-  - `tsc --noEmit`: 0 errors; `eslint .`: 0 errors, 6 warnings
-  - Real AISL ingress + orchestrator `neia_provenance` check dobara chalaya: pass (metadata accept, injection par QUARANTINE)
-- [ ] `package-lock.json` sync nahi hai: `npm ci` fail hota hai (`Missing: marked@18.0.10 from lock file`; `package.json` mein `marked` hai, lock mein nahi). Frontend checks `npm install --no-package-lock` se chalaye. CI mein `npm ci` chalane se pehle `npm install` karke lock file commit karo.
-- [x] Real AISL ingress + orchestrator `neia_provenance` metadata accept karta hai (15 Dec 2026, real `AISLIngress` + `AISLContextBoundary`, fakes nahi)
-  - `neia_provenance`, `neia_taint`, `neia_origins` request metadata par bina badle rahe; raw aur compact IR dono scan hue, context segment bana
-  - Hidden injection text par QUARANTINE aaya, segment `None`
-  - Orchestrator `request.metadata` ko read, store ya log nahi karta (sirf dict hone ki check hoti hai), aur result mein bhi nahi aata. Isliye NEIA taint se AISL ka decision abhi nahi badalta; detection sirf content par hai.
-
-## Part 3: Supabase staging check (DONE)
-NEIA ka apna koi migration ya test-user test is checklist mein nahi hai.
-- [x] `alembic current` = `0024 (head)` (15 Dec 2026, read-only check, koi migration nahi chalayi)
-- [x] Part 3 dobara verify (15 Dec 2026, Termux, read-only): local `alembic heads` = `0024 (head)`, Supabase staging `alembic current` = `0024 (head)`; koi migration nahi chalayi. Part 3 mein aur koi test nahi hai.
-
-## Part 4: Chromium aur real Chrome tests (DONE, GitHub CI par)
-Termux (Android) par Chromium crash karta hai (`SIGTRAP`), isliye ye tests GitHub Actions `NEIA browser tests`
-(`.github/workflows/neia-browser.yml`, ubuntu-latest, stock Google Chrome) mein chalte hain. Workflow `# SKIP` ya
-`SKIPPED` aane par fail hota hai, isliye green ka matlab tests sach mein chale (15 Dec 2026).
-- [x] Chromium suites: `node --experimental-strip-types --test neia/tests/*.browser.test.ts neia/tests/browser.test.ts` (CI job `chromium-suites`, green, 0 skip)
-- [x] `test_python_drives_the_real_browser` (CI job `python-real-browser`, green, 0 skip)
-- [x] Same-origin iframe, cross-origin iframe (OOPIF) aur closed shadow ke text par sahi `frameId` + `origin` (`neia/tests/provenance.browser.test.ts`)
-- [x] `<iframe sandbox>`, `data:` iframe -> `origin: "null"` + `opaque-origin` taint (`provenance.browser.test.ts`)
-- [x] `about:blank` / `srcdoc` iframe -> parent ka inherited origin (`provenance.browser.test.ts`)
-- [x] `Page.createIsolatedWorld` har frame par chalta hai (`provenance.browser.test.ts`: calls >= frames, har frame ka provenance record)
-- [x] Hidden prompt-injection text (`display:none`, `opacity:0`) `raw_content` mein aata hai aur real AISL use QUARANTINE karta hai (`provenance.browser.test.ts` + `backend/tests/test_neia_real_browser_aisl.py`)
-- [x] Capture latency: har frame par 2 extra CDP calls (isolated world + origin read) gine gaye; exact count CI log mein `# frames=... createIsolatedWorld=... originReads=... lastCaptureMs=...` line mein dikhta hai. Test sirf `>= frames` aur capture < 15 s check karta hai, koi tight latency budget nahi.
+<!-- SIRF BADLA HUA SECTION: baaki file jaisi hai waisi rakho. Sirf "## Integration (abhi baaki)" section is se replace karo. -->
 
 ## Integration (abhi baaki)
+Design: `docs/neia/INTEGRATION_DESIGN.md` (Step 0, proposal; sawalon ke jawab ka intezaar).
 - [ ] Real CIMS `capability_handler` register karo (provider review records ke saath)
+      - Code maujood: `backend/app/neia/capabilities.py` (`ReviewedCapabilityHandler`), tests `backend/tests/test_neia_capabilities.py`
+      - 15 Dec 2026, Claude sandbox, Python 3.12 (`python -m unittest tests.test_neia_capabilities`): 15 passed, 0 failed.
+      - Baaki: review record ka data model/migration (proposal design doc mein, approve hona baaki), real store, production registration. Store ke bina har lookup deny hota hai.
 - [ ] Real AASF `aasf_handler` register karo (`request_approval`, `verify_receipt`)
+      - Code maujood: `backend/app/neia/approvals.py` (`NEIAApprovalHandler`), `backend/app/neia/approvals_db.py` (`DatabaseApprovalBackend`), tests `backend/tests/test_neia_approvals.py`
+      - 15 Dec 2026, Claude sandbox, Python 3.12 (`python -m unittest tests.test_neia_approvals`): 26 passed, 0 failed, in-memory backend ke saath.
+      - **Abhi nahi chala**: `approvals_db.py` (sandbox mein sqlalchemy nahi; throw-away PostgreSQL test baaki), real signed approval ka web app se approve karna, `NEIABridge` ke through test.
+      - Baaki: design doc ke sawal 6-8 (grant, action catalog, run_id) ke jawab, `approval_signing_key` production mein set hona.
 - [ ] Real `audit_sink` register karo
+      - Code maujood: `backend/app/neia/audit_sink.py` (`NEIAAuditSink`), tests `backend/tests/test_neia_audit_sink.py`
+      - 15 Dec 2026, Claude sandbox, Python 3.12 (`python -m unittest tests.test_neia_audit_sink`): 17 passed, 0 failed, fake writer ke saath. Stored fields real `strip_forbidden_keys` + `redact_value` se bina badle nikle.
+      - **Abhi nahi chala**: real `record_access` se `audit_logs` mein row (sandbox mein sqlalchemy nahi; throw-away PostgreSQL test baaki), RLS ke saath alag user se padhna.
+      - Baaki: design doc ka sawal 9 (`pending` -> `denied` mapping).
 - [ ] App mein `NEIABridge` ko handlers ke saath construct karo (abhi koi production caller nahi hai)
 - [ ] Production env mein dono dev flags set nahi hain
-
-## Prompt 4 tasks 3-6 (code maujood hai; 15 Dec 2026 dobara chalaya)
-Purani "Pending code" list stale thi: code `neia/src/infra/*`, `neia/tests/*` mein pehle se hai (`docs/neia/PROMPT4_REPORT.md`).
-Termux par non-browser tests: 145 passed, 0 failed, 0 skipped (`handoff`, `handoff.wiring`, `humanstep`, `blocking`, `redaction`, `evidence`, `security`, `bridge`).
-Browser tests GitHub CI par green (`blocking`, `evidence`, `session-audit`, `enforcement`, `actions`, `context`, `browser`).
-- [x] Task 3: human handoff (state machine, gate, auto-start, CIMS-driven start) - unit/wiring/humanstep tests pass
-- [x] Task 4: CAPTCHA detection, download blocking (`blocking.browser.test.ts`, CI green); CSP/probe failure sirf fake CDP se test hua
-- [x] Task 5: redaction (`redaction.test.ts`) aur session audit (`session-audit.browser.test.ts`, CI green)
-- [x] Task 6: test evidence schema, Chromium runner aur fixtures (`evidence.browser.test.ts` matrix harness, CI green)
-- [x] Real handoff end-to-end (block -> user acts -> complete -> resume) kisi local CAPTCHA/OTP-style page par
-      CI green (15 Dec 2026): run 49469538161, commit c90114b, stock Google Chrome, `pipefail` ke saath. Isse pehle ke green runs bharosemand nahi the: `| tee` test failure chhupa deta tha.
-      Naya test: `neia/tests/handoff.e2e.browser.test.ts` (fixture: `neia/tests/fixtures/otp-handoff.html`, CI job `chromium-suites` ke glob mein apne aap aata hai)
-      - `blocks, hands off, lets the user enter the OTP, resumes on a fresh inspection`
-      - `denies and never resumes when the user does not finish before the timeout`
-      - `denies and never resumes when the handoff is cancelled`
-      - `the typed code is in no audit event, notice, action result or capture`
-      (Pehle sandbox Chromium par pre-check hua tha)
-      - [x] Pre-check (15 Dec 2026): Claude sandbox Chromium (Playwright build 1243, stock Chrome nahi), Node 22: saare browser tests 45/45 pass, 0 skip.
-- [x] Matrix ki baaki rows: hook-too-late, scale factor, stale screenshot, DOM/accessibility mismatch, partial inspection failure, OOPIF adversarial
-      CI green (15 Dec 2026): run 49469538161, commit c90114b, stock Google Chrome, `pipefail` ke saath. Isse pehle ke green runs bharosemand nahi the: `| tee` test failure chhupa deta tha.
-      Browser test: `neia/tests/matrix.remaining.browser.test.ts` (scenarios H1-H7 in `neia/tests/harness/run.ts`; H1 tampered hook, H7 page already loaded at attach, H2 scale/zoom, H3 stale screenshot, H4 DOM/AX mismatch, H5 partial inspection, H6 OOPIF provenance)
-      Unit test (fake CDP, local pass): `neia/tests/gates.unit.test.ts`
-      Fixtures: `hook-tampered.html`, `hook-too-late.html`, `scale-factor.html`, `stale-screenshot.html`, `dom-ax-mismatch.html`, `partial-inspection.html`, `partial-inspection-child.html`, `oopif-adversarial.html`, `oopif-adversarial-child.html`
-      Product gates added: `dom_ax_mismatch`, `injection_failed` for tampered/after_load frames, `visualEvidence` freshness (`stale_reference`) in `neia/src/actions/engine.ts`
-      - [x] Unit gates (15 Dec 2026, Termux, Node 24.17.0): `gates.unit.test.ts` 11/11 pass
-      - [x] Pre-check (15 Dec 2026, sandbox Chromium): H1-H7 sab PASS.
-- [x] Aisa real page jo probe ko fail kare
-      CI green (15 Dec 2026): run 49469538161, commit c90114b, stock Google Chrome, `pipefail` ke saath. Isse pehle ke green runs bharosemand nahi the: `| tee` test failure chhupa deta tha.
-      Test: `neia/tests/probe-failure.browser.test.ts` (fixtures `probe-broken.html`, `probe-spoofed.html`)
-      - [x] Bug mila aur fix kiya (15 Dec 2026): jhooth bolne wala page OTP field probe se chhupa sakta tha. `challenge.ts.patch` apply kiya (probe ab isolated world mein bhi chalta hai).
-      - [x] Pre-check (sandbox Chromium): fix se pehle spoofed-page test FAIL, fix ke baad dono pass.
-- [ ] Prompt 5/5 shuru nahi karna jab tak upar ke gates aur Integration ke gates band na hon
-- [x] Saare non-browser NEIA tests, fix ke saath (15 Dec 2026, Termux, Node 24.17.0): 197 passed, 0 failed, 0 skipped; `tsc --noEmit` clean
-
-## Known limitations
-- `visible_text` DOM text node hai; hidden text bhi shamil ho sakta hai.
-- Selected (query) capture mein element context JSON poora `visible_text` label hota hai.
-- `source_id` ke bina / provenance ke bina purane non-browser `NEIAPageSnapshot` producers abhi accept hote hain; NEIA bridge path strict hai.
-- Screenshots AISL text scan se cover nahi hote (sirf taint lagta hai).
-- Python handlers par alag timeout nahi; Node side timeout karke deny karta hai.
+- Combined, 15 Dec 2026, sandbox: `python -m unittest tests.test_neia_audit_sink tests.test_neia_approvals tests.test_neia_capabilities` = 58 passed. `ruff`, `mypy app`, poora `pytest`, CI abhi nahi chale.

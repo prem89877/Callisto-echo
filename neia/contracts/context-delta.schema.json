@@ -1,0 +1,577 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NEIA context delta 1.x",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "documentId",
+    "baseRevision",
+    "revision",
+    "capturedAt",
+    "page",
+    "upsertedFrames",
+    "removedFrames",
+    "upsertedElements",
+    "removedElements",
+    "shadowRoots",
+    "warnings",
+    "reconciliation",
+    "truncated",
+    "provenance"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^neia\\.context-delta/1\\.\\d+$"
+    },
+    "documentId": {
+      "type": "string"
+    },
+    "baseRevision": {
+      "type": "integer"
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "page": {
+      "$ref": "#/$defs/page"
+    },
+    "upsertedFrames": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/frame"
+      }
+    },
+    "removedFrames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "upsertedElements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/element"
+      }
+    },
+    "removedElements": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "shadowRoots": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/shadow"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "warnings": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/warning"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reconciliation": {
+      "enum": [
+        "complete",
+        "partial"
+      ]
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "provenance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/provenance"
+      }
+    }
+  },
+  "$defs": {
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frameId",
+        "parentFrameId",
+        "url",
+        "targetId",
+        "generation",
+        "lifecycle",
+        "isOopif",
+        "injection",
+        "capability",
+        "inspection"
+      ],
+      "properties": {
+        "frameId": {
+          "type": "string"
+        },
+        "parentFrameId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "targetId": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "lifecycle": {
+          "enum": [
+            "attached",
+            "loading",
+            "ready",
+            "swapping"
+          ]
+        },
+        "isOopif": {
+          "type": "boolean"
+        },
+        "injection": {
+          "enum": [
+            "pre_script_verified",
+            "registered_unverified",
+            "after_load",
+            "tampered",
+            "failed"
+          ]
+        },
+        "capability": {
+          "enum": [
+            "full",
+            "cdp_only",
+            "unavailable"
+          ]
+        },
+        "inspection": {
+          "enum": [
+            "not_inspected",
+            "ok",
+            "failed"
+          ]
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "frameId",
+        "generation",
+        "backendNodeId",
+        "tag",
+        "role",
+        "name",
+        "nameSource",
+        "description",
+        "placeholder",
+        "value",
+        "hasValue",
+        "states",
+        "context",
+        "shadowHosts",
+        "inClosedShadow",
+        "bounds",
+        "visible",
+        "evidence",
+        "confidence"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^.+:\\d+:\\d+$"
+        },
+        "frameId": {
+          "type": "string"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "backendNodeId": {
+          "type": "integer"
+        },
+        "tag": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "nameSource": {
+          "enum": [
+            "ax",
+            "associated_label",
+            "attribute",
+            "text",
+            "none"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hasValue": {
+          "type": "boolean"
+        },
+        "states": {
+          "$ref": "#/$defs/states"
+        },
+        "context": {
+          "$ref": "#/$defs/context"
+        },
+        "shadowHosts": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "inClosedShadow": {
+          "type": "boolean"
+        },
+        "bounds": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/bounds"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visible": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "dom",
+              "ax",
+              "snapshot",
+              "hook"
+            ]
+          }
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "frameId",
+        "elementId",
+        "detail"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "missing_accessible_name",
+            "label_text_mismatch",
+            "ax_missing",
+            "ax_unavailable",
+            "frame_not_inspectable",
+            "frame_transform_unavailable",
+            "hook_after_load",
+            "shadow_not_inspectable",
+            "shadow_reference_mismatch",
+            "inspection_limitation",
+            "truncated"
+          ]
+        },
+        "frameId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "elementId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        }
+      }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      }
+    },
+    "states": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "disabled": {
+          "type": "boolean"
+        },
+        "checked": {
+          "enum": [
+            "true",
+            "false",
+            "mixed"
+          ]
+        },
+        "selected": {
+          "type": "boolean"
+        },
+        "expanded": {
+          "type": "boolean"
+        },
+        "focused": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "readonly": {
+          "type": "boolean"
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "form": {
+          "type": "string"
+        },
+        "dialog": {
+          "type": "string"
+        },
+        "navigation": {
+          "type": "string"
+        },
+        "heading": {
+          "type": "string"
+        },
+        "card": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "price": {
+              "type": "string"
+            }
+          }
+        },
+        "cell": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "row": {
+              "type": "string"
+            },
+            "column": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "shadow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hostBackendNodeId",
+        "hostTag",
+        "frameId",
+        "mode",
+        "states",
+        "descendantCount"
+      ],
+      "properties": {
+        "hostBackendNodeId": {
+          "type": "integer"
+        },
+        "hostTag": {
+          "type": "string"
+        },
+        "frameId": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "open",
+            "closed",
+            "unknown"
+          ]
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "js_reference_captured",
+              "cdp_serialized",
+              "alternative_detected",
+              "detected_not_inspectable",
+              "not_detected",
+              "uncertain"
+            ]
+          }
+        },
+        "hookMiss": {
+          "enum": [
+            "hook_late",
+            "hook_tampered",
+            "hook_unavailable",
+            "declarative_or_prehook"
+          ]
+        },
+        "referenceMismatch": {
+          "type": "boolean"
+        },
+        "descendantCount": {
+          "type": "integer"
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "title"
+      ],
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceId",
+        "origin",
+        "frameId",
+        "capturedAt",
+        "contentKind",
+        "trust",
+        "taint"
+      ],
+      "properties": {
+        "sourceId": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string",
+          "description": "HTTP(S) origin, or \"null\" for an opaque one (then taint has opaque-origin)."
+        },
+        "frameId": {
+          "type": "string"
+        },
+        "capturedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "contentKind": {
+          "enum": [
+            "visible_text",
+            "accessibility",
+            "dom_attribute",
+            "document"
+          ]
+        },
+        "trust": {
+          "const": "untrusted"
+        },
+        "taint": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      }
+    }
+  },
+  "$comment": "1.1 adds provenance. Producers always send it; consumers still accept 1.0 payloads without it (1.x minor, additive)."
+}

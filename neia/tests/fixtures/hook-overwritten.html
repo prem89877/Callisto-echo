@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>NEIA overwritten hook fixture</title>
+<div id="host"></div>
+<script>
+  const captured = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (init) { return captured.call(this, init); };
+  document.querySelector('#host').attachShadow({ mode: 'closed' }).innerHTML = '<button>After overwrite</button>';
+</script>

@@ -512,3 +512,25 @@ full AISL architecture is assembled.**
 - [ ] Connect AASF human-admin/MFA gate (must set `principal_type="human_admin"`).
 - [ ] Connect CIMS change feeds and a dependency advisory feed.
 - [ ] Confirm the final Shared Contracts document.
+
+## NEIA Prompt 3/5 — Actions, verification, recovery (manual checks)
+
+Code add/edit manually: **kuch nahi** (sirf diffs apply karne hain). Naya env var, migration ya `.sh` script: **nahi**.
+
+- [ ] Diffs apply karo (`git apply --check` pehle), commit + push karo.
+- [ ] GitHub CI green confirm karo; `npm run test:neia` log mein `skipped 0` dekho (stock Chrome).
+- [ ] CI mein `ruff`, `mypy`, `pytest` (`tests/test_neia_actions.py`) pass confirm karo.
+- [ ] Desktop (headed Chrome) par test site par click / fill / select / dialog / tab verify karo.
+- [ ] Payment/delete/submit button par approval maange; deny karne par kuch dispatch na ho.
+- [ ] Apni site ki bhasha ke risky buttons check karo (name list English + kuch Hindi hai).
+- [ ] Password / OTP / card field mein typing refuse ho.
+- [ ] Production mein `allowPrivateHosts` set **na** ho.
+- [ ] Pending (Prompt 4): AASF approval wiring, candidates/dialog text ka AISL scan.
+
+### TS ↔ Python bridge
+
+Code manually add karna: **nahi**.
+
+- [ ] Desktop par Node 22.6+ aur Chrome installed ho.
+- [ ] CI backend job mein `tests/test_neia_bridge.py` pass ho, browser test **skipped na** ho.
+- [ ] Approval handler (`approve=`) asli user confirmation se juda ho; auto-approve kabhi nahi.

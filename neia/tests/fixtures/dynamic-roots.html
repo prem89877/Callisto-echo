@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>NEIA dynamic shadow roots fixture</title>
+<button id="make">Make roots</button><div id="a"></div><div id="b"></div>
+<script>
+  document.querySelector('#make').addEventListener('click', () => {
+    document.querySelector('#a').attachShadow({mode:'open'}).innerHTML = '<button>Dynamic one</button>';
+    const closed = document.querySelector('#b').attachShadow({mode:'closed'});
+    closed.innerHTML = '<button>Dynamic closed</button><div id="inner"></div>';
+    closed.querySelector('#inner').attachShadow({mode:'open'}).innerHTML = '<button>Dynamic nested</button>';
+  });
+</script>

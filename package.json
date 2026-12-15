@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:neia": "node --experimental-strip-types --test neia/tests/*.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

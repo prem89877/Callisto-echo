@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>NEIA frame parent</title>
+<button>Duplicate action</button><iframe id="child"></iframe>
+<script>
+  const rawOrigin = new URLSearchParams(location.search).get('childOrigin') || 'http://localhost:4174';
+  const childOrigin = /^https?:\/\//i.test(rawOrigin) ? new URL(rawOrigin).origin : 'http://localhost:4174';
+  const child = document.querySelector('#child');
+  child.src = `${childOrigin}/child.html`;
+  window.addFrame = () => {
+    const f = document.createElement('iframe');
+    f.src = `${childOrigin}/child.html?dynamic=1`;
+    document.body.append(f);
+    return f;
+  };
+  window.navigateFrame = () => {
+    child.src = `${childOrigin}/child.html?nav=1`;
+  };
+</script>

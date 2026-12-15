@@ -10,6 +10,7 @@ npm run dev        # http://localhost:3000
 npm run typecheck  # tsc --noEmit
 npm run lint
 npm test           # logic tests (node:test, Node 22.6+)
+npm run test:neia  # Native Browser tests (needs Chrome, else browser tests skip)
 npm run build
 ```
 
@@ -25,6 +26,7 @@ npm run build
 - `public/` static assets
 - `tests/` logic tests (`node:test`, no extra dependencies)
 - `docs/` phase reports
+- `neia/` Native Agentic Browser ([architecture](docs/neia/ARCHITECTURE.md))
 
 ## Backend
 

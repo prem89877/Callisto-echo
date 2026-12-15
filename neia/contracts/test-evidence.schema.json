@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "neia.test-evidence/1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runAt",
+    "gitSha",
+    "browser",
+    "tests"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        "neia.test-evidence/1.0"
+      ]
+    },
+    "runAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gitSha": {
+      "type": "string",
+      "minLength": 1
+    },
+    "browser": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "matrix",
+          "scenario",
+          "executed",
+          "detection",
+          "extraction",
+          "shadowRootReferenceAvailable",
+          "serializedNodeAvailable",
+          "frameCoverage",
+          "elementIdentificationAccuracy",
+          "contextRelationshipAccuracy",
+          "visualGroundingAccuracy",
+          "actionResult",
+          "verificationResult",
+          "recoveryResult",
+          "tokenConsumption",
+          "inspectionLatencyMs",
+          "injectionLatencyMs",
+          "pageLoadOverheadMs",
+          "capabilityLevel",
+          "status",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "matrix": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D",
+              "E",
+              "F",
+              "G"
+            ]
+          },
+          "scenario": {
+            "type": "string",
+            "minLength": 1
+          },
+          "executed": {
+            "type": "boolean"
+          },
+          "detection": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "extraction": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "shadowRootReferenceAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "serializedNodeAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "frameCoverage": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "elementIdentificationAccuracy": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "contextRelationshipAccuracy": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "visualGroundingAccuracy": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "actionResult": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verificationResult": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recoveryResult": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tokenConsumption": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Estimate: ceil(compact IR characters / 4). No model was called."
+          },
+          "inspectionLatencyMs": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "injectionLatencyMs": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "pageLoadOverheadMs": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Session load time minus plain Chromium load time; noise can make it negative."
+          },
+          "capabilityLevel": {
+            "enum": [
+              "designed",
+              "theoretical",
+              "implemented",
+              "verified"
+            ]
+          },
+          "status": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "SKIPPED",
+              "BLOCKED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

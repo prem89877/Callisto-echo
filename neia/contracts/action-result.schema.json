@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "neia.action-result/1.0",
+  "type": "object",
+  "required": ["schemaVersion", "requestId", "kind", "state", "dispatched", "consequential",
+    "failure", "identity", "elementId", "candidates", "evidence", "retrySafe", "escalate",
+    "attempts", "newTargetId", "timings"],
+  "properties": {
+    "schemaVersion": { "type": "string", "pattern": "^neia\\.action-result/1\\.\\d+$" },
+    "requestId": { "type": "string" },
+    "kind": { "enum": ["click", "fill", "type", "select", "press", "scroll", "navigate", "wait",
+      "dialog", "new_tab", "switch_tab", "close_tab"] },
+    "state": { "enum": ["dispatched", "completed", "verified", "failed", "uncertain"] },
+    "dispatched": { "type": "boolean" },
+    "consequential": { "type": "boolean" },
+    "failure": {
+      "type": ["object", "null"],
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "enum": ["element_not_found", "ambiguous_target", "stale_reference",
+          "low_confidence", "timeout", "navigation_failed", "navigation_blocked",
+          "frame_detached", "shadow_not_inspectable", "not_interactable", "occluded",
+          "click_failed", "unexpected_dialog", "network_failed", "layout_changed",
+          "verification_failed", "incomplete_context", "dom_ax_mismatch", "interception_failed",
+          "injection_failed", "cdp_failed", "oopif_unavailable", "approval_required",
+          "approval_denied", "sensitive_field", "duplicate_request", "invalid_request",
+          "human_step_required", "download_blocked"] },
+        "message": { "type": "string" },
+        "securityClass": { "enum": ["block", "human", "retry", "record"] }
+      }
+    },
+    "identity": {
+      "type": ["object", "null"],
+      "required": ["level", "reasons"],
+      "properties": {
+        "level": { "enum": ["high", "medium", "low"] },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "elementId": { "type": ["string", "null"] },
+    "candidates": { "type": "array", "items": { "type": "object",
+      "required": ["elementId", "role", "name", "context"] } },
+    "evidence": { "type": "object", "required": ["urlChanged", "newDocument", "mutations",
+      "dialogsAdded", "jsDialog", "newTabs", "network"] },
+    "retrySafe": { "type": "boolean" },
+    "escalate": { "enum": ["none", "clarify", "approve", "human"] },
+    "attempts": { "type": "integer", "minimum": 1 },
+    "newTargetId": { "type": ["string", "null"] },
+    "timings": { "type": "object", "required": ["totalMs", "verifyMs", "captures"] }
+  }
+}

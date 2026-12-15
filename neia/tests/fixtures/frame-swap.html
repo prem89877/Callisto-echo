@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>NEIA frame detach and reattach fixture</title>
+<button id="detach">Detach frame</button><button id="attach">Attach frame</button><div id="slot"></div>
+<script>
+  const origin = new URL(new URLSearchParams(location.search).get('childOrigin') || 'http://localhost:1').origin;
+  const attach = () => { const f = document.createElement('iframe'); f.src = origin + '/child.html'; document.querySelector('#slot').append(f); };
+  document.querySelector('#detach').addEventListener('click', () => document.querySelector('#slot').replaceChildren());
+  document.querySelector('#attach').addEventListener('click', attach);
+  attach();
+</script>

@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>NEIA Shadow DOM fixture</title>
+<button id="standard">Standard button</button><div id="open-host"></div><div id="closed-host"></div><div id="dynamic-host"></div>
+<div id="declarative-host"><template shadowrootmode="open"><button id="declarative">Declarative shadow button</button></template></div>
+<script>
+  const open = document.querySelector('#open-host').attachShadow({mode:'open'});
+  open.innerHTML = '<button>Open root</button><div id="nested-open"></div>';
+  open.querySelector('#nested-open').attachShadow({mode:'open'}).innerHTML = '<button>Nested open</button>';
+  const closedHost = document.querySelector('#closed-host');
+  const closed = closedHost.attachShadow({mode:'closed'}); closed.innerHTML = '<button>Closed root</button><div id="nested-closed"></div>';
+  closed.querySelector('#nested-closed').attachShadow({mode:'closed'}).innerHTML = '<button>Nested closed</button>';
+  const nativeAttach = Element.prototype.attachShadow;
+  const preHookHost = document.createElement('div');
+  preHookHost.id = 'pre-hook-closed-host';
+  document.body.append(preHookHost);
+  window.fixtureClosedRootBeforeHook = nativeAttach.call(preHookHost, {mode:'closed'});
+  const original = Element.prototype.attachShadow;
+  const dynamicHost = document.querySelector('#dynamic-host');
+  dynamicHost.addEventListener('click', () => {
+    const sec = document.createElement('section');
+    dynamicHost.append(sec);
+    const root = original.call(sec, {mode:'open'});
+    root.innerHTML = '<button>Original attachShadow button</button>';
+  });
+  window.fixtureOverrideAttachShadow = () => { Element.prototype.attachShadow = function(init) { return original.call(this, init); }; };
+  window.fixtureCreateRoot = () => dynamicHost.attachShadow({mode:'open'});
+</script>

@@ -1,0 +1,42 @@
+{
+  "_comment": "Shared TS/Python parity table for CIMS capability validation. Each case is evaluated by neia/tests/security.test.ts and backend/tests/test_neia_security.py; expected is the error code or \"OK\".",
+  "origin": "https://shop.test",
+  "base": {
+    "providerRef": "cims:shop",
+    "origin": "https://shop.test",
+    "automation": "allowed",
+    "allowedOperations": ["inspect", "click"],
+    "restrictedOperations": [],
+    "requiredAuthentication": [],
+    "route": "browser",
+    "humanSteps": [],
+    "limitations": [],
+    "reviewStatus": "reviewed"
+  },
+  "cases": [
+    { "name": "allowed browser operation", "operation": "inspect", "expected": "OK" },
+    { "name": "origin is normalized", "operation": "inspect", "requestOrigin": "HTTPS://Shop.Test:443/page", "expected": "OK" },
+    { "name": "missing capability", "capability": null, "operation": "inspect", "expected": "CIMS_CAPABILITY_MISSING" },
+    { "name": "empty operation", "operation": "", "expected": "CIMS_OPERATION_BLOCKED" },
+    { "name": "review pending", "set": { "reviewStatus": "pending" }, "operation": "inspect", "expected": "CIMS_REVIEW_REQUIRED" },
+    { "name": "review expired", "set": { "reviewStatus": "expired" }, "operation": "inspect", "expected": "CIMS_REVIEW_REQUIRED" },
+    { "name": "capability for another origin", "set": { "origin": "https://other.test" }, "operation": "inspect", "expected": "CIMS_REVIEW_REQUIRED" },
+    { "name": "non-http request origin", "requestOrigin": "file:///etc/passwd", "operation": "inspect", "expected": "CIMS_REVIEW_REQUIRED" },
+    { "name": "automation restricted", "set": { "automation": "restricted" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "automation unknown", "set": { "automation": "unknown" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "automation prohibited", "set": { "automation": "prohibited" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "automation manual_only", "set": { "automation": "manual_only" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "automation junk value", "set": { "automation": "yes" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "route manual", "set": { "route": "manual" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "route unsupported", "set": { "route": "unsupported" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "route unknown value", "set": { "route": "ftp" }, "operation": "inspect", "expected": "CIMS_MANUAL_REQUIRED" },
+    { "name": "api route, browser expected", "set": { "route": "api" }, "operation": "inspect", "expected": "CIMS_ROUTE_NOT_BROWSER" },
+    { "name": "browser route, api expected", "expectedRoute": "api", "operation": "inspect", "expected": "CIMS_ROUTE_NOT_API" },
+    { "name": "operation not allowed", "operation": "book", "expected": "CIMS_OPERATION_BLOCKED" },
+    { "name": "operation explicitly restricted", "set": { "restrictedOperations": ["click"] }, "operation": "click", "expected": "CIMS_OPERATION_BLOCKED" },
+    { "name": "allowedOperations not a list", "set": { "allowedOperations": "inspect" }, "operation": "inspect", "expected": "CIMS_OPERATION_BLOCKED" },
+    { "name": "restrictedOperations not a list", "set": { "restrictedOperations": "click" }, "operation": "inspect", "expected": "CIMS_OPERATION_BLOCKED" },
+    { "name": "human step required", "set": { "humanSteps": ["otp"] }, "operation": "inspect", "expected": "CIMS_HUMAN_STEP_REQUIRED" },
+    { "name": "humanSteps not a list", "set": { "humanSteps": "otp" }, "operation": "inspect", "expected": "CIMS_HUMAN_STEP_REQUIRED" }
+  ]
+}

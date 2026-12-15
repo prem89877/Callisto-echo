@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NEIA PageSnapshot (compact_ir). Page-derived strings are untrusted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "sourceId",
+    "url",
+    "title",
+    "capturedAt",
+    "frames",
+    "elements",
+    "shadowRoots",
+    "limitations",
+    "truncated",
+    "provenance"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "neia.page-snapshot/1.1"
+    },
+    "sourceId": {
+      "type": "string"
+    },
+    "url": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "frameId",
+          "url",
+          "hook",
+          "accessibility"
+        ],
+        "properties": {
+          "frameId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "hook": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "captured",
+              "failures"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  "installed",
+                  "late",
+                  "tampered",
+                  "unavailable"
+                ]
+              },
+              "captured": {
+                "type": "integer"
+              },
+              "failures": {
+                "type": "integer"
+              }
+            }
+          },
+          "accessibility": {
+            "enum": [
+              "ok",
+              "unavailable"
+            ]
+          }
+        }
+      }
+    },
+    "elements": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "frameId",
+          "tag",
+          "role",
+          "name",
+          "shadowDepth",
+          "inClosedShadow"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "frameId": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "shadowDepth": {
+            "type": "integer"
+          },
+          "inClosedShadow": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "shadowRoots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hostBackendNodeId",
+          "hostTag",
+          "frameId",
+          "mode",
+          "states",
+          "descendantCount"
+        ],
+        "properties": {
+          "hostBackendNodeId": {
+            "type": "integer"
+          },
+          "hostTag": {
+            "type": "string"
+          },
+          "frameId": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "open",
+              "closed",
+              "unknown"
+            ]
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "js_reference_captured",
+                "cdp_serialized",
+                "alternative_detected",
+                "detected_not_inspectable",
+                "not_detected",
+                "uncertain"
+              ]
+            }
+          },
+          "hookMiss": {
+            "enum": [
+              "hook_late",
+              "hook_tampered",
+              "hook_unavailable",
+              "declarative_or_prehook"
+            ]
+          },
+          "referenceMismatch": {
+            "type": "boolean"
+          },
+          "descendantCount": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "provenance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/provenance"
+      }
+    }
+  },
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceId",
+        "origin",
+        "frameId",
+        "capturedAt",
+        "contentKind",
+        "trust",
+        "taint"
+      ],
+      "properties": {
+        "sourceId": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string",
+          "description": "HTTP(S) origin, or \"null\" for an opaque one (then taint has opaque-origin)."
+        },
+        "frameId": {
+          "type": "string"
+        },
+        "capturedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "contentKind": {
+          "enum": [
+            "visible_text",
+            "accessibility",
+            "dom_attribute",
+            "document"
+          ]
+        },
+        "trust": {
+          "const": "untrusted"
+        },
+        "taint": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      }
+    }
+  },
+  "$comment": "1.1 adds the required provenance block. 1.0 (\"neia.page-snapshot/1\") payloads have none; consumers may read them but must treat all their text as untrusted with unknown origin."
+}

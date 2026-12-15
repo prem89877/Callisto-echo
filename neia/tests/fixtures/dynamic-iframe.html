@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>NEIA dynamic iframe fixture</title>
+<button>Outer action</button>
+<script>
+  setTimeout(() => {
+    const frame = document.createElement('iframe');
+    frame.src = `${new URLSearchParams(location.search).get('childOrigin')}/frames/child.html`;
+    document.body.append(frame);
+  }, 100);
+</script>

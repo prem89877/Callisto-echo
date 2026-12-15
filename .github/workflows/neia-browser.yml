@@ -23,6 +23,8 @@ jobs:
       - name: Chromium suites
         env:
           NEIA_CHROME_PATH: /usr/bin/google-chrome
+          CHROME_PATH: /usr/bin/google-chrome
+          NEIA_NO_SANDBOX: "1"
         run: |
           node --experimental-strip-types --test \
             neia/tests/*.browser.test.ts neia/tests/browser.test.ts 2>&1 | tee browser.log
@@ -46,6 +48,8 @@ jobs:
         working-directory: backend
         env:
           NEIA_CHROME_PATH: /usr/bin/google-chrome
+          CHROME_PATH: /usr/bin/google-chrome
+          NEIA_NO_SANDBOX: "1"
         run: |
           pytest -v -rs tests/test_neia_bridge.py 2>&1 | tee ../bridge.log
           ! grep -q SKIPPED ../bridge.log

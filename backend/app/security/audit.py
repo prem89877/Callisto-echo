@@ -27,7 +27,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("callisto.audit")
 
-Outcome = Literal["success", "denied", "error"]
+# "pending": an action waits for a human (approval / handoff). Not a denial, not a success.
+Outcome = Literal["success", "denied", "error", "pending"]
 _MAX_DETAILS_CHARS: Final = 4000
 
 

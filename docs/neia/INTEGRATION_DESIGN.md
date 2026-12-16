@@ -1,6 +1,6 @@
 # NEIA Integration: Step 0 design (code se pehle)
 
-Status: **PROPOSAL, tumhare jawab ka intezaar hai** (neeche "Mere sawal"). Step 4-5 abhi shuru nahi.
+Status: **Owner ke 9 final decisions laagu** (neeche "Final owner decisions"). Code status har decision ke saath likha hai. Prompt 5/5 tab tak shuru nahi jab tak checklist asli evidence ke saath poori na ho.
 
 ## Repo mein kya mila (padha, chalaya nahi)
 - `NEIABridge` ek child Node process chalata hai (`neia/src/bridge/server.ts`) aur ek hi `session.start(userId, profileId)` rakhta hai. Matlab **ek bridge = ek user = ek browser session**.
@@ -23,25 +23,27 @@ Status: **PROPOSAL, tumhare jawab ka intezaar hai** (neeche "Mere sawal"). Step 
 
 Option B (server-side browser, alag worker image mein Node+Chrome) possible hai, lekin user ke login sessions cloud par chale jaate hain aur `local_browser_policy.py` ka "profile sirf device par" rule toot'ta hai. Recommend nahi karta.
 
-## Mere sawal (in par Step 4-5 aur real use rukte hain)
-1. **Topology**: local companion agent (upar) theek hai, ya server-side browser chahiye?
-2. **Review records**: kaun banayega aur approve karega (admin endpoint, ya sirf migration/seed)? Neeche wala table proposal theek hai?
-3. **Freshness**: kya review ki max age hoti hai? Filhaal `review_status` ki values `reviewed | pending | expired` hain (`neia/src/security.ts`); "expired" kaun set karega (job, ya manual)?
-4. **Handoff UI**: sirf local Chrome window, ya web app mein bhi notice?
-5. **Agent auth**: local agent ko cloud se kaise login karwana hai (user ka Supabase session token device par)? Naya device-binding flow chahiye to batao.
-6. **AASF grant**: `POST /aasf/approvals` har approval se pehle ek `aasf_authorization_grants` row maangta hai jo `(run_id, step_id, target)` se match kare. NEIA ka `requestId` action ke waqt banta hai, to pehle se grant bana hi nahi sakta. Step 2 mein maine grant check **nahi** lagaya: gate sirf user ka aal2 approval hai (signed, ek baar, request content se bandha). Kya yeh theek hai, ya NEIA ke liye alag grant model chahiye (jaise run-level grant)?
-7. **Action catalog**: `ACTION_CATALOG` mein `neia.click` jaisi actions nahi hain, to `classify_action` sabko `CRITICAL / unknown_action` dikhata hai (conservative; standing approval kabhi nahi). Kya NEIA actions ko catalog mein daalna hai, ya sab CRITICAL theek hai?
-8. **`run_id`**: handler ek `run_id` ke saath banta hai (Step 4 mein per user session/run). Kaun sa run_id use hoga (naya `neia:<uuid>` per session, ya existing WORE run)?
-9. **Audit outcome**: `audit_logs.outcome` ke 3 hi allowed values hain (`success | denied | error`). NEIA ka `pending` (approval requested, human step required) maine `denied` map kiya (action abhi chala nahi); asli value `details.neia_outcome` mein hai. Theek hai, ya `pending` ke liye alag value/column chahiye (migration)?
+## Final owner decisions (1-9)
+Yeh owner ke final decisions hain; dobara confirm nahi poochna. Security boundaries wahi rehti hain.
 
-## Ek existing gap (code mein mila, badla nahi)
-`NEIABridge._capability` har decision par `validate_cims_decision` chalata hai, aur woh `human_steps` khali na ho to `CIMS_HUMAN_STEP_REQUIRED` raise karta hai. Reply mein sirf `code` jaata hai, steps nahi. Isliye BRIDGE.md ka "CIMS decision ke `humanSteps` se handoff shuru" wala raasta bridge ke through steps shayad nahi pahunchata. Yeh Step 4 se pehle confirm karna hai; abhi koi change nahi kiya.
+1. **Topology = local companion agent.** NEIA user ke device par (Python + Node 22.6+ + Chrome), ek `NEIABridge` per authenticated user/session. Profiles, cookies, login sessions sirf device par. Cloud FastAPI kabhi user ka browser launch/control nahi karta, server-side browser session nahi. Authorization, approval verification aur DB operations cloud backend mein.
+2. **CIMS reviews owner-controlled.** Table `cims_capability_reviews` (migration `0025`), khali, koi seed ya default trusted provider nahi. Review kabhi automatically `reviewed` nahi hota. Sirf authorized administrator (`manage_cims_capability_reviews`, trusted admin grant + MFA) create/update/approve/expire kar sakta hai: `app/api/v1/endpoints/neia.py`. Har `reviewed` row mein `reviewed_at` + `reviewed_by` (DB CHECK). RLS forced, `authenticated`/`anon` ko koi privilege nahi, store backend service role se. Unknown/ambiguous/unreviewed origin = `None` (deny). Kisi bhi edit se review `pending` ho jaata hai: dobara explicit approve chahiye.
+3. **Freshness = 90 din.** `ReviewedCapabilityHandler` har lookup par khud umar check karta hai (`MAX_REVIEW_AGE`, 90 din; usse zyada config nahi ho sakta), isliye late job se expired review nahi chal sakta. Scheduled job `python -m app.neia.review_expiry` stale rows ko `expired` mark karta hai (kabhi renew nahi, history rakhta hai). Re-review = administrator ka explicit approve, jo status aur `reviewed_at` update karta hai.
+4. **Handoff UI = local Chrome + web notice.** CAPTCHA/OTP/login local Chrome mein. Web app ke liye `GET /neia/handoff-status`: sirf state (`human_required` / `completed` / `failed` / `blocked`), `run_id`, `correlation_id`, time, user ki apni `neia.handoff` audit rows se. OTP, password, cookie, token, page content kabhi nahi. Agent human step bypass nahi kar sakta. (Web app ka UI component abhi baaki hai.)
+5. **Agent auth = Supabase Auth.** Local agent asli user ki tarah verified Supabase access JWT (HTTPS Bearer) se, `user_id` cloud mein `CurrentUserDep` se. Body ka user id kabhi nahi. Device par service-role/DB credential nahi. Refresh token safe store, kabhi log nahi. Device logout/revocation chahiye. Doosra auth system nahi. **Status: cloud endpoints + HTTPS client handlers abhi baaki.**
+6. **AASF grant = just-in-time, bypass nahi.** NEIA `requestId` banata hai; cloud backend `app/neia/grants.py` se usi transaction mein grant banata hai, `(user_id, run_id, step_id == requestId, target)` se bandha, sirf ek action (`neia.<kind>`), chhota expiry (<= approval TTL, max 15 min), Callisto ke apne UI par target nahi, aur grant ko wapas padh ke verify karta hai. Grant server-side hi banta hai. AAL2 human approval aur signed one-time AASF approval phir bhi zaroori; grant approval ka substitute nahi.
+7. **Action catalog.** `neia.click/fill/type/select/press/dialog` HIGH; `navigate/new_tab/close_tab` MEDIUM; `scroll/wait/switch_tab` LOW. Koi bhi `neia.*` standing approval ke layak nahi (`standing_eligible`). Unknown (download, upload, naya kind) = `CRITICAL / unknown_action`. Prohibited/unsupported blocked.
+8. **run_id = `neia:<uuid>`** per NEIA session/run (`app/neia/run_ids.py`), cloud side par bana, handler aur audit sink dono usi ko use karte hain (`details.run_id`). Local agent arbitrary run id nahi chun sakta (galat format = `ValueError`). WORE run id reuse nahi.
+9. **Audit `pending` = asli outcome.** Migration `0026` `audit_logs.outcome` constraint ko `success | denied | error | pending` karti hai (sirf widen, purane rows aur dusre writers unchanged). Mapping: allowed/resumed -> success, blocked -> denied, pending -> pending, failed -> error. Asli NEIA value `details.neia_outcome` mein bhi.
+
+## CIMS human handoff gap: fix
+Gap tha: `NEIABridge._capability` har `human_steps` par `CIMS_HUMAN_STEP_REQUIRED` deta tha, isliye TypeScript engine ko steps kabhi nahi milte the. Fix: `validate_cims_decision(..., allow_verifiable_human_steps=True)` (sirf bridge set karta hai). Sirf `captcha`, `otp`, `authentication` aage jaate hain (TS `VERIFIABLE_STEPS` jaisa set). Baaki har step (`manual_review`, `other`, unknown) aur har dusra check (prohibited, manual_only, unreviewed, restricted, route, operation) ab bhi deny. Action rokna aur resume TypeScript gate karta hai (`human_step_required`, `verifiedSince` ke baad hi). Python koi step khud verify nahi karta. `validate_cims_decision` default mein pehle jaisa strict hai.
 
 ## Step 1: CIMS capability handler (code maujood)
 - `backend/app/neia/capabilities.py`: `CapabilityReview` (record), `CapabilityReviewStore` (Protocol, ek method `reviews_for_origin(origin)`), `ReviewedCapabilityHandler` (signature `async (origin, operation) -> camelCase | None`).
 - Rules: origin normalize; sirf `review_status == "reviewed"` record; unknown/ambiguous (2+ reviewed) record, galat form ka record, operation `allowed_operations` mein nahi ya `restricted_operations` mein, store error, store timeout (8 s, Node ke 10 s se pehle) = `None`. Error ka text log nahi hota, sirf type.
 - Handler `manual_only` / `human_steps` wale reviewed record ko return karta hai; unhe bridge ka `validate_cims_decision` deny karta hai. Handler apne aap policy decide nahi karta.
-- **Abhi koi real store nahi hai**, isliye production mein handler register karne par har lookup `None` aayega (sab deny). Yeh jaan-boojh kar hai.
+- Real store ab `app/neia/review_store.py` (`DatabaseCapabilityReviewStore`). Handler tab hi register karo jab `0025` staging par chal chuki ho; khali table = har lookup `None`.
 
 ### Proposed review record (sirf proposal, migration nahi likhi, Supabase par kuch nahi chala)
 Table `cims_capability_reviews` (global, user-scoped nahi; padhna sirf backend service role se, RLS mein user ko seedha access nahi):
@@ -75,7 +77,7 @@ Constraints: unique partial index on `origin` where `review_status = 'reviewed'`
 ## Step 3: audit sink (code maujood)
 - `backend/app/neia/audit_sink.py`: `NEIAAuditSink(session_factory, user_id)`, ek instance = ek user. Signature `async (event) -> None`. Naya table/migration nahi; `audit_logs` mein `record_access` se likhta hai (apni transaction, `attach_user_context`, RLS).
 - `user_id` hamesha constructor se (verified login), kabhi event se nahi. Event mein `userId`/`user_id` ho to bhi ignore.
-- Mapping: `action` = `neia.<category>`, `resource_type` = `neia_browser_event`, `resource_id` = event id, `request_id` = correlationId (64 char column ke liye cut; poora `details.correlation_id` mein), `outcome`: allowed/resumed -> success, blocked/pending -> denied, failed -> error.
+- Mapping: `action` = `neia.<category>`, `resource_type` = `neia_browser_event`, `resource_id` = event id, `request_id` = correlationId (64 char column ke liye cut; poora `details.correlation_id` mein), `outcome`: allowed/resumed -> success, blocked -> denied, pending -> pending (migration 0026), failed -> error.
 - Allowlist: category aur outcome fixed enum; reasonCode, operation, correlationId, id strict pattern (`[A-Za-z0-9_.:-]`); origin normalize hoke (path/query/fragment hat jaate hain). Pattern fail hone par raw text nahi, `INVALID` likha jaata hai. Unknown category/outcome ya object nahi: `neia.invalid_event` row (outcome error), raw value nahi.
 - Event `details` default mein gir jaate hain. Sirf `targetType` allowed (NEIA ke session events ki ekmatra detail key) aur value ek chhota identifier ho tabhi. Typed text, OTP, password, token, cookie, page content ka koi raasta nahi.
 - `record_access` ka `False` (ya non-True), exception, ya 8 s timeout: warning log (sirf wajah ya exception type, text nahi) aur `sink.failed` counter badhta hai. Action kabhi nahi rukta.

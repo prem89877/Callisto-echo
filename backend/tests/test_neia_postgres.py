@@ -32,7 +32,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="TEST_POSTGRES_URL not set (need
 
 KEY = "k" * 40
 OTHER_KEY = "z" * 40
-RUN = "neia-run-pg"
+RUN = "neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d02"
 REQUEST = {
     "requestId": "r1", "action": "click", "origin": "https://shop.test", "risk": "high",
     "targetFingerprint": "f" * 64, "summary": "Pay now",

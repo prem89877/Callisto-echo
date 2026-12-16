@@ -23,6 +23,7 @@ from app.neia.wiring import (
 USER_A = str(uuid.uuid4())
 USER_B = str(uuid.uuid4())
 KEY = "k" * 40
+FIXED_RUN = "neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d03"
 
 # Fake child: appends every call to LOG, answers {}; session.start can fail; action.execute asks
 # for a legacy approval and returns whatever the bridge answered.
@@ -319,12 +320,19 @@ class DbHandlers(unittest.TestCase):
         handlers = self.build()
         self.assertEqual(str(handlers.audit._user_id), USER_A)
         self.assertEqual(handlers.aasf._user_id, USER_A)
-        self.assertTrue(handlers.aasf._run_id.startswith("neia-"))
+        self.assertTrue(handlers.aasf._run_id.startswith("neia:"))
         self.assertIsNone(asyncio.run(handlers.capability("https://shop.test", "click")))
+
+    def test_run_id_must_be_a_neia_uuid_and_the_audit_sink_shares_it(self) -> None:
+        for bad in ("neia-fixed", "wore:123", "", "neia:x"):
+            with self.assertRaises(ValueError, msg=bad):
+                self.build(run_id=bad)
+        handlers = self.build(run_id=FIXED_RUN)
+        self.assertEqual(handlers.audit._run_id, FIXED_RUN)
 
     def test_each_build_gets_its_own_run_id(self) -> None:
         self.assertNotEqual(self.build().aasf._run_id, self.build().aasf._run_id)
-        self.assertEqual(self.build(run_id="neia-fixed").aasf._run_id, "neia-fixed")
+        self.assertEqual(self.build(run_id=FIXED_RUN).aasf._run_id, FIXED_RUN)
 
     def test_bad_user_id_is_refused(self) -> None:
         with self.assertRaises(ValueError):

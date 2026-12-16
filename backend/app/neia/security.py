@@ -32,6 +32,10 @@ class BrowserProvenance:
 
 CONTENT_KINDS = frozenset({"visible_text", "accessibility", "dom_attribute", "document"})
 
+# Human steps NEIA can verify itself in the local browser (neia/src/actions/engine.ts
+# VERIFIABLE_STEPS). Any other step ("manual_review", "other", unknown text) stays a hard block.
+VERIFIABLE_HUMAN_STEPS = frozenset({"captcha", "otp", "authentication"})
+
 
 _LONG_SECRET_KEY_RE = re.compile(
     r"password|passwd|passphrase|secret|cookie|credential|authorization|apikey|accesskey|"
@@ -173,8 +177,17 @@ def validate_cims_decision(
     origin: str,
     operation: str,
     expected_route: str = "browser",
+    allow_verifiable_human_steps: bool = False,
 ) -> None:
-    """Fail closed when CIMS has no current reviewed permission for this exact operation."""
+    """Fail closed when CIMS has no current reviewed permission for this exact operation.
+
+    ``human_steps`` normally deny (``CIMS_HUMAN_STEP_REQUIRED``). With
+    ``allow_verifiable_human_steps=True`` (the bridge sets it) a decision whose steps are ONLY
+    ``captcha``, ``otp`` or ``authentication`` passes THIS validator so that it can reach the
+    TypeScript engine. Every other check above still applies, and the engine then refuses the
+    action with ``human_step_required`` until a local handoff has verified every listed step
+    (``assertCapability`` in neia/src/security.ts). Anything else in ``human_steps`` denies here.
+    """
     if not isinstance(decision, Mapping):
         raise NEIASecurityError("CIMS_CAPABILITY_MISSING")
     if not isinstance(operation, str) or not operation.strip():
@@ -205,7 +218,10 @@ def validate_cims_decision(
     human_steps = decision.get("human_steps", [])
     if not isinstance(human_steps, (list, tuple)):
         raise NEIASecurityError("CIMS_HUMAN_STEP_REQUIRED")
-    if human_steps:
+    if human_steps and not (
+        allow_verifiable_human_steps
+        and all(isinstance(step, str) and step in VERIFIABLE_HUMAN_STEPS for step in human_steps)
+    ):
         raise NEIASecurityError("CIMS_HUMAN_STEP_REQUIRED")
 
 

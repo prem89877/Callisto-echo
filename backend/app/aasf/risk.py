@@ -175,6 +175,48 @@ ACTION_CATALOG: dict[str, tuple[RiskLevel, tuple[SideEffect, ...], tuple[str, ..
         (SideEffect.REVERSIBLE, SideEffect.PRIVACY),
         ("delete_document_version",),
     ),
+    # NEIA browser actions (``neia.<kind>``; kinds from neia/src/actions/types.ts and
+    # app/neia/actions.py KINDS). Conservative: whatever can submit, send or change a page is
+    # HIGH, because NEIA cannot know what a click or key press triggers. Pure reading or moving
+    # around is LOW/MEDIUM. None of them is eligible for a standing approval
+    # (``app.aasf.approvals.standing_eligible`` refuses every ``neia.`` action). Kinds that are
+    # not listed (download, upload, anything new) stay unknown -> CRITICAL.
+    "neia.click": (
+        RiskLevel.HIGH,
+        (SideEffect.EXTERNAL, SideEffect.IRREVERSIBLE, SideEffect.PRIVACY),
+        ("manual_review", "contact_provider"),
+    ),
+    "neia.fill": (
+        RiskLevel.HIGH,
+        (SideEffect.EXTERNAL, SideEffect.PRIVACY),
+        ("clear_field", "manual_review"),
+    ),
+    "neia.type": (
+        RiskLevel.HIGH,
+        (SideEffect.EXTERNAL, SideEffect.PRIVACY),
+        ("clear_field", "manual_review"),
+    ),
+    "neia.select": (
+        RiskLevel.HIGH,
+        (SideEffect.EXTERNAL, SideEffect.PRIVACY),
+        ("reset_selection", "manual_review"),
+    ),
+    "neia.press": (
+        RiskLevel.HIGH,
+        (SideEffect.EXTERNAL, SideEffect.IRREVERSIBLE),
+        ("manual_review", "contact_provider"),
+    ),
+    "neia.dialog": (
+        RiskLevel.HIGH,
+        (SideEffect.EXTERNAL, SideEffect.IRREVERSIBLE),
+        ("manual_review", "contact_provider"),
+    ),
+    "neia.navigate": (RiskLevel.MEDIUM, (SideEffect.EXTERNAL,), ("navigate_back",)),
+    "neia.new_tab": (RiskLevel.MEDIUM, (SideEffect.EXTERNAL,), ("close_tab",)),
+    "neia.close_tab": (RiskLevel.MEDIUM, (SideEffect.REVERSIBLE,), ("reopen_tab",)),
+    "neia.switch_tab": (RiskLevel.LOW, (SideEffect.READ_ONLY,), ("switch_back",)),
+    "neia.scroll": (RiskLevel.LOW, (SideEffect.READ_ONLY,), ("scroll_back",)),
+    "neia.wait": (RiskLevel.LOW, (SideEffect.READ_ONLY,), ("repeat_wait",)),
 }
 
 

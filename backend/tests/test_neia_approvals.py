@@ -11,7 +11,7 @@ from app.neia.security import NEIASecurityError, validate_aasf_receipt
 
 KEY = "k" * 40
 USER = str(uuid.uuid4())
-RUN = "neia-run-1"
+RUN = "neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d01"
 ORIGIN = "https://shop.test"
 FP = "f" * 64
 REQUEST = {
@@ -285,7 +285,7 @@ class VerifyReceipt(unittest.TestCase):
         self.assertEqual(self.backend.consumed, [])
 
     def test_another_run_cannot_use_the_receipt(self):
-        other = NEIAApprovalHandler(self.backend, user_id=USER, run_id="other", signing_key=KEY)
+        other = NEIAApprovalHandler(self.backend, user_id=USER, run_id="neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d09", signing_key=KEY)
         self.assertFalse(self.verify(h=other))
 
     def test_missing_or_short_key_denies(self):
@@ -316,6 +316,13 @@ class VerifyReceipt(unittest.TestCase):
         validate_aasf_receipt(snake, request, verified=self.verify())
         with self.assertRaises(NEIASecurityError):
             validate_aasf_receipt(snake, request, verified=self.verify())  # replay is False
+
+
+class RunIdRule(unittest.TestCase):
+    def test_only_neia_uuid_run_ids_are_accepted(self):
+        for bad in ("neia-run-1", "wore:abc", "other", "neia:123"):
+            with self.assertRaises(ValueError, msg=bad):
+                NEIAApprovalHandler(MemoryBackend(), user_id=USER, run_id=bad, signing_key=KEY)
 
 
 if __name__ == "__main__":

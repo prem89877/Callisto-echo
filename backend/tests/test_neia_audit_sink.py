@@ -91,12 +91,37 @@ class AuditSink(unittest.TestCase):
     def test_outcome_mapping(self):
         expected = {
             "allowed": "success", "resumed": "success", "blocked": "denied",
-            "pending": "denied", "failed": "error",
+            "pending": "pending", "failed": "error",
         }
         for neia, stored in expected.items():
             _, writer = send({**EVENT, "outcome": neia})
             self.assertEqual(writer.calls[0]["outcome"], stored, neia)
             self.assertEqual(writer.calls[0]["details"]["neia_outcome"], neia)
+
+    def test_pending_is_a_genuine_outcome_and_never_denied(self):
+        _, writer = send({**EVENT, "category": "handoff", "outcome": "pending"})
+        call = writer.calls[0]
+        self.assertEqual(call["outcome"], "pending")
+        self.assertNotEqual(call["outcome"], "denied")
+        self.assertEqual(call["details"]["neia_outcome"], "pending")
+
+    def test_run_id_is_set_by_the_owner_and_never_read_from_an_event(self):
+        run = "neia:" + str(uuid.uuid4())
+        sink, writer = send(EVENT, run_id=run)
+        self.assertEqual(writer.calls[0]["details"]["run_id"], run)
+        # Same run id on every event of the run.
+        asyncio.run(sink({**EVENT, "outcome": "allowed"}))
+        self.assertEqual({c["details"]["run_id"] for c in writer.calls}, {run})
+        # An event cannot choose or override it.
+        _, writer = send({**EVENT, "run_id": "neia:evil", "runId": "neia:evil"}, run_id=run)
+        self.assertEqual(writer.calls[0]["details"]["run_id"], run)
+        _, writer = send({**EVENT, "run_id": "neia:evil", "runId": "neia:evil"})
+        self.assertNotIn("run_id", writer.calls[0]["details"])
+
+    def test_run_id_must_be_a_neia_uuid(self):
+        for bad in ("", "neia-123", "neia:not-a-uuid", "wore:" + str(uuid.uuid4()), "x" * 200):
+            with self.assertRaises(ValueError, msg=bad):
+                NEIAAuditSink(FACTORY, USER, run_id=bad)
 
     def test_every_category_is_stored(self):
         for category in ("capability", "approval", "handoff", "secret", "policy_block", "session"):

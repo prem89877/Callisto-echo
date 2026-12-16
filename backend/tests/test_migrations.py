@@ -49,26 +49,26 @@ def current_versions(db_path: Path) -> list[str]:
 
 def test_upgrade_then_downgrade(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0024"]
+    assert current_versions(migration_db) == ["0026"]
 
     command.downgrade(make_config(), "base")
     assert current_versions(migration_db) == []
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0024"]
+    assert current_versions(migration_db) == ["0026"]
 
 
 def test_upgrade_is_idempotent(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
     command.upgrade(make_config(), "head")
 
-    assert current_versions(migration_db) == ["0024"]
+    assert current_versions(migration_db) == ["0026"]
 
 
 def test_migration_history_has_a_single_head() -> None:
     script = ScriptDirectory.from_config(make_config())
 
-    assert script.get_heads() == ["0024"]
+    assert script.get_heads() == ["0026"]
 
 
 def test_offline_mode_emits_postgresql_sql_without_connecting(
@@ -359,7 +359,7 @@ def test_0020_maps_legacy_origin_values_and_round_trips(migration_db: Path) -> N
     assert current_versions(migration_db) == ["0019"]
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0024"]
+    assert current_versions(migration_db) == ["0026"]
 
 
 def test_0022_legacy_backfill_round_trip_and_orm_parity(migration_db: Path) -> None:
@@ -618,7 +618,7 @@ def test_0023_prompt6_retention_backfill_and_round_trip(migration_db: Path) -> N
     assert current_versions(migration_db) == ["0022"]
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0024"]
+    assert current_versions(migration_db) == ["0026"]
 
 
 def test_0024_retrieval_indexes(migration_db: Path) -> None:
@@ -634,3 +634,103 @@ def test_0024_retrieval_indexes(migration_db: Path) -> None:
     with closing(sqlite3.connect(migration_db)) as connection:
         index_names = {row[1] for row in connection.execute("PRAGMA index_list(memory_records)")}
         assert "ix_memory_records_owner_status_kind" not in index_names
+
+
+def _insert_review(connection: sqlite3.Connection, **overrides: object) -> None:
+    row: dict[str, object] = {
+        "id": uuid.uuid4().hex,
+        "provider_ref": "cims:shop",
+        "origin": "https://shop.test",
+        "automation": "allowed",
+        "route": "browser",
+        "allowed_operations": "[]",
+        "restricted_operations": "[]",
+        "required_authentication": "[]",
+        "human_steps": "[]",
+        "limitations": "[]",
+        "review_status": "pending",
+    }
+    row.update(overrides)
+    columns = ", ".join(row)
+    marks = ", ".join("?" for _ in row)
+    connection.execute(
+        f"INSERT INTO cims_capability_reviews ({columns}) VALUES ({marks})", list(row.values())
+    )
+
+
+def test_0025_capability_reviews_table_is_empty_and_enforces_review_rules(
+    migration_db: Path,
+) -> None:
+    command.upgrade(make_config(), "0025")
+    with closing(sqlite3.connect(migration_db)) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM cims_capability_reviews").fetchone()[0]
+        assert count == 0  # no seed record, no default trusted provider
+        # A reviewed record without reviewer and time is rejected by the database.
+        with pytest.raises(sqlite3.IntegrityError):
+            _insert_review(connection, review_status="reviewed")
+        _insert_review(
+            connection,
+            review_status="reviewed",
+            reviewed_at="2026-12-15 00:00:00",
+            reviewed_by=uuid.uuid4().hex,
+        )
+        # Only one reviewed record per origin ...
+        with pytest.raises(sqlite3.IntegrityError):
+            _insert_review(
+                connection,
+                review_status="reviewed",
+                reviewed_at="2026-12-15 00:00:00",
+                reviewed_by=uuid.uuid4().hex,
+            )
+        # ... but pending / expired records for the same origin are fine.
+        _insert_review(connection, review_status="pending")
+        _insert_review(connection, review_status="expired")
+        with pytest.raises(sqlite3.IntegrityError):
+            _insert_review(connection, review_status="trusted")
+        with pytest.raises(sqlite3.IntegrityError):
+            _insert_review(connection, automation="maybe")
+    command.downgrade(make_config(), "0024")
+    with closing(sqlite3.connect(migration_db)) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
+    assert "cims_capability_reviews" not in tables
+
+
+def _insert_audit(connection: sqlite3.Connection, outcome: str) -> None:
+    connection.execute(
+        "INSERT INTO audit_logs (id, user_id, action, resource_type, outcome, details) "
+        "VALUES (?, ?, 'a', 'r', ?, '{}')",
+        (uuid.uuid4().hex, uuid.uuid4().hex, outcome),
+    )
+
+
+def test_0026_audit_outcome_pending_keeps_old_rows_and_other_values(migration_db: Path) -> None:
+    command.upgrade(make_config(), "0025")
+    with closing(sqlite3.connect(migration_db)) as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            _insert_audit(connection, "pending")  # not allowed before 0026
+        _insert_audit(connection, "success")
+        _insert_audit(connection, "denied")
+        connection.commit()
+
+    command.upgrade(make_config(), "0026")
+    with closing(sqlite3.connect(migration_db)) as connection:
+        for outcome in ("success", "denied", "error", "pending"):
+            _insert_audit(connection, outcome)
+        with pytest.raises(sqlite3.IntegrityError):
+            _insert_audit(connection, "approved")
+        connection.commit()
+        kept = connection.execute(
+            "SELECT COUNT(*) FROM audit_logs WHERE outcome IN ('success', 'denied')"
+        ).fetchone()[0]
+        assert kept == 4  # the two historical rows plus the two inserted above
+
+    # Audit history is never rewritten: downgrade refuses while 'pending' rows exist.
+    with pytest.raises(RuntimeError, match="pending"):
+        command.downgrade(make_config(), "0025")
+    with closing(sqlite3.connect(migration_db)) as connection:
+        connection.execute("DELETE FROM audit_logs WHERE outcome = 'pending'")
+        connection.commit()
+    command.downgrade(make_config(), "0025")
+    with closing(sqlite3.connect(migration_db)) as connection:
+        with pytest.raises(sqlite3.IntegrityError):
+            _insert_audit(connection, "pending")

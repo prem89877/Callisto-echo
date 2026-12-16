@@ -36,18 +36,22 @@ DEFAULT_TIMEOUT: Final = 8.0
 CATEGORIES: Final = frozenset(
     {"capability", "approval", "handoff", "secret", "policy_block", "session"}
 )
-# NEIA outcome -> audit_logs.outcome (CHECK: success | denied | error). The exact NEIA value is
-# kept in details["neia_outcome"]. "pending" did not let the action run yet, so it is "denied".
+# NEIA outcome -> audit_logs.outcome (CHECK: success | denied | error | pending, migration
+# 0026). The exact NEIA value is also kept in details["neia_outcome"]. "pending" is a genuine
+# outcome of its own: it is not mapped to "denied" any more.
 OUTCOMES: Final = {
     "allowed": "success",
     "resumed": "success",
     "blocked": "denied",
-    "pending": "denied",
+    "pending": "pending",
     "failed": "error",
 }
 _CODE_RE: Final = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _KEY_RE: Final = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,40}$")
 _VALUE_RE: Final = re.compile(r"^[A-Za-z0-9_.:-]{0,64}$")
+_RUN_ID_RE: Final = re.compile(
+    r"^neia:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
 
 # Same signature as ``app.security.audit.record_access``.
 AuditWriter = Callable[..., Awaitable[bool]]
@@ -64,9 +68,15 @@ class NEIAAuditSink:
         writer: AuditWriter | None = None,
         allowed_detail_keys: frozenset[str] = DEFAULT_DETAIL_KEYS,
         timeout: float = DEFAULT_TIMEOUT,
+        run_id: str | None = None,
     ) -> None:
         self._factory = session_factory
         self._user_id = user_id if isinstance(user_id, uuid.UUID) else uuid.UUID(user_id)
+        # Set by the owner of the run (never taken from an event): every audit row of one NEIA
+        # run carries the same ``details.run_id`` as that run's approval requests.
+        self._run_id = _match(run_id, _RUN_ID_RE)
+        if run_id is not None and self._run_id is None:
+            raise ValueError("run_id must look like neia:<uuid>")
         self._writer = writer
         self._allowed = allowed_detail_keys
         self._timeout = timeout
@@ -103,6 +113,8 @@ class NEIAAuditSink:
         if category not in CATEGORIES or outcome not in OUTCOMES:
             return _invalid("unknown_category_or_outcome")
         details: dict[str, Any] = {"neia_outcome": outcome}
+        if self._run_id is not None:
+            details["run_id"] = self._run_id
         for name, key in (("reason_code", "reasonCode"), ("operation", "operation")):
             value = _match(event.get(key), _CODE_RE)
             if value is not None:

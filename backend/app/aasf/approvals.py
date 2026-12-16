@@ -58,7 +58,13 @@ def critical_parameters_changed(requested: dict, authorized: dict) -> bool:
 
 
 def standing_eligible(action: str) -> bool:
-    """Immutable: standing approval never covers mandatory, high or critical actions."""
+    """Immutable: standing approval never covers mandatory, high or critical actions.
+
+    NEIA browser actions (``neia.*``) never qualify, whatever their level: a standing approval
+    would let a page-driven agent act without the user deciding each time.
+    """
+    if action.strip().lower().startswith("neia."):
+        return False
     return action not in HUMAN_APPROVAL_ACTIONS and classify_action(action).level in {
         RiskLevel.LOW,
         RiskLevel.MEDIUM,

@@ -3,13 +3,15 @@
 import asyncio
 import unittest
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.neia.capabilities import CapabilityReview, ReviewedCapabilityHandler
 from app.neia.security import NEIASecurityError, validate_cims_decision
 
 ORIGIN = "https://shop.test"
 REVIEWED_AT = datetime(2026, 12, 1, tzinfo=UTC)
+NOW = datetime(2026, 12, 15, tzinfo=UTC)  # fixed clock: the 90-day rule must not age the tests
+ADMIN = "5d1c2b6e-8c1d-4a53-9a43-0d3a3b0e8c11"
 
 RECORD = CapabilityReview(
     provider_ref="cims:shop",
@@ -24,6 +26,7 @@ RECORD = CapabilityReview(
     review_status="reviewed",
     reviewed_at=REVIEWED_AT,
     policy_reference="policy-1",
+    reviewed_by=ADMIN,
 )
 
 DECISION = {
@@ -58,6 +61,7 @@ class Store:
 
 class CapabilityHandler(unittest.IsolatedAsyncioTestCase):
     async def ask(self, store, origin=ORIGIN, operation="click", **options):
+        options.setdefault("clock", lambda: NOW)
         return await ReviewedCapabilityHandler(store, **options)(origin, operation)
 
     async def test_reviewed_record_gives_the_camel_case_decision(self):
@@ -155,6 +159,41 @@ class CapabilityHandler(unittest.IsolatedAsyncioTestCase):
         decision = await self.ask(Store([RECORD]))
         decision["allowedOperations"].append("type")
         self.assertEqual(RECORD.allowed_operations, ("click", "navigate"))
+
+
+    async def test_review_younger_than_90_days_is_accepted(self):
+        record = replace(RECORD, reviewed_at=NOW - timedelta(days=89, hours=23))
+        self.assertIsNotNone(await self.ask(Store([record])))
+
+    async def test_review_of_90_days_or_more_is_denied_even_if_status_says_reviewed(self):
+        # The lookup checks the age itself, so a delayed expiry job cannot let it through.
+        for age in (timedelta(days=90), timedelta(days=91), timedelta(days=400)):
+            record = replace(RECORD, reviewed_at=NOW - age)
+            self.assertIsNone(await self.ask(Store([record])), age)
+
+    async def test_review_without_reviewer_or_time_is_denied(self):
+        for changes in (
+            {"reviewed_by": None},
+            {"reviewed_by": ""},
+            {"reviewed_by": "  "},
+            {"reviewed_by": 7},
+            {"reviewed_at": None},
+        ):
+            self.assertIsNone(await self.ask(Store([replace(RECORD, **changes)])), changes)
+
+    async def test_review_dated_in_the_future_is_denied(self):
+        record = replace(RECORD, reviewed_at=NOW + timedelta(minutes=1))
+        self.assertIsNone(await self.ask(Store([record])))
+
+    async def test_max_age_cannot_be_raised_above_90_days(self):
+        with self.assertRaises(ValueError):
+            ReviewedCapabilityHandler(Store([RECORD]), max_age=timedelta(days=91))
+        with self.assertRaises(ValueError):
+            ReviewedCapabilityHandler(Store([RECORD]), max_age=timedelta(0))
+
+    async def test_decision_never_carries_the_reviewer_id(self):
+        decision = await self.ask(Store([RECORD]))
+        self.assertNotIn(ADMIN, repr(decision))
 
 
 if __name__ == "__main__":

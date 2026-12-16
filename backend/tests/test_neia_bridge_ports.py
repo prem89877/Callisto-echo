@@ -94,10 +94,47 @@ class CapabilityRequests(unittest.TestCase):
         self.assertEqual(
             self.code(returning(capability(reviewStatus="pending"))), "CIMS_REVIEW_REQUIRED"
         )
-        self.assertEqual(
-            self.code(returning(capability(humanSteps=["otp"]))), "CIMS_HUMAN_STEP_REQUIRED"
-        )
         self.assertEqual(self.code(returning(capability(limitations={1}))), "CIMS_LOOKUP_FAILED")
+
+    def decision(self, **changes):
+        handler = returning(capability(**changes))
+        return ask("capability.request", self.params, capability_handler=handler)
+
+    def test_verifiable_human_steps_are_forwarded_so_the_engine_can_hand_off(self):
+        # Before: any humanSteps made Python reply with an error code, so the TypeScript engine
+        # never saw the steps and the handoff could not start. The engine still blocks the
+        # action until a local handoff verified every step; Python only transports the decision.
+        for steps in (["otp"], ["captcha"], ["authentication"], ["authentication", "otp"]):
+            reply = self.decision(humanSteps=steps)
+            self.assertNotIn("error", reply, steps)
+            self.assertEqual(reply["result"]["humanSteps"], steps)
+
+    def test_other_human_steps_still_deny(self):
+        for steps in (
+            ["manual_review"], ["other"], ["unknown"], [""], [1], ["otp", "manual_review"],
+            ["OTP"], "otp", None,
+        ):
+            reply = self.decision(humanSteps=steps)
+            self.assertEqual(reply["error"]["code"], "CIMS_HUMAN_STEP_REQUIRED", steps)
+
+    def test_human_steps_never_relax_the_other_checks(self):
+        cases = (
+            ({"automation": "manual_only"}, "CIMS_MANUAL_REQUIRED"),
+            ({"automation": "prohibited"}, "CIMS_MANUAL_REQUIRED"),
+            ({"route": "manual"}, "CIMS_MANUAL_REQUIRED"),
+            ({"reviewStatus": "pending"}, "CIMS_REVIEW_REQUIRED"),
+            ({"reviewStatus": "expired"}, "CIMS_REVIEW_REQUIRED"),
+            ({"origin": "https://evil.test"}, "CIMS_REVIEW_REQUIRED"),
+            ({"allowedOperations": ["navigate"]}, "CIMS_OPERATION_BLOCKED"),
+            ({"restrictedOperations": ["click"]}, "CIMS_OPERATION_BLOCKED"),
+        )
+        for changes, code in cases:
+            reply = self.decision(humanSteps=["otp"], **changes)
+            self.assertEqual(reply["error"]["code"], code, changes)
+
+    def test_forwarded_decision_carries_no_secret_field(self):
+        reply = self.decision(humanSteps=["otp"], otpValue="123456", password="x")
+        self.assertEqual(set(reply["result"]), set(capability(humanSteps=["otp"])))
 
 
 class AasfRequests(unittest.TestCase):

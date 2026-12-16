@@ -7,7 +7,7 @@ applies and another user's approval is never visible. It adds no table and no mi
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.aasf.approval_store import DatabaseApprovalProvider, as_record, create_request, get_request
 from app.db.models.aasf import ApprovalRecord
 from app.db.rls import attach_user_context
+from app.neia.grants import ensure_step_grant
 
 
 class DatabaseApprovalBackend:
@@ -25,10 +26,14 @@ class DatabaseApprovalBackend:
         session_factory: async_sessionmaker[AsyncSession],
         user_id: uuid.UUID,
         signing_key: str | None,
+        *,
+        own_urls: Sequence[str] = (),
     ) -> None:
         self._factory = session_factory
         self._user_id = user_id
         self._key = signing_key
+        # CALLISTO's own frontend URLs: never a valid target for a NEIA grant or approval.
+        self._own_urls = tuple(own_urls)
 
     @asynccontextmanager
     async def _session(self) -> AsyncIterator[AsyncSession]:
@@ -73,6 +78,18 @@ class DatabaseApprovalBackend:
         ttl_seconds: int,
     ) -> Mapping[str, Any]:
         async with self._session() as session:
+            # Owner decision 6: the existing grant rule is not bypassed. The grant is issued
+            # here, server-side, in the same transaction as the approval request.
+            await ensure_step_grant(
+                session,
+                user_id=self._user_id,
+                run_id=run_id,
+                step_id=step_id,
+                action=action,
+                target=target,
+                ttl_seconds=ttl_seconds,
+                own_urls=self._own_urls,
+            )
             row = await create_request(
                 session,
                 user_id=self._user_id,

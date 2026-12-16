@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     health,
     info,
     ledger,
+    neia,
     security_monitoring,
     umcs,
 )
@@ -22,3 +23,4 @@ api_router.include_router(aasf.router)
 api_router.include_router(ledger.router)
 api_router.include_router(security_monitoring.router)
 api_router.include_router(umcs.router)
+api_router.include_router(neia.router)

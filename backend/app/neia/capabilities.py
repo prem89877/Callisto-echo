@@ -8,7 +8,9 @@ capability review record, and is deliberately not used here. This module invents
 provider, origin or "reviewed" status: with an empty store every lookup is ``None``.
 
 Fail closed: unknown or malformed origin, unknown operation, a record that is not
-``reviewed``, more than one reviewed record for the origin, a malformed record, a store
+``reviewed``, a reviewed record without ``reviewed_at`` / ``reviewed_by``, a review older than
+``MAX_REVIEW_AGE`` (90 days, checked HERE on every lookup, so a delayed expiry job cannot let a
+stale review through), more than one reviewed record for the origin, a malformed record, a store
 error and a store timeout all return ``None``. The bridge then validates the decision again
 with ``validate_cims_decision``; this handler does not replace that check.
 """
@@ -17,9 +19,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+import uuid
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Protocol
 
 from app.neia.security import NEIASecurityError, _normalize_http_origin
@@ -29,6 +32,8 @@ _LOG = logging.getLogger(__name__)
 # Shorter than the 10 s CIMS timeout on the Node side, so Python answers (None) first.
 DEFAULT_LOOKUP_TIMEOUT: Final = 8.0
 REVIEWED: Final = "reviewed"
+# Owner decision 3: a review is valid for at most 90 days and is never renewed automatically.
+MAX_REVIEW_AGE: Final = timedelta(days=90)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +52,7 @@ class CapabilityReview:
     review_status: str
     reviewed_at: datetime | None = None
     policy_reference: str | None = None
+    reviewed_by: str | uuid.UUID | None = None  # the administrator; never sent to the bridge
 
 
 class CapabilityReviewStore(Protocol):
@@ -59,10 +65,19 @@ class ReviewedCapabilityHandler:
     """Pass as ``NEIABridge(capability_handler=ReviewedCapabilityHandler(store))``."""
 
     def __init__(
-        self, store: CapabilityReviewStore, *, timeout: float = DEFAULT_LOOKUP_TIMEOUT
+        self,
+        store: CapabilityReviewStore,
+        *,
+        timeout: float = DEFAULT_LOOKUP_TIMEOUT,
+        max_age: timedelta = MAX_REVIEW_AGE,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
+        if max_age <= timedelta(0) or max_age > MAX_REVIEW_AGE:
+            raise ValueError("max_age must be between 0 and 90 days")
         self._store = store
         self._timeout = timeout
+        self._max_age = max_age
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     async def __call__(self, origin: str, operation: str) -> dict[str, Any] | None:
         try:
@@ -87,12 +102,30 @@ class ReviewedCapabilityHandler:
             _LOG.warning("NEIA capability lookup denied: ambiguous reviewed records")
             return None
         record = reviewed[0]
+        if not self._fresh(record):
+            _LOG.warning("NEIA capability lookup denied: review expired or incomplete")
+            return None
         decision = _decision(record)  # a malformed record raises and is denied
         if _normalize_http_origin(record.origin, error_code="CIMS_REVIEW_REQUIRED") != normalized:
             return None
         if operation not in record.allowed_operations or operation in record.restricted_operations:
             return None
         return decision
+
+    def _fresh(self, record: CapabilityReview) -> bool:
+        """Reviewed by a named administrator, at a real time, no older than ``max_age``."""
+        reviewer, reviewed_at = record.reviewed_by, record.reviewed_at
+        if isinstance(reviewer, uuid.UUID):
+            has_reviewer = True
+        else:
+            has_reviewer = isinstance(reviewer, str) and bool(reviewer.strip())
+        if not has_reviewer or not isinstance(reviewed_at, datetime) or reviewed_at.tzinfo is None:
+            return False
+        now = self._clock()
+        if now.tzinfo is None:
+            return False
+        # A review dated in the future is as untrustworthy as an old one.
+        return timedelta(0) <= now - reviewed_at < self._max_age
 
 
 def _texts(value: object) -> list[str]:

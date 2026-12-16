@@ -367,8 +367,15 @@ class NEIABridge:
         if decision is None:
             return None
         picked = _pick(decision, _CAPABILITY_KEYS, "CIMS_CAPABILITY_MISSING")
+        # Reviewed decisions with only captcha/otp/authentication human steps are forwarded so the
+        # TypeScript engine can stop the action (human_step_required), start the local handoff
+        # and resume only after it verified those steps. Python cannot verify a step itself;
+        # any other human step, and every other check, still denies here.
         validate_cims_decision(
-            _snake(picked, _CAPABILITY_KEYS), origin=origin, operation=operation
+            _snake(picked, _CAPABILITY_KEYS),
+            origin=origin,
+            operation=operation,
+            allow_verifiable_human_steps=True,
         )
         return picked
 

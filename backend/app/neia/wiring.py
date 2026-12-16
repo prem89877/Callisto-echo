@@ -27,7 +27,7 @@ import asyncio
 import logging
 import re
 import uuid
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Final
@@ -43,6 +43,7 @@ from app.neia.bridge import (
 )
 from app.neia.capabilities import CapabilityReviewStore, ReviewedCapabilityHandler
 from app.neia.flags import assert_safe_neia_flags
+from app.neia.run_ids import is_valid_run_id, new_run_id
 
 _LOG = logging.getLogger(__name__)
 
@@ -91,28 +92,35 @@ def build_db_handlers(
     run_id: str | None = None,
     approval_backend: ApprovalBackend | None = None,
     handoff_handler: HandoffHandler | None = None,
+    own_urls: Sequence[str] = (),
 ) -> NEIAHandlers:
     """Handlers for ONE user and ONE run, all bound to the same ``user_id``.
 
     ``signing_key`` is ``settings.approval_signing_key.get_secret_value()``; a missing or short
     key makes every approval fail closed inside the handler. ``run_id`` defaults to a new
-    ``neia-<uuid>`` per session. ``approval_backend`` exists for tests; production leaves it
+    ``neia:<uuid>`` per session; a given one must have that exact form (the local agent never
+    chooses it). ``own_urls`` are CALLISTO's frontend URLs (never a valid NEIA target). ``approval_backend`` exists for tests; production leaves it
     ``None`` and gets ``DatabaseApprovalBackend``.
     """
     user = canonical_user_id(user_id)
+    run = run_id if run_id is not None else new_run_id()
+    if not is_valid_run_id(run):
+        raise ValueError("run_id must be a neia:<uuid> run id")
     if approval_backend is None:
         from app.neia.approvals_db import DatabaseApprovalBackend  # needs SQLAlchemy
 
-        approval_backend = DatabaseApprovalBackend(session_factory, uuid.UUID(user), signing_key)
+        approval_backend = DatabaseApprovalBackend(
+            session_factory, uuid.UUID(user), signing_key, own_urls=own_urls
+        )
     return NEIAHandlers(
         capability=ReviewedCapabilityHandler(review_store),
         aasf=NEIAApprovalHandler(
             approval_backend,
             user_id=user,
-            run_id=run_id or f"neia-{uuid.uuid4().hex}",
+            run_id=run,
             signing_key=signing_key,
         ),
-        audit=NEIAAuditSink(session_factory, user),
+        audit=NEIAAuditSink(session_factory, user, run_id=run),
         handoff=handoff_handler,
     )
 

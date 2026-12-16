@@ -27,6 +27,7 @@ from typing import Any, Final, Protocol, TypeVar
 
 from app.aasf.approvals import parameter_fingerprint
 from app.aasf.signing import rejection_reason
+from app.neia.run_ids import is_valid_run_id
 from app.neia.security import NEIASecurityError, _normalize_http_origin, redact_security_payload
 
 T = TypeVar("T")
@@ -80,6 +81,9 @@ class NEIAApprovalHandler:
     ) -> None:
         if not user_id.strip() or not run_id.strip():
             raise ValueError("user_id and run_id are required")
+        if not is_valid_run_id(run_id):
+            # Run ids are made by the cloud side as neia:<uuid>; never a caller-chosen string.
+            raise ValueError("run_id must be a neia:<uuid> run id")
         self._backend = backend
         self._user_id = user_id
         self._run_id = run_id

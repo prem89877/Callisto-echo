@@ -94,15 +94,22 @@ Delta: `callisto-neia-decisions.zip` (nayi files poori, purani files `.patch`). 
 Sandbox `unittest` (Claude sandbox, Python 3.12) mein CHALE: capabilities 21, audit_sink 20, approvals 27, human_step_handoff 7, action_catalog 6, bridge CapabilityRequests + handoff 8; wiring mein 69 tests ek saath (`app.aisl` ka sandbox-only stub).
 **NAHI chale** (sqlalchemy/alembic/pytest nahi): migrations `0025`/`0026`, `tests/test_migrations.py`, `review_store`, `grants`, `approvals_db`, endpoints `app/api/v1/endpoints/neia.py`, `tests/test_neia_review_store.py`, `tests/test_neia_postgres.py`. `ruff`, `mypy app`, poora `pytest`, CI bhi nahi chale.
 - [x] Decision 1 (topology): design doc mein; code change nahi.
-- [ ] Decisions 2, 3 (reviews, 90 din): code likha, run baaki
+- [ ] Decisions 2, 3 (reviews, 90 din): migration `0025`, review store aur capability tests pass (16 Dec 2026, Termux MCP, fix ke baad). Admin endpoints (`/neia/capability-reviews`) ka koi automated test nahi hai, isliye item khula hai. Staging `0025` aur production registration bhi baaki.
 - [ ] Decision 4 (handoff): backend `GET /neia/handoff-status` likha; web app UI component baaki
 - [ ] Decision 5 (agent auth): cloud endpoints, HTTPS client handlers, device logout/revocation, server-issued run id registry baaki
-- [ ] Decision 6 (JIT grant): `grants.py` likha, run baaki
+- [x] Decision 6 (JIT grant): `grants.py` real PostgreSQL par chala: `approvals_db` ke raaste `test_neia_postgres.py` ke approval tests pass (16 Dec 2026, Termux MCP). Grant row par alag direct assert nahi hai.
 - [x] Decision 7 (action catalog): 6 tests pass (sandbox)
-- [ ] Decision 8 (`neia:<uuid>` run id): approvals/audit sink tests sandbox mein pass; wiring bhi; postgres test baaki
-- [ ] Decision 9 (`pending`): sink tests pass (sandbox); migration `0026` baaki
+- [x] Decision 8 (`neia:<uuid>` run id): approvals, audit sink, wiring aur postgres tests pass (16 Dec 2026, Termux MCP)
+- [x] Decision 9 (`pending`): sink tests aur migration `0026` test pass (16 Dec 2026, Termux MCP). Staging par `0026` abhi nahi lagi.
 - [x] CIMS human-handoff gap: validator opt-in (sirf captcha/otp/authentication), 7 + 8 tests pass (sandbox). Rokna/resume TypeScript gate karta hai.
-- [ ] ZIP lagane ke baad Termux par `TEST_POSTGRES_URL=<throw-away db> python -m pytest -q tests/test_neia_*.py tests/test_migrations.py`, `ruff check .`, `mypy app`
+- [x] ZIP lagane ke baad Termux par `TEST_POSTGRES_URL=<throw-away db> python -m pytest -q tests/test_neia_*.py tests/test_migrations.py`, `ruff check .`, `mypy app`
+      - 16 Dec 2026, Termux MCP, Python 3.13, naya throw-away PostgreSQL (roles `anon`, `service_role` banaye), zip ka code bina badlav:
+        - pytest: **2 failed, 253 passed, 2 skipped**, 20 subtests passed. Skips: browser tests (Node 22.6+ aur Chrome).
+          Fail: `test_neia_review_store.py::test_edit_voids_review_and_unknown_fields_are_refused` (path wala origin accept ho jata hai) aur `::test_second_reviewed_record_for_an_origin_conflicts` (conflict par `MissingGreenlet`).
+        - `ruff check .`: 3 errors (E501 x2, F401 x1)
+        - `mypy app`: 1 error (`app/api/v1/endpoints/neia.py:250` unused `type: ignore`), 194 files
+      - Alag test copy mein `neia-fixes.patch` ke saath: 255 passed/skipped me se 253 passed, 2 skipped, 0 failed; ruff aur mypy clean. Us waqt patch laga nahi tha.
+      - 16 Dec 2026, Termux MCP, fix ke baad (`callisto-echo.zip` + `callisto-neia-fixes-delta.zip`, naya throw-away PostgreSQL): pytest **253 passed, 2 skipped, 0 failed**, 20 subtests passed; `ruff check .` All checks passed; `mypy app` no issues (194 files). Skips browser tests hain.
 - [ ] Changes push karke GitHub CI green dekhna
 
 ## Baad mein karna hai (ab Termux MCP se python/node tests chal rahe hain; baaki items [ ] hi rahenge)

@@ -1,0 +1,7 @@
+NAYI FILES (0):
+  (koi nayi file nahi)
+
+CHANGED FILES (1):
+  ~ docs/neia/NEIA_MANUAL_CHECKLIST.md
+
+Note: yeh file pichhli delta zip mein bhi thi; yahan uska final version hai, wo purani copy ko replace karega.

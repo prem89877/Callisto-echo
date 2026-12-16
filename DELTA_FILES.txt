@@ -1,0 +1,20 @@
+NEW (15):
+backend/app/neia/audit_sink.py
+backend/app/neia/approvals_db.py
+backend/app/neia/approvals.py
+backend/app/neia/capabilities.py
+backend/app/neia/wiring.py
+backend/app/neia/flags.py
+backend/tests/test_neia_capabilities.py
+backend/tests/test_neia_approvals.py
+backend/tests/test_neia_audit_sink.py
+backend/tests/test_neia_wiring.py
+backend/tests/test_neia_flags.py
+backend/tests/test_neia_lifespan_flags.py
+docs/neia/INTEGRATION_DESIGN.md
+docs/neia/STEP4_WIRING.md
+docs/neia/STEP5_DEV_FLAGS.md
+
+CHANGED (2):
+backend/app/core/lifespan.py   (assert_safe_neia_flags import + call)
+docs/neia/NEIA_MANUAL_CHECKLIST.md   (sirf "## Integration" section replace)

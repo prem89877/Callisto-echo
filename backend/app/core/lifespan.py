@@ -11,6 +11,7 @@ from app.aisl.security_monitoring import PostgresAISLEventSink
 from app.auth.supabase_client import SupabaseAuthClient
 from app.db.engine import create_engine
 from app.db.session import create_session_factory
+from app.neia.flags import assert_safe_neia_flags
 
 logger = logging.getLogger("callisto.lifecycle")
 
@@ -24,6 +25,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """
     settings = app.state.settings
     logger.info("Starting %s v%s (env=%s)", settings.app_name, __version__, settings.app_env)
+    # NEIA dev flags (no capability gate, legacy approvals, no sandbox, private hosts) must never
+    # reach production: refuse to start, before anything is opened.
+    assert_safe_neia_flags(production=settings.is_production)
 
     engine = None
     if settings.database_configured:

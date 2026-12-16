@@ -29,6 +29,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Final
+from urllib.parse import urlsplit
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -110,7 +111,11 @@ class DatabaseCapabilityReviewStore:
 
 
 def _origin(value: object) -> str:
-    return _normalize_http_origin(value, error_code="REVIEW_ORIGIN_INVALID")
+    origin = _normalize_http_origin(value, error_code="REVIEW_ORIGIN_INVALID")
+    parsed = urlsplit(str(value).strip())
+    if parsed.path not in ("", "/") or parsed.query or parsed.fragment or "@" in parsed.netloc:
+        raise NEIASecurityError("REVIEW_ORIGIN_INVALID")  # a bare origin only, never a URL
+    return origin
 
 
 def _strings(value: object, name: str) -> list[str]:
@@ -212,11 +217,12 @@ async def approve_review(
     row.review_status = REVIEWED
     row.reviewed_at = (now or datetime.now(UTC)).astimezone(UTC)
     row.reviewed_by = reviewer
+    origin = row.origin  # rollback expires the row; reading it then would need I/O
     try:
         await session.commit()
     except IntegrityError:
         await session.rollback()
-        raise ReviewConflictError(row.origin) from None
+        raise ReviewConflictError(origin) from None
     return row
 
 

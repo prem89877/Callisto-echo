@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.base import Base
 from app.db.models.neia_capability_review import CapabilityReviewRow
@@ -96,11 +96,12 @@ def test_second_reviewed_record_for_an_origin_conflicts():
         async with factory() as session:
             first = await create_review(session, FIELDS)
             second = await create_review(session, {**FIELDS, "provider_ref": "cims:other"})
-            await approve_review(session, first.id, reviewer=ADMIN)
+            first_id, second_id = first.id, second.id  # rollback expires the objects
+            await approve_review(session, first_id, reviewer=ADMIN)
             with pytest.raises(ReviewConflictError):
-                await approve_review(session, second.id, reviewer=ADMIN)
-            await expire_review(session, first.id)
-            await approve_review(session, second.id, reviewer=ADMIN)
+                await approve_review(session, second_id, reviewer=ADMIN)
+            await expire_review(session, first_id)
+            await approve_review(session, second_id, reviewer=ADMIN)
 
     run_db(body)
 

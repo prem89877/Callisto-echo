@@ -285,7 +285,12 @@ class VerifyReceipt(unittest.TestCase):
         self.assertEqual(self.backend.consumed, [])
 
     def test_another_run_cannot_use_the_receipt(self):
-        other = NEIAApprovalHandler(self.backend, user_id=USER, run_id="neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d09", signing_key=KEY)
+        other = NEIAApprovalHandler(
+            self.backend,
+            user_id=USER,
+            run_id="neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d09",
+            signing_key=KEY,
+        )
         self.assertFalse(self.verify(h=other))
 
     def test_missing_or_short_key_denies(self):

@@ -99,7 +99,8 @@ def build_db_handlers(
     ``signing_key`` is ``settings.approval_signing_key.get_secret_value()``; a missing or short
     key makes every approval fail closed inside the handler. ``run_id`` defaults to a new
     ``neia:<uuid>`` per session; a given one must have that exact form (the local agent never
-    chooses it). ``own_urls`` are CALLISTO's frontend URLs (never a valid NEIA target). ``approval_backend`` exists for tests; production leaves it
+    chooses it). ``own_urls`` are CALLISTO's frontend URLs (never a valid
+    NEIA target). ``approval_backend`` exists for tests; production leaves it
     ``None`` and gets ``DatabaseApprovalBackend``.
     """
     user = canonical_user_id(user_id)

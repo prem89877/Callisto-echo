@@ -247,7 +247,7 @@ async def handoff_status(user: SensitiveUserDep, session: UserDbSessionDep) -> l
             continue
         notices.append(
             HandoffNotice(
-                state=state,  # type: ignore[arg-type]
+                state=state,
                 run_id=details.get("run_id"),
                 correlation_id=details.get("correlation_id"),
                 at=row.created_at,

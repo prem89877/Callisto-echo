@@ -27,7 +27,7 @@ jobs:
           NEIA_NO_SANDBOX: "1"
         run: |
           set -o pipefail
-          node --experimental-strip-types --test \
+          node --experimental-strip-types --test --test-concurrency=1 \
             neia/tests/*.browser.test.ts neia/tests/browser.test.ts 2>&1 | tee browser.log
           ! grep -q "# SKIP" browser.log
 

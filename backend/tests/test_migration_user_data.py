@@ -36,6 +36,8 @@ PROMPT8_TABLES = {
     "aasf_notification_type_registry",
     "security_audit_events",
 }
+# Service-role only (RLS closes it to signed-in users), so it is not a user-owned table.
+NEIA_TABLES = {"cims_capability_reviews"}
 
 
 def _tables(path: Path) -> set[str]:
@@ -53,7 +55,7 @@ def test_upgrade_creates_every_user_owned_table(migration_db: Path) -> None:  # 
     command.upgrade(make_config(), "head")
     assert _tables(migration_db) == set(
         USER_OWNED_TABLES
-    ) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES | {
+    ) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES | NEIA_TABLES | {
         name for name in Base.metadata.tables if name.startswith(("aisl_", "umcs_"))
     }
 

@@ -14,7 +14,11 @@ from typing import Any, Protocol
 from app.aisl.context_boundary import AISLContextBoundary, ContextSegment, NEIAInspectedContent
 from app.aisl.ingress import AISLIngress, AISLSourceKind
 from app.aisl.types import AISLOutcome
-from app.neia.security import BrowserProvenance, NEIASecurityError, provenance_from_wire
+from app.shared_types.browser_provenance import (
+    BrowserProvenance,
+    NEIASecurityError,
+    provenance_from_wire,
+)
 
 
 @dataclass(frozen=True, slots=True)

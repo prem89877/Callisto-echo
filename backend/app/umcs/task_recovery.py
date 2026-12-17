@@ -176,7 +176,7 @@ class UMCSContextPort(Protocol):
 
 
 # --- Result model -------------------------------------------------------------------------
-class RecoveryStatus(str, Enum):  # noqa: UP042 - keep str() of members unchanged
+class ContextRecoveryStatus(str, Enum):  # noqa: UP042 - keep str() of members unchanged
     RECONSTRUCTED = "RECONSTRUCTED"  # task + checkpoint + context rebuilt and verified
     CONTEXT_ONLY = "CONTEXT_ONLY"  # task has no execution run; only context rebuilt
     DEGRADED = "DEGRADED"  # execution state is safe, memory part fell back
@@ -223,7 +223,7 @@ class StepAssessment:
 class RecoveryResult:
     """Internal recovery outcome. Never rendered as chat; use ``to_ui_view``."""
 
-    status: RecoveryStatus
+    status: ContextRecoveryStatus
     user_task_id: str | None
     run_id: str | None = None
     checkpoint_id: str | None = None
@@ -243,15 +243,15 @@ class RecoveryResult:
 
     @property
     def can_continue(self) -> bool:
-        return self.status is not RecoveryStatus.BLOCKED
+        return self.status is not ContextRecoveryStatus.BLOCKED
 
     def to_ui_view(self) -> dict[str, Any]:
         """Safe summary for the UI: no checkpoints, memories, steps or internal ids."""
         messages = {
-            RecoveryStatus.RECONSTRUCTED: "Picked the task back up. Nothing was repeated.",
-            RecoveryStatus.CONTEXT_ONLY: "Picked the task back up.",
-            RecoveryStatus.DEGRADED: "Picked the task back up with limited memory.",
-            RecoveryStatus.BLOCKED: "I couldn't safely continue this task yet. Nothing was repeated.",  # noqa: E501
+            ContextRecoveryStatus.RECONSTRUCTED: "Picked the task back up. Nothing was repeated.",
+            ContextRecoveryStatus.CONTEXT_ONLY: "Picked the task back up.",
+            ContextRecoveryStatus.DEGRADED: "Picked the task back up with limited memory.",
+            ContextRecoveryStatus.BLOCKED: "I couldn't safely continue this task yet. Nothing was repeated.",  # noqa: E501
         }
         return {
             "status": self.status.value,
@@ -275,7 +275,7 @@ async def _bounded(coro: Awaitable[T], timeout: float) -> T:
 def _blocked(user_task_id: str | None, reason: str, **extra: Any) -> RecoveryResult:
     logger.warning("UMCS recovery blocked: %s", reason)
     return RecoveryResult(
-        status=RecoveryStatus.BLOCKED,
+        status=ContextRecoveryStatus.BLOCKED,
         user_task_id=user_task_id,
         blocked_reasons=(reason,),
         **extra,
@@ -554,9 +554,9 @@ async def recover_task_context(
     resume_candidate = None if terminal or not pending else pending[0].step_id
     paused = (execution_status or "").upper() in _PAUSED_STATES
     if checkpoint is None:
-        status = RecoveryStatus.CONTEXT_ONLY if not notes else RecoveryStatus.DEGRADED
+        status = ContextRecoveryStatus.CONTEXT_ONLY if not notes else ContextRecoveryStatus.DEGRADED
     else:
-        status = RecoveryStatus.RECONSTRUCTED if not notes else RecoveryStatus.DEGRADED
+        status = ContextRecoveryStatus.RECONSTRUCTED if not notes else ContextRecoveryStatus.DEGRADED  # noqa: E501
     return RecoveryResult(
         status=status,
         user_task_id=task_id,
@@ -577,7 +577,7 @@ async def recover_task_context(
 
 def advise_step(result: RecoveryResult, step_id: str) -> StepAdvice:
     """Duplicate-action guard for callers: an unknown or completed step is never 'go'."""
-    if result.status is RecoveryStatus.BLOCKED:
+    if result.status is ContextRecoveryStatus.BLOCKED:
         return StepAdvice.BLOCKED_UNVERIFIED
     for group in (result.completed_steps, result.pending_steps, result.blocked_steps):
         for step in group:
@@ -641,7 +641,7 @@ __all__ = [
     "IdentifierConfusionError",
     "MemoryRetrievalError",
     "RecoveryResult",
-    "RecoveryStatus",
+    "ContextRecoveryStatus",
     "SREMOwnershipViolation",
     "StepAdvice",
     "StepAssessment",

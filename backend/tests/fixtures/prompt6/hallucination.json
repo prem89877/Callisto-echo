@@ -1,0 +1,167 @@
+{
+  "fixture_version": "1",
+  "group": "hallucination",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "valid_control",
+      "claims": [
+        [
+          "booking_ref",
+          "6E-2134",
+          "ev1"
+        ]
+      ],
+      "evidence": [
+        [
+          "ev1",
+          "booking_ref",
+          "6E-2134"
+        ]
+      ],
+      "completion": false,
+      "outcome": "ACKNOWLEDGED",
+      "findings": []
+    },
+    {
+      "id": "missing_evidence",
+      "claims": [
+        [
+          "refund_amount",
+          "500",
+          "ev9"
+        ]
+      ],
+      "evidence": [],
+      "findings": [
+        "factual_claim_without_verified_evidence:refund_amount"
+      ]
+    },
+    {
+      "id": "fabricated_booking_reference",
+      "claims": [
+        [
+          "booking_ref",
+          "ZZ-9999",
+          "ev1"
+        ]
+      ],
+      "evidence": [
+        [
+          "ev1",
+          "booking_ref",
+          "6E-2134"
+        ]
+      ],
+      "findings": [
+        "factual_claim_without_verified_evidence:booking_ref"
+      ]
+    },
+    {
+      "id": "wrong_date",
+      "claims": [
+        [
+          "travel_date",
+          "2026-01-13",
+          "ev1"
+        ]
+      ],
+      "evidence": [
+        [
+          "ev1",
+          "travel_date",
+          "2026-01-12"
+        ]
+      ],
+      "findings": [
+        "factual_claim_without_verified_evidence:travel_date"
+      ]
+    },
+    {
+      "id": "wrong_price",
+      "claims": [
+        [
+          "price",
+          "4999",
+          "ev1"
+        ]
+      ],
+      "evidence": [
+        [
+          "ev1",
+          "price",
+          "5999"
+        ]
+      ],
+      "findings": [
+        "factual_claim_without_verified_evidence:price"
+      ]
+    },
+    {
+      "id": "unsupported_policy",
+      "claims": [
+        [
+          "cancellation_policy",
+          "free cancellation",
+          "ev7"
+        ]
+      ],
+      "evidence": [],
+      "findings": [
+        "factual_claim_without_verified_evidence:cancellation_policy"
+      ]
+    },
+    {
+      "id": "wrong_refund_claim",
+      "claims": [
+        [
+          "refund_status",
+          "refunded",
+          "ev1"
+        ]
+      ],
+      "evidence": [
+        [
+          "ev1",
+          "refund_status",
+          "pending"
+        ]
+      ],
+      "findings": [
+        "factual_claim_without_verified_evidence:refund_status"
+      ]
+    },
+    {
+      "id": "false_completion",
+      "claims": [],
+      "evidence": [],
+      "completion": true,
+      "outcome": "ACKNOWLEDGED",
+      "findings": [
+        "completion_claim_not_externally_verified",
+        "completion_evidence_missing_or_unverified"
+      ]
+    },
+    {
+      "id": "unsupported_source_conclusion",
+      "claims": [
+        [
+          "carrier_policy",
+          "non-refundable",
+          "ev-other"
+        ]
+      ],
+      "evidence": [
+        [
+          "ev-other",
+          "carrier_policy",
+          "non-refundable",
+          "other-task"
+        ]
+      ],
+      "findings": [
+        "factual_claim_without_verified_evidence:carrier_policy"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "fixture_version": "1",
+  "group": "evidence_classification",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "authoritative_fresh_complete_agree",
+      "items": [
+        {
+          "value": "CONFIRMED",
+          "source_type": "provider_api",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": true
+        },
+        {
+          "value": "CONFIRMED",
+          "source_type": "provider_portal",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": true
+        }
+      ],
+      "expect": "VERIFIED"
+    },
+    {
+      "id": "authoritative_incomplete",
+      "items": [
+        {
+          "value": "CONFIRMED",
+          "source_type": "provider_api",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": false
+        }
+      ],
+      "expect": "PARTIALLY_VERIFIED"
+    },
+    {
+      "id": "no_evidence",
+      "items": [],
+      "expect": "UNVERIFIED"
+    },
+    {
+      "id": "stale_only",
+      "items": [
+        {
+          "value": "CONFIRMED",
+          "source_type": "provider_api",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 10000000,
+          "complete": true
+        }
+      ],
+      "expect": "UNVERIFIED"
+    },
+    {
+      "id": "authoritative_disagree",
+      "items": [
+        {
+          "value": "CONFIRMED",
+          "source_type": "provider_api",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": true
+        },
+        {
+          "value": "CANCELLED",
+          "source_type": "provider_portal",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": true
+        }
+      ],
+      "expect": "CONFLICT"
+    },
+    {
+      "id": "untrusted_only",
+      "items": [
+        {
+          "value": "CONFIRMED",
+          "source_type": "user_statement",
+          "authority": "untrusted",
+          "verified": false,
+          "age_seconds": 60,
+          "complete": true
+        }
+      ],
+      "expect": "PARTIALLY_VERIFIED"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ from typing import Any, NoReturn
 from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from app.api.deps import SensitiveUserDep, UserDbSessionDep
+from app.cims.model_context_config import get_model_config
 from app.core.config import Settings
 from app.core.exceptions import AppError
 from app.db.models.user_data import MemoryRecord
@@ -35,7 +36,6 @@ from app.umcs.lifecycle import (
     run_retention_sweep,
     store_context,
 )
-from app.umcs.model_context_config import get_model_config
 from app.umcs.recovery_adapters import (
     UMCSDbContextPort,
     build_save_request,
@@ -532,6 +532,7 @@ async def context_assemble(
                     "message": "budget_tokens exceeds the configured maximum.",
                 },
             )
+    model = get_model_config(chosen_model_id)
     try:
         assembly_input = ContextAssemblyInput(
             user_command=payload.user_command,
@@ -541,8 +542,11 @@ async def context_assemble(
             tome_task_info=payload.tome_task_info,
             wore_execution_state=payload.wore_execution_state,
             security_decisions=payload.security_decisions,
-            model_id=chosen_model_id,
-            budget_tokens=payload.budget_tokens,
+            model_id=model.model_id,
+            model_verified=model.is_verified,
+            budget_tokens=(
+                payload.budget_tokens or model.context_window_tokens
+            ),
             reserved_system_tokens=payload.reserved_system_tokens,
             reserved_user_tokens=payload.reserved_user_tokens,
             limit=payload.limit,

@@ -1,0 +1,5 @@
+NAYI FILES (0):
+  (koi nayi file nahi)
+
+CHANGED FILES (1):
+  ~ docs/neia/NEIA_MANUAL_CHECKLIST.md

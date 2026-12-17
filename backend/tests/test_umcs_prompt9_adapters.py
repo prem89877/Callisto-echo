@@ -43,10 +43,10 @@ from app.umcs.save_recovery import (
 from app.umcs.schemas import MemoryCreate
 from app.umcs.secret_guard import AuthenticationSecretRejected
 from app.umcs.task_recovery import (
+    ContextRecoveryStatus,
     ExternalVerdict,
     ExternalVerification,
     MemoryRetrievalError,
-    RecoveryStatus,
     StepRecord,
     StepState,
     WORECheckpoint,
@@ -340,7 +340,7 @@ async def test_recovery_end_to_end_with_real_umcs_context_and_missing_memory(db)
         wore=_Wore(checkpoint),
         umcs=UMCSDbContextPort(db),
     )
-    assert result.status is RecoveryStatus.DEGRADED  # ghost memory ref is missing
+    assert result.status is ContextRecoveryStatus.DEGRADED  # ghost memory ref is missing
     assert result.degraded_notes == ("memory_missing",)
     assert result.resume_candidate_step_id == "s2"
     assert [m["content"] for m in result.working_context["memories"]] == ["Flight is on 3 Feb"]

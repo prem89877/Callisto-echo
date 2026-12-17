@@ -1,0 +1,11 @@
+callisto-echo prompt7 delta (original callisto-echo.zip ke upar apply kiya hua)
+
+1. Is zip ke saare files apne project mein same path par copy/overwrite karo.
+2. Neeche ke purane paths DELETE karo (rename ho gaye hain):
+   - backend/app/umcs/model_context_config.py
+   - docs/verfication/VERIFICATION_SWIRE.md
+   - docs/verfication/swire_extraction.schema.json
+   - docs/verfication/swire_result.schema.json
+   - docs/verfication/verification_result.schema.json
+3. Migration 0027 live ya staging par apply mat karna.
+4. ruff, mypy, pytest abhi run nahi hue - push karke CI check karo.

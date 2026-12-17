@@ -1,0 +1,37 @@
+{
+  "fixture_version": "1",
+  "group": "risk_decisions",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "read_only_low",
+      "action": "public_search",
+      "level": "LOW"
+    },
+    {
+      "id": "bill_fetch_low",
+      "action": "bill_fetch",
+      "level": "LOW"
+    },
+    {
+      "id": "final_booking_high_or_above",
+      "action": "final_booking",
+      "min_level": "HIGH"
+    },
+    {
+      "id": "bill_payment_high_or_above",
+      "action": "bill_payment",
+      "min_level": "HIGH"
+    },
+    {
+      "id": "payment_execution_high_or_above",
+      "action": "payment_execution",
+      "min_level": "HIGH"
+    },
+    {
+      "id": "unknown_action_critical",
+      "action": "totally_new_action",
+      "level": "CRITICAL"
+    }
+  ]
+}

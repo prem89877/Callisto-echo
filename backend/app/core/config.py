@@ -110,6 +110,19 @@ class Settings(BaseSettings):
     # HMAC key for one-time email verification code digests; never shared with clients.
     sensitive_verification_hmac_key: SecretStr | None = None
 
+    # --- Component call timeouts in seconds (owner approved, NOT measured) ---
+    # UMCS retrieval reads keep using umcs_retrieval_default_timeout_seconds below.
+    # See docs/p2_prompt7/TIMEOUTS.md for which of these are wired to a call path.
+    aasf_decision_timeout_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    aisl_inspection_timeout_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    umcs_checkpoint_timeout_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    cims_model_timeout_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+    swire_page_timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    neia_page_timeout_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    source_verification_timeout_seconds: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+    # No default: must come from the BBPS partner contract.
+    bbps_call_timeout_seconds: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
     # --- UMCS resource limits ---
     umcs_max_context_ttl_seconds: int = Field(
         default=60 * 60 * 24 * 30, ge=60, le=60 * 60 * 24 * 365
@@ -245,7 +258,9 @@ class Settings(BaseSettings):
             )
         return value
 
-    @field_validator("supabase_jwt_issuer", "supabase_jwks_url", mode="before")
+    @field_validator(
+        "supabase_jwt_issuer", "supabase_jwks_url", "bbps_call_timeout_seconds", mode="before"
+    )
     @classmethod
     def _blank_is_unset(cls, value: Any) -> Any:
         if isinstance(value, str):

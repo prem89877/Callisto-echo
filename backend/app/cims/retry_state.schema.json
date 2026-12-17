@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto-echo.local/schemas/retry-state.schema.json",
+  "title": "Retry state",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "operation",
+    "status",
+    "retry_count",
+    "max_retries",
+    "last_retry_reason",
+    "idempotency_key",
+    "retry_not_before"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "operation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "status": {
+      "enum": [
+        "NOT_ATTEMPTED",
+        "IN_PROGRESS",
+        "UNCERTAIN",
+        "RETRYABLE_FAILURE",
+        "COMPLETED",
+        "TERMINAL_FAILURE"
+      ]
+    },
+    "retry_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_retries": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_retry_reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "retry_not_before": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  }
+}

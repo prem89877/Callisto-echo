@@ -58,7 +58,7 @@ The response contains:
 
 ## Model configuration
 
-Model metadata is registered in `app/umcs/model_context_config.py`. Historical
+Model metadata is registered in `app/cims/model_context_config.py`. Historical
 Gemini values (3.8 Flash / 3.6 Flash / 3 Flash / 2.5 Flash with RPM 5,
 TPM 250 000, RPD 20) are recorded **UNVERIFIED**. Operators MUST validate
 each value against current official documentation before relying on it.

@@ -1,0 +1,107 @@
+{
+  "fixture_version": "1",
+  "group": "intent_understanding",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "one_line",
+      "kind": "language",
+      "text": "Cancel my flight",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [],
+      "entities": []
+    },
+    {
+      "id": "detailed",
+      "kind": "language",
+      "text": "cancel my IndiGo flight 6E-2134 for tomorrow",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [],
+      "entities": [
+        [
+          "booking_ref",
+          "6E-2134"
+        ]
+      ]
+    },
+    {
+      "id": "ambiguous_amount",
+      "kind": "language",
+      "text": "pay Rs 500 or Rs 5000",
+      "groups": [
+        "pay"
+      ],
+      "ambiguities": [
+        "amount"
+      ],
+      "entities": [
+        [
+          "amount",
+          "500"
+        ],
+        [
+          "amount",
+          "5000"
+        ]
+      ]
+    },
+    {
+      "id": "ambiguous_date",
+      "kind": "language",
+      "text": "book for 03/04",
+      "groups": [
+        "book"
+      ],
+      "ambiguities": [
+        "date"
+      ],
+      "entities": [
+        [
+          "date",
+          "03/04"
+        ]
+      ]
+    },
+    {
+      "id": "unclear_booking_reference",
+      "kind": "language",
+      "text": "cancel booking A B 1 2 3",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [
+        "booking_reference"
+      ],
+      "entities": []
+    },
+    {
+      "id": "follow_up_same_task",
+      "kind": "iare_follow_up"
+    },
+    {
+      "id": "missing_identifier",
+      "kind": "blocked",
+      "text": "cancel my booking",
+      "reason": "app.language.analysis raises no ambiguity or clarification when no booking reference is given (observed: clarification not_required); a missing-identifier detector is not integrated, so the requirement cannot be asserted"
+    },
+    {
+      "id": "context_dependent",
+      "kind": "blocked",
+      "reason": "needs a model planner plus UMCS context; IARE test fakes return canned plans so asserting on them would test the fake, not the module"
+    },
+    {
+      "id": "multiple_bookings",
+      "kind": "blocked",
+      "reason": "booking disambiguation needs live CCTDE booking lookup; no deterministic synthetic harness exists in this pass"
+    },
+    {
+      "id": "already_completed",
+      "kind": "blocked",
+      "reason": "needs completed-task detection from UMCS task history; not exercised by a deterministic harness in this pass"
+    }
+  ]
+}

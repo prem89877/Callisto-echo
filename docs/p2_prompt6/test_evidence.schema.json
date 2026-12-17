@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto.invalid/schemas/p2_prompt6/test_evidence.schema.json",
+  "title": "Callisto Echo Prompt 6 test evidence record",
+  "description": "One record per executed p2_prompt6 test. No secrets, no raw customer data, no failure messages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["test_id", "suite", "case_id", "requirement_id", "environment", "fixture_version",
+               "execution_timestamp", "result", "assertions", "artifact_references",
+               "redacted_failure_code", "provider_validation", "operator_or_ci_run_reference"],
+  "properties": {
+    "test_id": {"type": "string", "minLength": 1, "maxLength": 300},
+    "suite": {"type": "string", "minLength": 1, "maxLength": 100},
+    "case_id": {"type": "string", "minLength": 1, "maxLength": 200},
+    "requirement_id": {"type": "string", "minLength": 1, "maxLength": 100},
+    "environment": {"enum": ["local", "ci"]},
+    "fixture_version": {"type": "string", "minLength": 1, "maxLength": 32},
+    "execution_timestamp": {"type": "string", "format": "date-time"},
+    "result": {"enum": ["PASS", "FAIL", "BLOCKED", "NOT_RUN"]},
+    "assertions": {"type": "array", "maxItems": 50, "items": {"type": "string", "maxLength": 200}},
+    "artifact_references": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 300}},
+    "redacted_failure_code": {"type": ["string", "null"], "maxLength": 100},
+    "provider_validation": {"enum": ["SYNTHETIC", "MOCKED", "REAL_AUTHORIZED", "NOT_APPLICABLE"]},
+    "operator_or_ci_run_reference": {"type": ["string", "null"], "maxLength": 200}
+  }
+}

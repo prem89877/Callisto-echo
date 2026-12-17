@@ -1,0 +1,542 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "callisto:iare-sre/1.0",
+ "$defs": {
+  "originalUtterance": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "utterance_id",
+    "owner_user_id",
+    "transcript",
+    "mode",
+    "received_at",
+    "stt_confidence",
+    "stt_engine",
+    "alternatives",
+    "sha256"
+   ],
+   "properties": {
+    "utterance_id": {
+     "type": "string"
+    },
+    "owner_user_id": {
+     "type": "string"
+    },
+    "transcript": {
+     "type": "string"
+    },
+    "mode": {
+     "enum": [
+      "text",
+      "voice"
+     ]
+    },
+    "received_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "stt_confidence": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0,
+     "maximum": 1
+    },
+    "stt_engine": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "alternatives": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  },
+  "normalizedText": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "utterance_id",
+    "original_sha256",
+    "text",
+    "language",
+    "operations"
+   ],
+   "properties": {
+    "utterance_id": {
+     "type": "string"
+    },
+    "original_sha256": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "language": {
+     "enum": [
+      "hi",
+      "en",
+      "hi-Latn"
+     ]
+    },
+    "operations": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "entity": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "value",
+    "start",
+    "end"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "value": {
+     "type": "string"
+    },
+    "start": {
+     "type": "integer"
+    },
+    "end": {
+     "type": "integer"
+    }
+   }
+  },
+  "intent": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "intent",
+    "action_groups",
+    "negated"
+   ],
+   "properties": {
+    "intent": {
+     "type": "string"
+    },
+    "action_groups": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "negated": {
+     "type": "boolean"
+    }
+   }
+  },
+  "ambiguity": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "code",
+    "evidence",
+    "blocking"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "date",
+      "time",
+      "amount",
+      "booking_reference",
+      "location",
+      "name",
+      "negation",
+      "cancellation_intent",
+      "voice_recognition",
+      "similar_sounding",
+      "missing_words"
+     ]
+    },
+    "code": {
+     "type": "string"
+    },
+    "evidence": {
+     "type": "string"
+    },
+    "blocking": {
+     "type": "boolean"
+    }
+   }
+  },
+  "utteranceTrace": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "original",
+    "normalized",
+    "entities",
+    "intent",
+    "ambiguities",
+    "clarification"
+   ],
+   "properties": {
+    "original": {
+     "$ref": "#/$defs/originalUtterance"
+    },
+    "normalized": {
+     "$ref": "#/$defs/normalizedText"
+    },
+    "entities": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/entity"
+     }
+    },
+    "intent": {
+     "$ref": "#/$defs/intent"
+    },
+    "ambiguities": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/ambiguity"
+     }
+    },
+    "clarification": {
+     "enum": [
+      "not_required",
+      "pending",
+      "resolved"
+     ]
+    }
+   }
+  },
+  "statement": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "text",
+    "origin",
+    "evidence_ids"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "verified_fact",
+      "user_instruction",
+      "pending_task",
+      "proactive_suggestion",
+      "recommendation",
+      "inference"
+     ]
+    },
+    "text": {
+     "type": "string"
+    },
+    "origin": {
+     "type": "string"
+    },
+    "evidence_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "acceptedIntent": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "suggestion_id",
+    "owner_user_id",
+    "conversation_ref",
+    "action",
+    "flow",
+    "language",
+    "parameters",
+    "evidence_ids"
+   ],
+   "properties": {
+    "suggestion_id": {
+     "type": "string"
+    },
+    "owner_user_id": {
+     "type": "string"
+    },
+    "conversation_ref": {
+     "type": "string"
+    },
+    "action": {
+     "type": "string"
+    },
+    "flow": {
+     "type": "string"
+    },
+    "language": {
+     "enum": [
+      "hi",
+      "en",
+      "hi-Latn"
+     ]
+    },
+    "parameters": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "evidence_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "suggestion": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "suggestion_id",
+    "owner_user_id",
+    "conversation_ref",
+    "dedupe_key",
+    "basis",
+    "flow",
+    "action",
+    "record_id",
+    "language",
+    "statement",
+    "state",
+    "created_at",
+    "expires_at",
+    "parameters",
+    "evidence_ids",
+    "deferred_until",
+    "version",
+    "history"
+   ],
+   "properties": {
+    "suggestion_id": {
+     "type": "string"
+    },
+    "owner_user_id": {
+     "type": "string"
+    },
+    "conversation_ref": {
+     "type": "string"
+    },
+    "dedupe_key": {
+     "type": "string"
+    },
+    "basis": {
+     "enum": [
+      "incomplete_task",
+      "pending_work",
+      "next_step",
+      "preference",
+      "inference"
+     ]
+    },
+    "flow": {
+     "type": "string"
+    },
+    "action": {
+     "type": "string"
+    },
+    "record_id": {
+     "type": "string"
+    },
+    "language": {
+     "enum": [
+      "hi",
+      "en",
+      "hi-Latn"
+     ]
+    },
+    "statement": {
+     "$ref": "#/$defs/statement"
+    },
+    "state": {
+     "enum": [
+      "proposed",
+      "deferred",
+      "accepted",
+      "handed_off",
+      "handoff_failed",
+      "dismissed",
+      "expired"
+     ]
+    },
+    "created_at": {
+     "type": "string"
+    },
+    "expires_at": {
+     "type": "string"
+    },
+    "parameters": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "evidence_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "deferred_until": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "version": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "history": {
+     "type": "array",
+     "items": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "referenceData": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "source_id",
+    "source_kind",
+    "content",
+    "content_sha256",
+    "origins",
+    "level",
+    "trust",
+    "instruction_authority"
+   ],
+   "properties": {
+    "source_id": {
+     "type": "string"
+    },
+    "source_kind": {
+     "type": "string"
+    },
+    "content": {
+     "type": "string"
+    },
+    "content_sha256": {
+     "type": "string"
+    },
+    "origins": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "level": {
+     "const": 5
+    },
+    "trust": {
+     "const": "UNTRUSTED"
+    },
+    "instruction_authority": {
+     "const": "DATA_ONLY"
+    }
+   }
+  },
+  "executionRequirements": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "task_id",
+    "owner_user_id",
+    "original_instruction",
+    "actions",
+    "fields",
+    "idempotency_keys"
+   ],
+   "properties": {
+    "task_id": {
+     "type": "string"
+    },
+    "owner_user_id": {
+     "type": "string"
+    },
+    "original_instruction": {
+     "type": "string"
+    },
+    "actions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "fields": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "idempotency_keys": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "securityEvent": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "event_type",
+    "task_id",
+    "source_id",
+    "categories",
+    "occurred_at"
+   ],
+   "properties": {
+    "event_type": {
+     "enum": [
+      "IARE_USER_INPUT_BLOCKED",
+      "IARE_CONTENT_ISOLATED"
+     ]
+    },
+    "task_id": {
+     "type": "string"
+    },
+    "source_id": {
+     "type": "string"
+    },
+    "categories": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "occurred_at": {
+     "type": "string"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto-echo.local/schemas/prompt5-conflict-record.schema.json",
+  "title": "Append-only conflict record for shared audit/evidence infrastructure",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "conflict_id",
+    "task_id",
+    "run_id",
+    "fact_key",
+    "entity_key",
+    "claims",
+    "status",
+    "decision_reason",
+    "verification_status",
+    "created_at"
+  ],
+  "properties": {
+    "conflict_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fact_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "entity_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "claims": {
+      "type": "array",
+      "minItems": 0,
+      "items": {
+        "type": "object",
+        "required": [
+          "source_id",
+          "source_kind",
+          "value_digest",
+          "authority_rank",
+          "fact_owner",
+          "observed_at",
+          "as_of",
+          "evidence_ref"
+        ],
+        "properties": {
+          "source_id": {
+            "type": "string"
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "value_digest": {
+            "type": "string"
+          },
+          "authority_rank": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fact_owner": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidence_ref": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "status": {
+      "enum": [
+        "conflicting",
+        "insufficient",
+        "resolved"
+      ]
+    },
+    "decision_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "policy_version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resolution_decision": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reviewer_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "verification_status": {
+      "enum": [
+        "unverified",
+        "pending_manual_review",
+        "verified",
+        "rejected"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

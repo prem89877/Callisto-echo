@@ -1,0 +1,93 @@
+{
+  "fixture_version": "1",
+  "group": "multilingual_stt",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "hindi_devanagari",
+      "kind": "language",
+      "text": "मेरी फ्लाइट रद्द करो",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [],
+      "negated": false
+    },
+    {
+      "id": "hinglish",
+      "kind": "language",
+      "text": "Meri bijli ka bill bhar do",
+      "groups": [
+        "pay"
+      ],
+      "ambiguities": [],
+      "negated": false
+    },
+    {
+      "id": "english",
+      "kind": "language",
+      "text": "Cancel my flight",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [],
+      "negated": false
+    },
+    {
+      "id": "negation_hinglish",
+      "kind": "language",
+      "text": "flight cancel mat karo",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [
+        "negation"
+      ],
+      "negated": true
+    },
+    {
+      "id": "negation_english_amount",
+      "kind": "language",
+      "text": "Pay Rs 500 not Rs 5000",
+      "groups": [
+        "pay"
+      ],
+      "ambiguities": [
+        "negation",
+        "amount"
+      ],
+      "negated": true
+    },
+    {
+      "id": "ambiguous_date",
+      "kind": "language",
+      "text": "book for 03/04",
+      "groups": [
+        "book"
+      ],
+      "ambiguities": [
+        "date"
+      ],
+      "negated": false
+    },
+    {
+      "id": "low_confidence_voice",
+      "kind": "voice",
+      "text": "cancel my flight",
+      "confidence": 0.4,
+      "ambiguities": [
+        "voice_recognition"
+      ]
+    },
+    {
+      "id": "similar_sounding_amounts",
+      "kind": "blocked",
+      "reason": "app.language.analysis does not flag spoken similar-sounding amounts (observed: 'pay fifty or fifteen rupees' yields no ambiguity); real gap, not asserted"
+    },
+    {
+      "id": "original_transcript_preserved",
+      "kind": "preserve",
+      "text": "flight cancel mat karo"
+    }
+  ]
+}

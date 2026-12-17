@@ -54,7 +54,7 @@ never silently truncates critical content.
 
 ## Model configuration
 
-Model metadata lives in `app/umcs/model_context_config.py`. Historical
+Model metadata lives in `app/cims/model_context_config.py`. Historical
 Gemini values (3.8 Flash / 3.6 Flash / 3 Flash / 2.5 Flash with RPM 5,
 TPM 250 000, RPD 20) are recorded **UNVERIFIED** from the original
 planning document. Operators MUST validate them against current official

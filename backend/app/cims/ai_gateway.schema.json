@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto-echo.local/schemas/ai-gateway-request.schema.json",
+  "title": "Callisto Echo normalized model request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "task_class",
+    "system_instruction",
+    "user_content",
+    "max_output_tokens",
+    "privacy_tier"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "task_class": {
+      "enum": [
+        "simple_extraction",
+        "semantic_interpretation",
+        "document_interpretation",
+        "complex_reasoning"
+      ]
+    },
+    "system_instruction": {
+      "type": "string",
+      "maxLength": 20000
+    },
+    "user_content": {
+      "type": "string",
+      "maxLength": 200000
+    },
+    "context": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "response_schema": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "max_output_tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65536
+    },
+    "privacy_tier": {
+      "type": "string",
+      "enum": [
+        "standard",
+        "restricted",
+        "local_only"
+      ]
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  }
+}

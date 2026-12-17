@@ -1,0 +1,11 @@
+{
+  "fixture_version": "1",
+  "group": "bbps_fallback",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "see_test_p2_prompt6_bbps_fallback",
+      "note": "Cases live in tests/test_p2_prompt6_bbps_fallback.py (mocked adapter only); this file records the matrix row."
+    }
+  ]
+}

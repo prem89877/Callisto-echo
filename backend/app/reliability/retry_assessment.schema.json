@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto-echo.local/schemas/prompt5-retry-assessment.schema.json",
+  "title": "Retry assessment input/record for one external action (state persisted by WORE via UMCS)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "action_id",
+    "failure_class",
+    "retry_count",
+    "max_retries",
+    "status",
+    "idempotency_key",
+    "manual_retry_requested"
+  ],
+  "properties": {
+    "task_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "action_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "failure_class": {
+      "enum": [
+        "transient", "rate_limit", "timeout_before_dispatch", "outcome_uncertain",
+        "invalid_request", "authorization", "policy", "invalid_response",
+        "dependency_unavailable", "permanent"
+      ]
+    },
+    "retry_count": {"type": "integer", "minimum": 0},
+    "max_retries": {"type": "integer", "minimum": 0},
+    "status": {
+      "enum": [
+        "NOT_ATTEMPTED", "IN_PROGRESS", "UNCERTAIN",
+        "RETRYABLE_FAILURE", "COMPLETED", "TERMINAL_FAILURE"
+      ]
+    },
+    "idempotency_key": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+    "manual_retry_requested": {"type": "boolean"},
+    "reconciliation": {"enum": ["applied", "not_applied", "still_unknown", null]},
+    "last_retry_reason": {"type": ["string", "null"], "maxLength": 256},
+    "retry_not_before": {"type": ["string", "null"], "format": "date-time"},
+    "eligible": {"type": "boolean"},
+    "must_reconcile_first": {"type": "boolean"},
+    "reason": {"type": "string", "maxLength": 128}
+  }
+}

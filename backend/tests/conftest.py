@@ -11,6 +11,10 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.main import create_app
 from tests.helpers import FRONTEND, SettingsFactory, add_test_routes
+from tests.p2_prompt6_evidence import (  # noqa: F401  (registers Prompt 6 evidence hooks)
+    pytest_configure,
+    pytest_runtest_makereport,
+)
 
 ENV_VARS = (
     "APP_NAME",
@@ -42,6 +46,14 @@ ENV_VARS = (
     "AUTH_JWT_LEEWAY_SECONDS",
     "AUTH_VERIFY_SESSION_REMOTE",
     "SENSITIVE_VERIFICATION_HMAC_KEY",
+    "AASF_DECISION_TIMEOUT_SECONDS",
+    "AISL_INSPECTION_TIMEOUT_SECONDS",
+    "UMCS_CHECKPOINT_TIMEOUT_SECONDS",
+    "CIMS_MODEL_TIMEOUT_SECONDS",
+    "SWIRE_PAGE_TIMEOUT_SECONDS",
+    "NEIA_PAGE_TIMEOUT_SECONDS",
+    "SOURCE_VERIFICATION_TIMEOUT_SECONDS",
+    "BBPS_CALL_TIMEOUT_SECONDS",
 )
 
 

@@ -1,0 +1,25 @@
+NEW:
+backend/app/task_records.py
+backend/app/iare/__init__.py
+backend/app/iare/aisl_ingress_adapter.py
+backend/app/iare/contracts.py
+backend/app/iare/engine.py
+backend/app/iare/hierarchy.py
+backend/app/iare/security.py
+backend/app/iare/tool_binding.py
+backend/app/language/__init__.py
+backend/app/language/analysis.py
+backend/app/language/contracts.py
+backend/app/language/responses.py
+backend/app/sre/__init__.py
+backend/app/sre/engine.py
+backend/tests/iare_fakes.py
+backend/tests/test_language_stt.py
+backend/tests/test_iare_sre.py
+backend/tests/test_prompt_injection_iare.py
+docs/iare_sre/IARE_SRE_ARCHITECTURE.md
+docs/iare_sre/iare_sre.schema.json
+PROMPT4_P2_COMPLETION_REPORT.md
+FILES-CHANGED-P2-PROMPT4.txt
+
+CHANGED (diff only): CHANGELOG.md.patch  -> apply with: git apply CHANGELOG.md.patch

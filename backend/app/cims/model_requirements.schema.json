@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto-echo.local/schemas/model-requirements.schema.json",
+  "title": "Model requirements",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_class"
+  ],
+  "properties": {
+    "task_class": {
+      "enum": [
+        "simple_extraction",
+        "semantic_interpretation",
+        "document_interpretation",
+        "complex_reasoning"
+      ]
+    },
+    "required_capabilities": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "language_understanding",
+          "extraction",
+          "structured_output",
+          "long_context",
+          "complex_reasoning",
+          "low_latency",
+          "local_inference"
+        ]
+      }
+    },
+    "minimum_context_tokens": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_latency_ms": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "privacy_tier": {
+      "enum": [
+        "standard",
+        "restricted",
+        "local_only"
+      ]
+    },
+    "critical": {
+      "type": "boolean"
+    },
+    "allow_local": {
+      "type": "boolean"
+    },
+    "min_reliability": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "max_cost_usd": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    }
+  }
+}

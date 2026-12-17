@@ -1,0 +1,14 @@
+## Prompt 6/7 fix pass (gap closure)
+
+### Added
+- `backend/app/security/audit_envelope.py`: audit envelope producer, validator, mapper onto the existing `stage_security_event`, owner-filtered reader, bounded sequence-retry helper. No new store, no new columns.
+- `backend/app/cims/usage_aggregation.py`: per-task usage aggregation (pure functions); unknown cost is never summed as zero.
+- `backend/app/bbps/guard.py`, `backend/app/bbps/fallback.py`: order-enforcing BBPS client and fallback decisions (future integration; MVP independent).
+- Prompt 6 fixtures, 14 `test_p2_prompt6_*.py` files, evidence hooks and schema, future real-world test plan (all NOT_RUN).
+
+### Changed
+- `reliability/__init__.py`: Prompt 5 docstring restored.
+- `reliability/token_policy.py`: complexity classifier, model requirements, immutable control flags, stricter manifest characters, evidence dedupe, cache eligibility.
+- `bbps/contracts.py`: payment verification bound to the expected transaction through `classify_action_outcome`; typed errors; INR constant; construction-time `PaymentRequest` validation.
+- `security/audit_event.schema.json`: opaque-ID patterns, `maxItems`, retention fields, per-event-type conditional requirements.
+- `tests/test_prompt6_token_policy_bbps.py`, `tests/conftest.py`, `backend/.gitignore`, Prompt 6 doc.

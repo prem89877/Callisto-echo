@@ -1,0 +1,259 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VerificationResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "domain",
+    "record_id",
+    "outcome",
+    "status",
+    "reason",
+    "verified_at",
+    "matches_expected",
+    "supporting",
+    "contradicting",
+    "stale",
+    "findings",
+    "needs_human",
+    "manual_retry_allowed"
+  ],
+  "properties": {
+    "domain": {
+      "enum": [
+        "booking_status",
+        "refund",
+        "payment",
+        "cancellation",
+        "policy",
+        "grocery_order",
+        "utility_bill"
+      ]
+    },
+    "record_id": {
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "verified",
+        "unverified",
+        "unknown",
+        "conflict"
+      ]
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "verified_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "matches_expected": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "supporting": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_kind",
+          "source_id",
+          "owner_user_id",
+          "record_id",
+          "status",
+          "retrieved_at",
+          "as_of",
+          "evidence_ref",
+          "related"
+        ],
+        "properties": {
+          "source_kind": {
+            "enum": [
+              "provider_api",
+              "payment_gateway_api",
+              "merchant_api",
+              "biller_api",
+              "auth_portal",
+              "official_web",
+              "confirmation_message",
+              "user_evidence"
+            ]
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "owner_user_id": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "related": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "contradicting": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_kind",
+          "source_id",
+          "owner_user_id",
+          "record_id",
+          "status",
+          "retrieved_at",
+          "as_of",
+          "evidence_ref",
+          "related"
+        ],
+        "properties": {
+          "source_kind": {
+            "enum": [
+              "provider_api",
+              "payment_gateway_api",
+              "merchant_api",
+              "biller_api",
+              "auth_portal",
+              "official_web",
+              "confirmation_message",
+              "user_evidence"
+            ]
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "owner_user_id": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "related": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "stale": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_kind",
+          "source_id",
+          "owner_user_id",
+          "record_id",
+          "status",
+          "retrieved_at",
+          "as_of",
+          "evidence_ref",
+          "related"
+        ],
+        "properties": {
+          "source_kind": {
+            "enum": [
+              "provider_api",
+              "payment_gateway_api",
+              "merchant_api",
+              "biller_api",
+              "auth_portal",
+              "official_web",
+              "confirmation_message",
+              "user_evidence"
+            ]
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "owner_user_id": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "related": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "needs_human": {
+      "type": "boolean"
+    },
+    "manual_retry_allowed": {
+      "type": "boolean"
+    }
+  }
+}

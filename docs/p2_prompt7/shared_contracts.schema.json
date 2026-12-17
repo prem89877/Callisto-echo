@@ -1,0 +1,443 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Callisto shared records (shape only; invariants are in app/contracts/shared.py)",
+ "$defs": {
+  "TaskContract": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^1\\."
+    },
+    "task_id": {
+     "type": "string"
+    },
+    "user_intent": {
+     "type": "string"
+    },
+    "target_entity": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "context_refs": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "constraints": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "subtasks": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "dependencies": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "preconditions": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "expected_outcome": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "verification_requirements": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "risk_signals": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "approval_required": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "schema_version",
+    "task_id",
+    "user_intent",
+    "target_entity",
+    "context_refs",
+    "constraints",
+    "subtasks",
+    "dependencies",
+    "preconditions",
+    "expected_outcome",
+    "verification_requirements",
+    "risk_signals",
+    "approval_required"
+   ]
+  },
+  "EvidenceContract": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^1\\."
+    },
+    "evidence_id": {
+     "type": "string"
+    },
+    "claim_id": {
+     "type": "string"
+    },
+    "source_id": {
+     "type": "string"
+    },
+    "source_authority": {
+     "type": "string"
+    },
+    "retrieved_at": {
+     "type": "string",
+     "format": "date-time"
+    },
+    "content_ref": {
+     "type": "string"
+    },
+    "fresh": {
+     "type": "boolean"
+    },
+    "entity_key": {
+     "type": "string"
+    },
+    "verification_result": {
+     "enum": [
+      "verified",
+      "unverified",
+      "unknown",
+      "conflict"
+     ]
+    },
+    "classification": {
+     "enum": [
+      "VERIFIED",
+      "PARTIALLY_VERIFIED",
+      "UNVERIFIED",
+      "CONFLICT"
+     ]
+    }
+   },
+   "required": [
+    "schema_version",
+    "evidence_id",
+    "claim_id",
+    "source_id",
+    "source_authority",
+    "retrieved_at",
+    "content_ref",
+    "fresh",
+    "entity_key",
+    "verification_result",
+    "classification"
+   ]
+  },
+  "AuthorizationContract": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^1\\."
+    },
+    "task_id": {
+     "type": "string"
+    },
+    "action_id": {
+     "type": "string"
+    },
+    "action_description": {
+     "type": "string"
+    },
+    "risk_level": {
+     "enum": [
+      "LOW",
+      "MEDIUM",
+      "HIGH",
+      "CRITICAL"
+     ]
+    },
+    "approval_required": {
+     "type": "boolean"
+    },
+    "approval_status": {
+     "type": "string"
+    },
+    "authorization_reference": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "parameter_fingerprint": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "schema_version",
+    "task_id",
+    "action_id",
+    "action_description",
+    "risk_level",
+    "approval_required",
+    "approval_status",
+    "authorization_reference",
+    "parameter_fingerprint"
+   ]
+  },
+  "ExecutionContract": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^1\\."
+    },
+    "task_id": {
+     "type": "string"
+    },
+    "run_id": {
+     "type": "string"
+    },
+    "subtask_id": {
+     "type": "string"
+    },
+    "execution_state": {
+     "type": "string"
+    },
+    "recovery_status": {
+     "type": "string"
+    },
+    "checkpoint_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "retry_count": {
+     "type": "integer"
+    },
+    "idempotency_key": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "external_reference": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error_code": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "schema_version",
+    "task_id",
+    "run_id",
+    "subtask_id",
+    "execution_state",
+    "recovery_status",
+    "checkpoint_id",
+    "retry_count",
+    "idempotency_key",
+    "external_reference",
+    "error_code"
+   ]
+  },
+  "ProviderContract": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^1\\."
+    },
+    "provider_id": {
+     "type": "string"
+    },
+    "model_id": {
+     "type": "string"
+    },
+    "required_capabilities": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "request_id": {
+     "type": "string"
+    },
+    "latency_ms": {
+     "type": "integer"
+    },
+    "response_ref": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "input_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "output_tokens": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error": {
+     "anyOf": [
+      {
+       "enum": [
+        "rate_limit",
+        "timeout",
+        "unavailable",
+        "authentication",
+        "invalid_request",
+        "invalid_response",
+        "privacy_rejected",
+        "unknown"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "schema_version",
+    "provider_id",
+    "model_id",
+    "required_capabilities",
+    "request_id",
+    "latency_ms",
+    "response_ref",
+    "input_tokens",
+    "output_tokens",
+    "error"
+   ]
+  },
+  "SuggestionContract": {
+   "type": "object",
+   "properties": {
+    "schema_version": {
+     "type": "string",
+     "pattern": "^1\\."
+    },
+    "suggestion_id": {
+     "type": "string"
+    },
+    "suggested_intent": {
+     "type": "string"
+    },
+    "context_refs": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "lifecycle": {
+     "type": "string"
+    },
+    "user_accepted": {
+     "type": "boolean"
+    },
+    "handed_off": {
+     "type": "boolean"
+    },
+    "evidence_ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "schema_version",
+    "suggestion_id",
+    "suggested_intent",
+    "context_refs",
+    "lifecycle",
+    "user_accepted",
+    "handed_off",
+    "evidence_ids"
+   ]
+  }
+ }
+}

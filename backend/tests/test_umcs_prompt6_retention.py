@@ -10,6 +10,7 @@ import pytest_asyncio
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.cims.model_context_config import get_model_config
 from app.db import models  # noqa: F401
 from app.db.base import Base
 from app.security.data_protection import Classification
@@ -23,7 +24,6 @@ from app.umcs.lifecycle import (
     run_retention_sweep,
     store_context,
 )
-from app.umcs.model_context_config import get_model_config
 from app.umcs.models import (
     ConversationContext,
     MemoryAuditReference,

@@ -30,6 +30,7 @@ from app.umcs.embedding_engine import (
     start_embedding_migration,
 )
 from app.umcs.extraction import ExtractionStatus, UMCSExtractionPipeline
+from app.umcs.idempotency import UMCSDuplicatePaymentGuard
 from app.umcs.lifecycle import (
     archive_memory,
     assemble_context,
@@ -551,3 +552,43 @@ def test_umcs_assemble_context_refreshes_contexts_and_temporary_memory_under_rls
             assert other["short_term"] == [] and other["long_term"] == []
 
     asyncio.run(body())
+
+
+def test_idempotency_claim_concurrency_has_one_winner(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async def scenario() -> None:
+        guard = UMCSDuplicatePaymentGuard(factory, user_id=USER_A)
+        results = await asyncio.gather(
+            *(guard.claim(idempotency_key="race", action_fingerprint="a" * 64) for _ in range(10))
+        )
+        assert sorted(results) == [False] * 9 + [True]
+        other = UMCSDuplicatePaymentGuard(factory, user_id=USER_B)
+        assert await other.claim(idempotency_key="race", action_fingerprint="a" * 64)
+
+    asyncio.run(scenario())
+
+
+def test_idempotency_claims_are_owner_scoped_and_insert_select_only(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async def scenario() -> None:
+        guard = UMCSDuplicatePaymentGuard(factory, user_id=USER_A)
+        assert await guard.claim(idempotency_key="rls", action_fingerprint="a" * 64)
+        count = text("SELECT count(*) FROM umcs_idempotency_claims")
+        async with as_user(factory, USER_A) as session:
+            assert (await session.execute(count)).scalar_one() == 1
+        async with as_user(factory, USER_B) as session:
+            assert (await session.execute(count)).scalar_one() == 0
+        forbidden = (
+            "UPDATE umcs_idempotency_claims SET action_fingerprint = repeat('b', 64)",
+            "DELETE FROM umcs_idempotency_claims",
+            "INSERT INTO umcs_idempotency_claims (user_id, idempotency_key, action_fingerprint) "
+            f"VALUES ('{USER_B}', 'forged', repeat('a', 64))",
+        )
+        for statement in forbidden:
+            async with as_user(factory, USER_A) as session:
+                with pytest.raises(DBAPIError):
+                    await session.execute(text(statement))
+
+    asyncio.run(scenario())

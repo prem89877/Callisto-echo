@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SwireResult (source attribution)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "claims",
+    "summary",
+    "unanswered",
+    "findings"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "complete",
+        "partial",
+        "unavailable"
+      ]
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fact",
+          "value",
+          "url",
+          "source_identity",
+          "excerpt",
+          "retrieved_at",
+          "published",
+          "official",
+          "extraction_status",
+          "status"
+        ],
+        "properties": {
+          "fact": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "source_identity": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "official": {
+            "type": "boolean"
+          },
+          "extraction_status": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "retrieved_official",
+              "retrieved_unofficial",
+              "conflicting"
+            ]
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "string"
+    },
+    "unanswered": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

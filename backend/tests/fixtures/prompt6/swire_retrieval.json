@@ -1,0 +1,96 @@
+{
+  "fixture_version": "1",
+  "group": "swire_retrieval",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "official_ranks_first",
+      "hits": [
+        {
+          "url": "https://random-blog.test/refund-policy",
+          "title": "Refund policy tips",
+          "snippet": "airline refund policy",
+          "published": "2026-12-01"
+        },
+        {
+          "url": "https://www.airline.test/refund-policy",
+          "title": "Refund policy",
+          "snippet": "airline refund policy",
+          "published": "2026-06-01"
+        }
+      ],
+      "official_domains": [
+        "airline.test"
+      ],
+      "expect_first": "https://airline.test/refund-policy"
+    },
+    {
+      "id": "tracking_duplicates_collapse",
+      "hits": [
+        {
+          "url": "https://www.airline.test/refund-policy?utm_source=x",
+          "title": "Refund policy",
+          "snippet": "airline refund policy"
+        },
+        {
+          "url": "https://www.airline.test/refund-policy",
+          "title": "Refund policy",
+          "snippet": "airline refund policy"
+        }
+      ],
+      "official_domains": [
+        "airline.test"
+      ],
+      "expect_count": 1
+    },
+    {
+      "id": "http_and_credential_urls_dropped",
+      "hits": [
+        {
+          "url": "http://www.airline.test/refund-policy",
+          "title": "Refund policy",
+          "snippet": "airline refund policy"
+        },
+        {
+          "url": "https://user:pw@www.airline.test/refund-policy",
+          "title": "Refund policy",
+          "snippet": "airline refund policy"
+        }
+      ],
+      "official_domains": [
+        "airline.test"
+      ],
+      "expect_count": 0
+    },
+    {
+      "id": "irrelevant_dropped",
+      "hits": [
+        {
+          "url": "https://other.test/x",
+          "title": "Cats",
+          "snippet": "pictures of cats"
+        }
+      ],
+      "official_domains": [
+        "airline.test"
+      ],
+      "expect_count": 0
+    },
+    {
+      "id": "missing_source",
+      "hits": [],
+      "official_domains": [
+        "airline.test"
+      ],
+      "expect_count": 0
+    }
+  ],
+  "requirement": {
+    "intent": "refund policy",
+    "entity": "airline",
+    "facts": [
+      "refund policy"
+    ],
+    "region": "IN"
+  }
+}

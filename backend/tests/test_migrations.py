@@ -49,26 +49,26 @@ def current_versions(db_path: Path) -> list[str]:
 
 def test_upgrade_then_downgrade(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0026"]
+    assert current_versions(migration_db) == ["0027"]
 
     command.downgrade(make_config(), "base")
     assert current_versions(migration_db) == []
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0026"]
+    assert current_versions(migration_db) == ["0027"]
 
 
 def test_upgrade_is_idempotent(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
     command.upgrade(make_config(), "head")
 
-    assert current_versions(migration_db) == ["0026"]
+    assert current_versions(migration_db) == ["0027"]
 
 
 def test_migration_history_has_a_single_head() -> None:
     script = ScriptDirectory.from_config(make_config())
 
-    assert script.get_heads() == ["0026"]
+    assert script.get_heads() == ["0027"]
 
 
 def test_offline_mode_emits_postgresql_sql_without_connecting(
@@ -359,7 +359,7 @@ def test_0020_maps_legacy_origin_values_and_round_trips(migration_db: Path) -> N
     assert current_versions(migration_db) == ["0019"]
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0026"]
+    assert current_versions(migration_db) == ["0027"]
 
 
 def test_0022_legacy_backfill_round_trip_and_orm_parity(migration_db: Path) -> None:
@@ -618,7 +618,7 @@ def test_0023_prompt6_retention_backfill_and_round_trip(migration_db: Path) -> N
     assert current_versions(migration_db) == ["0022"]
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0026"]
+    assert current_versions(migration_db) == ["0027"]
 
 
 def test_0024_retrieval_indexes(migration_db: Path) -> None:
@@ -734,3 +734,33 @@ def test_0026_audit_outcome_pending_keeps_old_rows_and_other_values(migration_db
     with closing(sqlite3.connect(migration_db)) as connection:
         with pytest.raises(sqlite3.IntegrityError):
             _insert_audit(connection, "pending")
+
+
+def test_0027_idempotency_claims_upgrade_and_downgrade(migration_db: Path) -> None:
+    command.upgrade(make_config(), "0027")
+    insert = (
+        "INSERT INTO umcs_idempotency_claims (user_id, idempotency_key, action_fingerprint) "
+        "VALUES (?, ?, ?)"
+    )
+    with closing(sqlite3.connect(migration_db)) as connection:
+        owner = uuid.uuid4().hex
+        connection.execute(insert, (owner, "k", "a" * 64))
+        with pytest.raises(sqlite3.IntegrityError):
+            connection.execute(insert, (owner, "k", "b" * 64))
+        connection.execute(insert, (uuid.uuid4().hex, "k", "a" * 64))
+    command.downgrade(make_config(), "0026")
+    with closing(sqlite3.connect(migration_db)) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
+    assert "umcs_idempotency_claims" not in tables
+
+
+def test_offline_0027_postgresql_sql_has_rls_and_insert_select_only(
+    migration_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://offline:offline@localhost/offline")
+    buffer = io.StringIO()
+    command.upgrade(make_config(buffer), "0026:0027", sql=True)
+    sql = buffer.getvalue()
+    assert "FORCE ROW LEVEL SECURITY" in sql
+    assert "GRANT SELECT, INSERT ON TABLE umcs_idempotency_claims TO authenticated" in sql
+    assert "FOR UPDATE" not in sql and "FOR DELETE" not in sql

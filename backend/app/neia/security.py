@@ -7,30 +7,16 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlsplit
 
-
-class NEIASecurityError(ValueError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-@dataclass(frozen=True, slots=True)
-class BrowserProvenance:
-    source_id: str
-    origin: str
-    frame_id: str
-    captured_at: str
-    content_kind: str
-    trust: str = "untrusted"
-    taint: tuple[str, ...] = ("web-content",)
-
-
-CONTENT_KINDS = frozenset({"visible_text", "accessibility", "dom_attribute", "document"})
+from app.shared_types.browser_provenance import (
+    CONTENT_KINDS,
+    BrowserProvenance,
+    NEIASecurityError,
+    _normalize_http_origin,
+    provenance_from_wire,
+)
 
 # Human steps NEIA can verify itself in the local browser (neia/src/actions/engine.ts
 # VERIFIABLE_STEPS). Any other step ("manual_review", "other", unknown text) stays a hard block.
@@ -67,26 +53,6 @@ _COOKIE_HEADER_RE = re.compile(r"\b((?:set-)?cookie\s*:\s*)[^\r\n]+", re.IGNOREC
 _PROSE_SECRET_RE = re.compile(
     r"\b(password|passcode)(\s+is\s+)([^\s,;&]+)", re.IGNORECASE
 )
-
-
-def _normalize_http_origin(raw: Any, *, error_code: str) -> str:
-    if not isinstance(raw, str) or not raw.strip():
-        raise NEIASecurityError(error_code)
-    parsed = urlsplit(raw.strip())
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise NEIASecurityError(error_code)
-    try:
-        port = parsed.port
-    except ValueError as error:
-        raise NEIASecurityError(error_code) from error
-
-    host = parsed.hostname.lower()
-    if ":" in host:
-        host = f"[{host}]"
-
-    default_port = 80 if parsed.scheme == "http" else 443
-    port_part = f":{port}" if port is not None and port != default_port else ""
-    return f"{parsed.scheme}://{host}{port_part}"
 
 
 def _key_words(key: str) -> list[str]:
@@ -135,40 +101,6 @@ def _redact_string(value: str, key: str) -> str:
         lambda m: "[REDACTED]" if _luhn(re.sub(r"[ -]", "", m.group(0))) else m.group(0), value
     )
     return value[:2000]
-
-
-def provenance_from_wire(value: Mapping[str, Any]) -> BrowserProvenance:
-    """Normalize browser provenance; content itself is deliberately not accepted here."""
-    if not isinstance(value, Mapping):
-        raise NEIASecurityError("NEIA_PROVENANCE_INVALID")
-    taint = value.get("taint", ["web-content"])
-    if not isinstance(taint, list) or not all(isinstance(item, str) for item in taint):
-        raise NEIASecurityError("NEIA_PROVENANCE_TAINT_INVALID")
-    # An opaque origin is accepted only when the producer says so explicitly.
-    if value.get("origin") == "null" and "opaque-origin" in taint:
-        normalized_origin = "null"
-    else:
-        normalized_origin = _normalize_http_origin(
-            value.get("origin"), error_code="NEIA_PROVENANCE_ORIGIN_INVALID"
-        )
-    content_kind = value.get("content_kind")
-    if content_kind not in CONTENT_KINDS:
-        raise NEIASecurityError("NEIA_PROVENANCE_KIND_INVALID")
-    if value.get("trust", "untrusted") != "untrusted":
-        raise NEIASecurityError("NEIA_PROVENANCE_TRUST_INVALID")
-
-    source_id = "" if value.get("source_id") is None else str(value.get("source_id"))[:128]
-    frame_id = "" if value.get("frame_id") is None else str(value.get("frame_id"))[:256]
-    captured_at = "" if value.get("captured_at") is None else str(value.get("captured_at"))[:64]
-
-    return BrowserProvenance(
-        source_id=source_id,
-        origin=normalized_origin,
-        frame_id=frame_id,
-        captured_at=captured_at,
-        content_kind=content_kind,
-        taint=tuple(sorted(set(taint) | {"web-content"})),
-    )
 
 
 def validate_cims_decision(
@@ -287,3 +219,16 @@ def redact_security_payload(value: Any, key: str = "", _seen: set[int] | None = 
         finally:
             seen.remove(obj_id)
     return value
+
+
+__all__ = [
+    "CONTENT_KINDS",
+    "VERIFIABLE_HUMAN_STEPS",
+    "BrowserProvenance",
+    "NEIASecurityError",
+    "_normalize_http_origin",
+    "provenance_from_wire",
+    "redact_security_payload",
+    "validate_aasf_receipt",
+    "validate_cims_decision",
+]

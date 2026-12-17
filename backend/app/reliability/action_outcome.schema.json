@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "callisto:prompt5/action-outcome/1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "task_id",
+    "action_id",
+    "outcome",
+    "updated_at"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string"
+    },
+    "action_id": {
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "requested",
+        "authorized",
+        "dispatched",
+        "acknowledged",
+        "externally_verified",
+        "partially_completed",
+        "failed",
+        "unknown"
+      ]
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "provider_reference": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "if": {
+    "properties": {
+      "outcome": {
+        "const": "externally_verified"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "provider_reference",
+      "evidence_refs"
+    ],
+    "properties": {
+      "provider_reference": {
+        "type": "string",
+        "minLength": 1
+      },
+      "evidence_refs": {
+        "minItems": 1
+      }
+    }
+  }
+}

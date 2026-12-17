@@ -1,0 +1,15 @@
+NEW:
+types/cctde.ts
+backend/app/cctde/__init__.py
+backend/app/cctde/booking.py
+backend/app/cctde/claims.py
+backend/app/cctde/contracts.py
+backend/app/cctde/engine.py
+backend/app/cctde/parsing.py
+backend/app/cctde/ports.py
+backend/tests/test_cctde.py
+docs/cctde/CCTDE_ARCHITECTURE.md
+docs/cctde/llm_output.schema.json
+
+CHANGED:
+CHANGELOG.md  (new "Problem 2, Prompt 1 - CCTDE" section added at top)

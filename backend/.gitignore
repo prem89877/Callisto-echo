@@ -8,3 +8,6 @@ venv/
 .env.*
 !.env.example
 !.env.*.example
+
+# Prompt 6 test-evidence records (generated)
+artifacts/

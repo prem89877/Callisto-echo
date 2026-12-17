@@ -44,6 +44,7 @@ Full backend suite ke liye sirf throw-away local PostgreSQL use karein.
 NEIA ka apna koi migration ya test-user test is checklist mein nahi hai.
 - [x] `alembic current` = `0024 (head)` (15 Dec 2026, read-only check, koi migration nahi chalayi)
 - [x] Part 3 dobara verify (15 Dec 2026, Termux, read-only): local `alembic heads` = `0024 (head)`, Supabase staging `alembic current` = `0024 (head)`; koi migration nahi chalayi. Part 3 mein aur koi test nahi hai.
+- [x] 16 Dec 2026 (owner ne bataya): Supabase par migrations `0025` (`cims_capability_reviews`) aur `0026` (audit outcome `pending`) chalayi. `alembic current` ka output is checklist ke liye verify nahi hua.
 
 ## Part 4: Chromium aur real Chrome tests (DONE, GitHub CI par)
 Termux (Android) par Chromium crash karta hai (`SIGTRAP`), isliye ye tests GitHub Actions `NEIA browser tests`
@@ -59,6 +60,7 @@ Termux (Android) par Chromium crash karta hai (`SIGTRAP`), isliye ye tests GitHu
 - [x] Capture latency: har frame par 2 extra CDP calls (isolated world + origin read) gine gaye; exact count CI log mein `# frames=... createIsolatedWorld=... originReads=... lastCaptureMs=...` line mein dikhta hai. Test sirf `>= frames` aur capture < 15 s check karta hai, koi tight latency budget nahi.
 
 ## Integration (abhi baaki)
+Note (16 Dec 2026): neeche jahan migrations `0025`/`0026`, review store, grants ya postgres tests ke liye "Abhi nahi chala" likha hai, woh ab Termux MCP par chal chuke hain aur CI green hai (commit `52f4710`). Admin endpoints ka automated test abhi bhi nahi hai. Supabase migrations `0025`/`0026` chal chuki hain (Part 3); production registration baaki hai. Neeche "staging par `0025`/`0026` baaki" wali lines is note se purani hain.
 Design: `docs/neia/INTEGRATION_DESIGN.md` (owner ke 9 final decisions laagu, 16 Dec 2026; code status neeche "Owner decisions 1-9" mein).
 - [ ] Real CIMS `capability_handler` register karo (provider review records ke saath)
       - Code maujood: `backend/app/neia/capabilities.py` (`ReviewedCapabilityHandler`), tests `backend/tests/test_neia_capabilities.py`
@@ -94,13 +96,13 @@ Delta: `callisto-neia-decisions.zip` (nayi files poori, purani files `.patch`). 
 Sandbox `unittest` (Claude sandbox, Python 3.12) mein CHALE: capabilities 21, audit_sink 20, approvals 27, human_step_handoff 7, action_catalog 6, bridge CapabilityRequests + handoff 8; wiring mein 69 tests ek saath (`app.aisl` ka sandbox-only stub).
 **NAHI chale** (sqlalchemy/alembic/pytest nahi): migrations `0025`/`0026`, `tests/test_migrations.py`, `review_store`, `grants`, `approvals_db`, endpoints `app/api/v1/endpoints/neia.py`, `tests/test_neia_review_store.py`, `tests/test_neia_postgres.py`. `ruff`, `mypy app`, poora `pytest`, CI bhi nahi chale.
 - [x] Decision 1 (topology): design doc mein; code change nahi.
-- [ ] Decisions 2, 3 (reviews, 90 din): migration `0025`, review store aur capability tests pass (16 Dec 2026, Termux MCP, fix ke baad). Admin endpoints (`/neia/capability-reviews`) ka koi automated test nahi hai, isliye item khula hai. Staging `0025` aur production registration bhi baaki.
+- [ ] Decisions 2, 3 (reviews, 90 din): migration `0025`, review store aur capability tests pass (16 Dec 2026, Termux MCP, fix ke baad). Admin endpoints (`/neia/capability-reviews`) ka koi automated test nahi hai, isliye item khula hai. Production registration bhi baaki.
 - [ ] Decision 4 (handoff): backend `GET /neia/handoff-status` likha; web app UI component baaki
 - [ ] Decision 5 (agent auth): cloud endpoints, HTTPS client handlers, device logout/revocation, server-issued run id registry baaki
 - [x] Decision 6 (JIT grant): `grants.py` real PostgreSQL par chala: `approvals_db` ke raaste `test_neia_postgres.py` ke approval tests pass (16 Dec 2026, Termux MCP). Grant row par alag direct assert nahi hai.
 - [x] Decision 7 (action catalog): 6 tests pass (sandbox)
 - [x] Decision 8 (`neia:<uuid>` run id): approvals, audit sink, wiring aur postgres tests pass (16 Dec 2026, Termux MCP)
-- [x] Decision 9 (`pending`): sink tests aur migration `0026` test pass (16 Dec 2026, Termux MCP). Staging par `0026` abhi nahi lagi.
+- [x] Decision 9 (`pending`): sink tests aur migration `0026` test pass (16 Dec 2026, Termux MCP). Supabase par `0026` lag chuki hai (Part 3).
 - [x] CIMS human-handoff gap: validator opt-in (sirf captcha/otp/authentication), 7 + 8 tests pass (sandbox). Rokna/resume TypeScript gate karta hai.
 - [x] ZIP lagane ke baad Termux par `TEST_POSTGRES_URL=<throw-away db> python -m pytest -q tests/test_neia_*.py tests/test_migrations.py`, `ruff check .`, `mypy app`
       - 16 Dec 2026, Termux MCP, Python 3.13, naya throw-away PostgreSQL (roles `anon`, `service_role` banaye), zip ka code bina badlav:

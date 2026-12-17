@@ -1,0 +1,25 @@
+NEW:
+backend/app/swire/__init__.py
+backend/app/swire/contracts.py
+backend/app/swire/engine.py
+backend/app/swire/evidence.py
+backend/app/swire/extraction.py
+backend/app/swire/neia.py
+backend/app/swire/query.py
+backend/app/verification/__init__.py
+backend/app/verification/adapters.py
+backend/app/verification/authority.py
+backend/app/verification/contracts.py
+backend/app/verification/engine.py
+backend/tests/test_swire.py
+backend/tests/test_verification.py
+docs/verification/VERIFICATION_SWIRE.md
+docs/verification/swire_extraction.schema.json
+docs/verification/swire_result.schema.json
+docs/verification/verification_result.schema.json
+
+CHANGED:
+CHANGELOG.md  (new "Problem 2, Prompt 2" section added at top)
+backend/app/cctde/contracts.py  (added SourceType.OFFICIAL_WEB, line 27)
+
+Note: this delta is on top of the Prompt 1 delta (callisto-echo-P2-prompt1-cctde-delta.zip). Apply Prompt 1 first.

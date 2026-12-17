@@ -1,0 +1,81 @@
+{
+  "fixture_version": "1",
+  "group": "fact_verification",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "authoritative_provider_response",
+      "items": [
+        {
+          "value": "CONFIRMED",
+          "source_type": "provider_api",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": true
+        }
+      ],
+      "expect": "VERIFIED"
+    },
+    {
+      "id": "missing_database_row",
+      "items": [],
+      "expect": "UNVERIFIED"
+    },
+    {
+      "id": "stale_database_row",
+      "items": [
+        {
+          "value": "CONFIRMED",
+          "source_type": "database",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 10000000,
+          "complete": true
+        }
+      ],
+      "expect": "UNVERIFIED"
+    },
+    {
+      "id": "conflicting_providers",
+      "items": [
+        {
+          "value": "PAID",
+          "source_type": "provider_api",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": true
+        },
+        {
+          "value": "UNPAID",
+          "source_type": "provider_portal",
+          "authority": "authoritative",
+          "verified": true,
+          "age_seconds": 60,
+          "complete": true
+        }
+      ],
+      "expect": "CONFLICT"
+    },
+    {
+      "id": "email_only_not_verified",
+      "items": [
+        {
+          "value": "PAID",
+          "source_type": "email",
+          "authority": "untrusted",
+          "verified": false,
+          "age_seconds": 60,
+          "complete": true
+        }
+      ],
+      "expect": "PARTIALLY_VERIFIED"
+    },
+    {
+      "id": "provider_outage_no_items",
+      "items": [],
+      "expect": "UNVERIFIED"
+    }
+  ]
+}

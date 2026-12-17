@@ -1,0 +1,53 @@
+{
+  "fixture_version": "1",
+  "group": "failure_recovery",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "timeout_before_dispatch",
+      "kind": "timeout",
+      "dispatched": false,
+      "side_effect": false,
+      "failure_class": "TIMEOUT_BEFORE_DISPATCH"
+    },
+    {
+      "id": "timeout_after_side_effect",
+      "kind": "timeout",
+      "dispatched": true,
+      "side_effect": true,
+      "failure_class": "OUTCOME_UNCERTAIN",
+      "recovery": "reconcile_before_retry"
+    },
+    {
+      "id": "payment_provider_after_dispatch",
+      "kind": "payment_provider",
+      "dispatched": true,
+      "side_effect": true,
+      "failure_class": "OUTCOME_UNCERTAIN",
+      "recovery": "reconcile_before_retry"
+    },
+    {
+      "id": "rate_limit_no_side_effect",
+      "kind": "rate_limit",
+      "dispatched": true,
+      "side_effect": true,
+      "failure_class": "RATE_LIMIT"
+    },
+    {
+      "id": "policy_stops",
+      "kind": "policy",
+      "dispatched": false,
+      "side_effect": false,
+      "failure_class": "POLICY",
+      "recovery": "stop"
+    },
+    {
+      "id": "unknown_goes_manual",
+      "kind": "unknown",
+      "dispatched": false,
+      "side_effect": false,
+      "failure_class": "PERMANENT",
+      "recovery": "manual_review"
+    }
+  ]
+}

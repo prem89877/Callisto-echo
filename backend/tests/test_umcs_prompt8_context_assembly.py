@@ -8,10 +8,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.db import models  # noqa: F401
-from app.db.base import Base
-from app.umcs.context_assembly import ContextAssemblyInput, assemble_full_context
-from app.umcs.model_context_config import (
+from app.cims.model_context_config import (
     DEFAULT_MODEL_CONFIG,
     GEMINI_2_5_FLASH,
     GEMINI_3_6_FLASH,
@@ -20,6 +17,9 @@ from app.umcs.model_context_config import (
     get_model_config,
     list_known_models,
 )
+from app.db import models  # noqa: F401
+from app.db.base import Base
+from app.umcs.context_assembly import ContextAssemblyInput, assemble_full_context
 from app.umcs.repository import create_memory
 from app.umcs.schemas import MemoryCreate
 from app.umcs.token_budget import (

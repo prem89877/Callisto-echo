@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
     JSON,
     Boolean,
     CheckConstraint,
@@ -404,5 +405,17 @@ class SensitiveVaultAudit(Base):
     actor_ref: Mapped[str] = mapped_column(String(128), nullable=False)
     authorization_ref: Mapped[str | None] = mapped_column(String(128))
     occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class IdempotencyClaim(Base):
+    """One claim per (user, idempotency key); insert-only (migration 0027)."""
+
+    __tablename__ = "umcs_idempotency_claims"
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    action_fingerprint: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

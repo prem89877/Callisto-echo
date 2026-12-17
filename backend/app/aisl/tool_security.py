@@ -229,7 +229,7 @@ class SystemResolver:
     async def resolve(self, host: str) -> list[str]:
         loop = asyncio.get_running_loop()
         rows = await loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-        return list(dict.fromkeys(row[4][0] for row in rows))
+        return list(dict.fromkeys(str(row[4][0]) for row in rows))
 
 
 async def validate_egress_url(

@@ -16,12 +16,12 @@ import pytest
 
 from app.umcs.task_recovery import (
     UI_VIEW_FORBIDDEN_KEYS,
+    ContextRecoveryStatus,
     ExternalVerdict,
     ExternalVerification,
     IdentifierConfusionError,
     MemoryRetrievalError,
     RecoveryResult,
-    RecoveryStatus,
     SREMOwnershipViolation,
     StepAdvice,
     StepRecord,
@@ -159,7 +159,7 @@ async def test_interrupted_conversation_is_reconstructed_without_repeating_work(
         )
     )
     result = await recover(wore=wore)
-    assert result.status is RecoveryStatus.RECONSTRUCTED
+    assert result.status is ContextRecoveryStatus.RECONSTRUCTED
     assert [s.step_id for s in result.completed_steps] == ["s1"]
     assert result.resume_candidate_step_id == "s2"
     assert result.working_context["do_not_repeat"] == [
@@ -173,7 +173,7 @@ async def test_interrupted_conversation_is_reconstructed_without_repeating_work(
 @pytest.mark.asyncio
 async def test_task_without_execution_run_returns_context_only() -> None:
     result = await recover(wore=FakeWore(run=None))
-    assert result.status is RecoveryStatus.CONTEXT_ONLY
+    assert result.status is ContextRecoveryStatus.CONTEXT_ONLY
     assert result.run_id is None and result.completed_steps == ()
     assert result.working_context is not None
 
@@ -184,7 +184,7 @@ async def test_missing_task_reference_blocks_before_any_lookup() -> None:
     tome = FakeTome(TOME_TASK)
     for missing in (None, "", "   "):
         result = await recover(tome=tome, task_id=missing)
-        assert result.status is RecoveryStatus.BLOCKED
+        assert result.status is ContextRecoveryStatus.BLOCKED
         assert result.blocked_reasons == ("task_reference_missing",)
     assert tome.calls == 0
 
@@ -201,7 +201,7 @@ async def test_unknown_task_blocks_and_never_touches_wore() -> None:
 async def test_missing_checkpoint_blocks_and_does_not_guess_progress() -> None:
     umcs = FakeUmcs()
     result = await recover(wore=FakeWore(cp=None), umcs=umcs)
-    assert result.status is RecoveryStatus.BLOCKED
+    assert result.status is ContextRecoveryStatus.BLOCKED
     assert result.blocked_reasons == ("checkpoint_missing",)
     assert result.completed_steps == () and result.pending_steps == ()
     assert result.working_context is None and umcs.calls == []
@@ -210,7 +210,7 @@ async def test_missing_checkpoint_blocks_and_does_not_guess_progress() -> None:
 @pytest.mark.asyncio
 async def test_missing_context_with_no_references_is_empty_not_an_error() -> None:
     result = await recover(umcs=FakeUmcs(UMCSContext()))
-    assert result.status is RecoveryStatus.RECONSTRUCTED
+    assert result.status is ContextRecoveryStatus.RECONSTRUCTED
     assert result.memory_status == "EMPTY"
 
 
@@ -218,7 +218,7 @@ async def test_missing_context_with_no_references_is_empty_not_an_error() -> Non
 async def test_missing_referenced_memory_degrades_but_keeps_execution_state() -> None:
     ctx = UMCSContext(missing_memory_ids=("gone-1",))
     result = await recover(umcs=FakeUmcs(ctx))
-    assert result.status is RecoveryStatus.DEGRADED
+    assert result.status is ContextRecoveryStatus.DEGRADED
     assert "memory_missing" in result.degraded_notes and result.memory_status == "PARTIAL"
     assert [s.step_id for s in result.pending_steps] == ["s2"]
 
@@ -229,7 +229,7 @@ async def test_stale_embedding_is_flagged_but_content_is_still_used() -> None:
         memories=({"memory_id": "m-1", "content": "x"},), stale_embedding_memory_ids=("m-1",)
     )
     result = await recover(umcs=FakeUmcs(ctx))
-    assert result.status is RecoveryStatus.DEGRADED
+    assert result.status is ContextRecoveryStatus.DEGRADED
     assert "stale_embedding" in result.degraded_notes
     assert result.working_context["memories"]
 
@@ -252,7 +252,7 @@ async def test_paused_task_recovery_needs_wore_transition_and_does_not_resume() 
         cp=checkpoint([step("s1", StepState.PENDING)], status="PAUSED"),
     )
     result = await recover(wore=wore)
-    assert result.status is RecoveryStatus.RECONSTRUCTED
+    assert result.status is ContextRecoveryStatus.RECONSTRUCTED
     assert result.resume_requires_wore_transition is True  # WORE must transition, not UMCS
     assert wore.executed == []
 
@@ -354,7 +354,7 @@ async def test_failed_step_with_external_effect_is_verified_before_any_retry() -
 async def test_unknown_external_state_blocks_instead_of_guessing() -> None:
     wore = FakeWore(cp=checkpoint([step("pay", StepState.IN_FLIGHT, has_external_effect=True)]))
     result = await recover(wore=wore)
-    assert result.status is RecoveryStatus.BLOCKED
+    assert result.status is ContextRecoveryStatus.BLOCKED
     assert result.blocked_reasons == ("external_state_unverified",)
     assert advise_step(result, "pay") is StepAdvice.BLOCKED_UNVERIFIED
 
@@ -388,7 +388,7 @@ async def test_verification_count_is_bounded() -> None:
     )
     result = await recover(wore=wore, max_verifications=2)
     assert len(wore.verified) == 2
-    assert result.status is RecoveryStatus.BLOCKED
+    assert result.status is ContextRecoveryStatus.BLOCKED
 
 
 # --- duplicate-action prevention / idempotent recovery ---------------------------------------
@@ -431,7 +431,7 @@ async def test_backing_service_failures_block_safely() -> None:
     for kwargs, reason in cases:
         kwargs.setdefault("wore", FakeWore(cp=cp))
         result = await recover(**kwargs)
-        assert result.status is RecoveryStatus.BLOCKED and result.blocked_reasons == (reason,)
+        assert result.status is ContextRecoveryStatus.BLOCKED and result.blocked_reasons == (reason,)  # noqa: E501
 
 
 @pytest.mark.asyncio
@@ -441,7 +441,7 @@ async def test_retrieval_failure_falls_back_to_execution_state_only() -> None:
         (RuntimeError("anything"), "memory_retrieval_failed"),
     ):
         result = await recover(umcs=FakeUmcs(error=error))
-        assert result.status is RecoveryStatus.DEGRADED
+        assert result.status is ContextRecoveryStatus.DEGRADED
         assert result.degraded_notes == (note,) and result.memory_status == "UNAVAILABLE"
         assert [s.step_id for s in result.pending_steps] == ["s2"]  # execution part intact
         assert result.working_context["memories"] == []
@@ -450,7 +450,7 @@ async def test_retrieval_failure_falls_back_to_execution_state_only() -> None:
 @pytest.mark.asyncio
 async def test_retrieval_timeout_is_detected_and_falls_back() -> None:
     result = await recover(umcs=FakeUmcs(delay=0.5), port_timeout=0.02)
-    assert result.status is RecoveryStatus.DEGRADED
+    assert result.status is ContextRecoveryStatus.DEGRADED
     assert result.degraded_notes == ("memory_retrieval_timeout",)
 
 
@@ -459,7 +459,7 @@ async def test_context_reconstruction_failure_blocks_and_never_reports_success()
     circular: dict[str, Any] = {"title": "loop"}
     circular["self"] = circular  # cannot be serialised into a working context
     result = await recover(tome=FakeTome(circular))
-    assert result.status is RecoveryStatus.BLOCKED
+    assert result.status is ContextRecoveryStatus.BLOCKED
     assert result.blocked_reasons == ("context_reconstruction_failed",)
     assert result.working_context is None and result.can_continue is False
 

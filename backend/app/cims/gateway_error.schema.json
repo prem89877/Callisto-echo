@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto-echo.local/schemas/gateway-error.schema.json",
+  "title": "Gateway error",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "code",
+    "message",
+    "retryable",
+    "retry_after_seconds"
+  ],
+  "properties": {
+    "code": {
+      "enum": [
+        "rate_limit",
+        "timeout",
+        "unavailable",
+        "authentication",
+        "invalid_request",
+        "invalid_response",
+        "privacy_rejected",
+        "unknown"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "retry_after_seconds": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    }
+  }
+}

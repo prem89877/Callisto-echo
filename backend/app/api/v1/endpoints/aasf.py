@@ -1,5 +1,6 @@
 """AASF decision and approval endpoints. Identity is always token-derived."""
 
+import asyncio
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -341,12 +342,15 @@ async def make_decision(
             },
         )
     try:
-        signals = await aisl.inspect(
-            run_id=body.wore_run_id,
-            step_id=body.execution_step_id,
-            target=body.target,
-            action=body.action,
-            parameters=body.parameters,
+        signals = await asyncio.wait_for(
+            aisl.inspect(
+                run_id=body.wore_run_id,
+                step_id=body.execution_step_id,
+                target=body.target,
+                action=body.action,
+                parameters=body.parameters,
+            ),
+            timeout=request.app.state.settings.aisl_inspection_timeout_seconds,
         )
     except Exception:
         raise HTTPException(

@@ -38,7 +38,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.umcs.lifecycle import (
     assemble_context as _lifecycle_assemble_context,
 )
-from app.umcs.model_context_config import get_model_config
 from app.umcs.repository import compute_content_sha256
 from app.umcs.token_budget import (
     AssemblyMetrics,
@@ -65,6 +64,7 @@ class ContextAssemblyInput:
     security_decisions: list[dict[str, Any]] = field(default_factory=list)
     model_id: str | None = None
     budget_tokens: int | None = None
+    model_verified: bool = False  # decided by the CIMS-aware caller
     reserved_system_tokens: int | None = None
     reserved_user_tokens: int | None = None
     limit: int = 50
@@ -161,10 +161,8 @@ async def assemble_full_context(
     if not input.conversation_ref or not input.conversation_ref.strip():
         raise ValueError("conversation_ref is required for context assembly.")
 
-    model_config = get_model_config(input.model_id)
-    total_tokens = (
-        input.budget_tokens or model_config.context_window_tokens or default_budget_tokens
-    )
+    # Provider-independent: the caller resolves any model window into a token budget.
+    total_tokens = input.budget_tokens or default_budget_tokens
     reserved_system = (
         input.reserved_system_tokens
         if input.reserved_system_tokens is not None
@@ -288,8 +286,8 @@ async def assemble_full_context(
     overflow = critical_overflow or bool(truncated_sections)
 
     metrics = AssemblyMetrics(
-        model_id=model_config.model_id,
-        model_verified=model_config.is_verified,
+        model_id=input.model_id or "default",
+        model_verified=input.model_verified,
         budget_total=budget.total,
         budget_available=budget.available_for_context,
         user_command_tokens=user_cost,
@@ -330,6 +328,6 @@ async def assemble_full_context(
         metrics=metrics.as_dict(),
         overflow=overflow,
         truncated_sections=metrics.truncated_sections,
-        model_id=model_config.model_id,
-        model_verified=model_config.is_verified,
+        model_id=metrics.model_id,
+        model_verified=metrics.model_verified,
     )

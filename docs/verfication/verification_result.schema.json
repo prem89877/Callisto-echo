@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://callisto-echo.invalid/schemas/verification_result.schema.json",
   "title": "VerificationResult",
   "type": "object",
   "additionalProperties": false,
@@ -20,6 +21,7 @@
   ],
   "properties": {
     "domain": {
+      "type": "string",
       "enum": [
         "booking_status",
         "refund",
@@ -34,6 +36,7 @@
       "type": "string"
     },
     "outcome": {
+      "type": "string",
       "enum": [
         "verified",
         "unverified",
@@ -78,6 +81,7 @@
         ],
         "properties": {
           "source_kind": {
+            "type": "string",
             "enum": [
               "provider_api",
               "payment_gateway_api",
@@ -107,7 +111,8 @@
           },
           "as_of": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "when the source says this was true"
           },
           "evidence_ref": {
             "type": "string"
@@ -139,6 +144,7 @@
         ],
         "properties": {
           "source_kind": {
+            "type": "string",
             "enum": [
               "provider_api",
               "payment_gateway_api",
@@ -168,7 +174,8 @@
           },
           "as_of": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "when the source says this was true"
           },
           "evidence_ref": {
             "type": "string"
@@ -200,6 +207,7 @@
         ],
         "properties": {
           "source_kind": {
+            "type": "string",
             "enum": [
               "provider_api",
               "payment_gateway_api",
@@ -229,7 +237,8 @@
           },
           "as_of": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "when the source says this was true"
           },
           "evidence_ref": {
             "type": "string"

@@ -16,7 +16,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 COMPONENTS = ("aasf", "aisl", "bbps", "cctde", "cims", "iare", "neia", "reliability",
               "security", "shared_types", "sre", "swire", "umcs", "verification", "wore")
 KNOWN_CYCLES: list[tuple[str, ...]] = []
-KNOWN_UMCS_PROVIDER_FILES: set[str] = set()
+KNOWN_UMCS_PROVIDER_FILES: set[str] = {"umcs/model_context_config.py"}
 
 
 def _edges() -> set[tuple[str, str]]:

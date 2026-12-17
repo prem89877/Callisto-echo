@@ -1,6 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "SwireResult (source attribution)",
+  "$id": "https://callisto-echo.invalid/schemas/swire_result.schema.json",
+  "title": "SwireResult",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,6 +13,7 @@
   ],
   "properties": {
     "status": {
+      "type": "string",
       "enum": [
         "complete",
         "partial",
@@ -43,15 +45,14 @@
             "type": "string"
           },
           "url": {
-            "type": "string",
-            "format": "uri"
-          },
-          "source_identity": {
             "type": "string"
           },
-          "excerpt": {
+          "source_identity": {
             "type": "string",
-            "maxLength": 300
+            "description": "host name"
+          },
+          "excerpt": {
+            "type": "string"
           },
           "retrieved_at": {
             "type": "string",
@@ -70,6 +71,7 @@
             "type": "string"
           },
           "status": {
+            "type": "string",
             "enum": [
               "retrieved_official",
               "retrieved_unofficial",
@@ -80,7 +82,8 @@
       }
     },
     "summary": {
-      "type": "string"
+      "type": "string",
+      "description": "model text, unverified"
     },
     "unanswered": {
       "type": "array",

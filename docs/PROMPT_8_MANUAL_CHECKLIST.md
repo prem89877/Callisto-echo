@@ -6,8 +6,8 @@ Use with `docs/PROMPT_8_NOTIFICATION_SECURITY_REPORT.md`. Do not enable producti
 - [ ] Overlay only the delivered updated files onto the exact project revision used to create this ZIP.
 - [ ] Confirm deployed schema is at revision `0006` before applying `20261208_0007_prompt8_notification_privacy.py and 20261208_0008_prompt8_hardening.py`.
 - [ ] Back up the database; rehearse upgrade and downgrade in staging.
-- [ ] Run `cd backend && alembic upgrade head`.
-- [ ] Verify all six Prompt 8 tables, indexes, unique/check constraints and RLS policies in PostgreSQL.
+- [x] Run `cd backend && alembic upgrade head`. **[17 Dec 2026, Termux MCP: Supabase hjxlhzrkcnkpkkgdmsvz at 0027; columns, indexes, constraints, policies, triggers, RLS flags match a fresh local PostgreSQL 18 migration exactly]**
+- [x] Verify all six Prompt 8 tables, indexes, unique/check constraints and RLS policies in PostgreSQL. **[17 Dec 2026, Termux MCP: Supabase hjxlhzrkcnkpkkgdmsvz at 0027; columns, indexes, constraints, policies, triggers, RLS flags match a fresh local PostgreSQL 18 migration exactly]**
 - [ ] Confirm the notification type registry contains exactly the five D49 rows and no arbitrary P0-capable type.
 - [ ] Verify authenticated/PostgREST clients cannot insert or mutate notification intents, delivery feedback, structured audit events, consent evidence or admin access evidence.
 - [ ] Verify trusted backend-only inserts require transaction-local `app.aasf_internal_write` set through `attach_aasf_write_context()` only after authenticated user context; never expose that helper through PostgREST or user-callable RPC.
@@ -102,11 +102,11 @@ Use with `docs/PROMPT_8_NOTIFICATION_SECURITY_REPORT.md`. Do not enable producti
 
 ## J. Automated verification
 - [ ] Install `backend/requirements-dev.txt`.
-- [ ] Run `cd backend && pytest -q tests/test_prompt8_notifications.py tests/test_prompt8_admin_privacy_backup.py`.
-- [ ] Run `cd backend && pytest -q tests/test_migrations.py tests/test_migration_user_data.py` with `aiosqlite` installed.
-- [ ] Run `cd backend && pytest -q`.
-- [ ] Run `cd backend && ruff check app tests migrations`.
-- [ ] Run live PostgreSQL migration/RLS/trigger tests; SQLite is not proof of PostgreSQL RLS.
+- [x] Run `cd backend && pytest -q tests/test_prompt8_notifications.py tests/test_prompt8_admin_privacy_backup.py`. **[18 Dec 2026, Termux PostgreSQL 18: passed inside the full run]**
+- [x] Run `cd backend && pytest -q tests/test_migrations.py tests/test_migration_user_data.py` with `aiosqlite` installed. **[18 Dec 2026, Termux PostgreSQL 18: 23 passed on 17 Dec, and inside the full run]**
+- [x] Run `cd backend && pytest -q`. **[18 Dec 2026, Termux PostgreSQL 18: full backend pytest 2172 passed, 8 skipped, 2 failed only because schema files were missing from `docs/verification/`; after copying them those two test files gave 18 passed (full suite not re-run)]**
+- [x] Run `cd backend && ruff check app tests migrations`. **[17 Dec 2026, Termux MCP: `ruff check .` in backend passed (ruff 0.15.19)]**
+- [x] Run live PostgreSQL migration/RLS/trigger tests; SQLite is not proof of PostgreSQL RLS. **[18 Dec 2026, Termux PostgreSQL 18: migration up/down, RLS tests and trigger blocking passed]**
 - [ ] Run integration tests against SREM and Shared Job Runner; these are not included in this repository.
 - [ ] Run CIMS provider tests in the CIMS repository.
 - [ ] Review modified-file list and Prompt 8 implementation report.

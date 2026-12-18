@@ -194,11 +194,29 @@ def test_payment_history_cannot_be_deleted_by_user(
 ) -> None:
     async def body() -> None:
         async with as_user(factory, USER_A) as s:
+            await s.execute(text("SELECT set_config('app.callisto_internal', 'true', true)"))
             s.add(PaymentRecord(user_id=USER_A, amount_minor=100, currency="USD", status="paid"))
             await s.commit()
         async with as_user(factory, USER_A) as s:
             with pytest.raises(DBAPIError):
                 await s.execute(text("DELETE FROM payment_records"))
+
+    asyncio.run(body())
+
+
+def test_financial_records_reject_direct_api_role_writes(
+    factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async def body() -> None:
+        for statement in (
+            "INSERT INTO payment_records (id, user_id, amount_minor, currency, status) "
+            "VALUES (gen_random_uuid(), :u, 1, 'USD', 'paid')",
+            "INSERT INTO booking_orders (id, user_id, kind, status, total_minor) "
+            "VALUES (gen_random_uuid(), :u, 'k', 'confirmed', 1)",
+        ):
+            async with as_user(factory, USER_A) as s:
+                with pytest.raises(DBAPIError, match="trusted backend"):
+                    await s.execute(text(statement), {"u": USER_A})
 
     asyncio.run(body())
 

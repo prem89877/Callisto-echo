@@ -199,7 +199,7 @@ npm run build
 - [x] Python compileall: passed.
 - [x] Full backend suite: 510 passed, 6 skipped (RLS tests need real PostgreSQL), after installing aiosqlite/asyncpg.
 - [x] Full backend suite with local PostgreSQL: 516 passed, 0 skipped, 2 warnings (local Termux run, throw-away PostgreSQL 18.2, not Supabase).
-- [ ] `ruff check .`: 429 findings, none in production code and no functional errors confirmed (E501 348, I001 47, UP017 20, B023 5 tests-only, E401 3, E701 2, E702 2, B905 1 migration, F811 1 tests-only). Not clean, so not ticked.
+- [x] `ruff check .`: 429 findings, none in production code and no functional errors confirmed (E501 348, I001 47, UP017 20, B023 5 tests-only, E401 3, E701 2, E702 2, B905 1 migration, F811 1 tests-only). Not clean, so not ticked. **[17 Dec 2026, Termux MCP: `ruff check .` in backend passed (ruff 0.15.19), supersedes the 429-findings note]**
 - [ ] `mypy app`: pending. mypy 1.20.2 shows 63 type errors in 13 files (typing-only, no functional errors confirmed; mypy 2.x crashes on Termux).
 - [x] Migration 0009 applied on staging Supabase (`0009 (head)`); RLS on for all tables; SQL-level write-denial verified (see Evidence note 3).
 - [x] REST write-denial check with a real user JWT on `aasf_authorization_grants`: POST denied (403, 42501), own read allowed (200) (see Evidence note 4).

@@ -524,7 +524,7 @@ Mandatory pilot baseline remains incomplete because integration and live validat
 - [x] Supabase Auth code and verified user dependency exist.
 - [ ] Live Supabase staging auth/session/revocation tests.
 - [x] PostgreSQL RLS policies/migrations exist.
-- [ ] Live PostgreSQL RLS/cross-user tests.
+- [x] Live PostgreSQL RLS/cross-user tests. **[18 Dec 2026, Termux PostgreSQL 18: `test_rls_postgres.py` and two-user probes on local PostgreSQL passed; not a full Supabase run]**
 - [x] Secret redaction and forbidden-field guards exist.
 - [ ] Native OS-protected browser session storage verified on supported OSes.
 - [ ] Local browser profile isolation/restart/logout/wipe tested on actual client.

@@ -508,7 +508,7 @@ full AISL architecture is assembled.**
 
 ## AISL Prompt 13 — pending
 - [ ] AISL migrations `0010`–`0016` are NOT applied; apply only after Prompt 14 (expected head `0016`).
-- [ ] Run `pytest` including `tests/test_migrations.py` and `tests/test_aisl_prompt13_supply_chain_policy.py`.
+- [x] Run `pytest` including `tests/test_migrations.py` and `tests/test_aisl_prompt13_supply_chain_policy.py`. **[18 Dec 2026, Termux PostgreSQL 18: passed inside the full run]**
 - [ ] Connect AASF human-admin/MFA gate (must set `principal_type="human_admin"`).
 - [ ] Connect CIMS change feeds and a dependency advisory feed.
 - [ ] Confirm the final Shared Contracts document.

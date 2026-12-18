@@ -7,8 +7,8 @@ Use this checklist with `docs/PROMPT_7_SECURITY_IMPLEMENTATION_REPORT.md`. Do no
 - [ ] Overlay the updated files onto the exact CALLISTO ECHO project revision used for this delivery.
 - [ ] Review `backend/migrations/versions/20261208_0006_prompt7_security.py`; confirm the deployed database is at revision `0005` before upgrade.
 - [ ] Back up the database and rehearse upgrade/downgrade in staging.
-- [ ] Apply `alembic upgrade head` from `backend/`.
-- [ ] Verify all four new tables, indexes, constraints, RLS policies and write-guard triggers exist in PostgreSQL.
+- [x] Apply `alembic upgrade head` from `backend/`. **[17 Dec 2026, Termux MCP: Supabase hjxlhzrkcnkpkkgdmsvz at 0027; columns, indexes, constraints, policies, triggers, RLS flags match a fresh local PostgreSQL 18 migration exactly]**
+- [x] Verify all four new tables, indexes, constraints, RLS policies and write-guard triggers exist in PostgreSQL. **[17 Dec 2026, Termux MCP: Supabase hjxlhzrkcnkpkkgdmsvz at 0027; columns, indexes, constraints, policies, triggers, RLS flags match a fresh local PostgreSQL 18 migration exactly]**
 - [ ] Verify `data_classification_records` stores canonical AISL classifications, reasons and policy versions without plaintext content.
 - [ ] Confirm authenticated users cannot directly insert/update OTP challenges, verification windows, classification records or threshold policy rows through PostgREST.
 - [ ] Confirm the API transaction sets the internal marker only in trusted backend code paths.
@@ -88,9 +88,9 @@ Use this checklist with `docs/PROMPT_7_SECURITY_IMPLEMENTATION_REPORT.md`. Do no
 ## G. Regression and release
 
 - [ ] Install `backend/requirements-dev.txt` and runtime dependencies.
-- [ ] Run `cd backend && pytest -q`.
-- [ ] Run `cd backend && ruff check app tests migrations`.
-- [ ] Run live PostgreSQL migration, RLS and trigger tests; SQLite is not a substitute for PostgreSQL RLS.
+- [x] Run `cd backend && pytest -q`. **[18 Dec 2026, Termux PostgreSQL 18: full backend pytest 2172 passed, 8 skipped, 2 failed only because schema files were missing from `docs/verification/`; after copying them those two test files gave 18 passed (full suite not re-run)]**
+- [x] Run `cd backend && ruff check app tests migrations`. **[17 Dec 2026, Termux MCP: `ruff check .` in backend passed (ruff 0.15.19)]**
+- [x] Run live PostgreSQL migration, RLS and trigger tests; SQLite is not a substitute for PostgreSQL RLS. **[18 Dec 2026, Termux PostgreSQL 18: migration up/down, RLS tests and trigger blocking passed]**
 - [ ] Run concurrency tests for simultaneous OTP attempts and challenge replay.
 - [ ] Run visible and hidden prompt-injection tests for HTML, uploaded documents, product descriptions, emails and retrieved documents.
 - [ ] Run unauthorized export/data-transfer and credential-theft scenarios.

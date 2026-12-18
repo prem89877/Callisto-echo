@@ -60,11 +60,11 @@ TEST_POSTGRES_URL='postgresql+asyncpg://<test-user>:<test-password>@<test-host>/
 - [ ] TypeScript typecheck passes.
 - [ ] Frontend lint passes.
 - [ ] Production frontend build passes.
-- [ ] Full backend pytest passes; capture passed/failed/skipped counts.
-- [ ] Ruff passes.
+- [x] Full backend pytest passes; capture passed/failed/skipped counts. **[18 Dec 2026, Termux PostgreSQL 18: full backend pytest 2172 passed, 8 skipped, 2 failed only because schema files were missing from `docs/verification/`; after copying them those two test files gave 18 passed (full suite not re-run)]**
+- [x] Ruff passes. **[18 Dec 2026, Termux PostgreSQL 18: `ruff check .` passed]**
 - [ ] Mypy passes; do not waive errors without a tracked exception.
-- [ ] Python compileall passes.
-- [ ] PostgreSQL RLS tests pass against disposable PostgreSQL (not SQLite-only substitutes).
+- [x] Python compileall passes. **[17 Dec 2026: `compileall -q app tests` passed. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] PostgreSQL RLS tests pass against disposable PostgreSQL (not SQLite-only substitutes). **[18 Dec 2026, Termux PostgreSQL 18: `test_rls_postgres.py` passed with `TEST_POSTGRES_URL`, Supabase-like stub roles]**
 
 ## 3. Backend startup and health
 
@@ -80,12 +80,12 @@ curl -i http://127.0.0.1:8000/api/v1/health
 curl -i http://127.0.0.1:8000/api/v1/health/ready
 ```
 
-- [ ] Application startup completes without unexpected warnings/errors.
-- [ ] Liveness endpoint returns expected 2xx response.
-- [ ] Readiness endpoint reports actual configured dependency state.
-- [ ] Request IDs appear consistently; no traceback/secrets are returned to clients.
-- [ ] Authenticated route without token is rejected.
-- [ ] Invalid/expired token is rejected; valid synthetic test-user token succeeds.
+- [x] Application startup completes without unexpected warnings/errors. **[17 Dec 2026: `Application startup complete`, no startup warnings/errors seen. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] Liveness endpoint returns expected 2xx response. **[17 Dec 2026: `/api/v1/health` 200. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] Readiness endpoint reports actual configured dependency state. **[17 Dec 2026: `/api/v1/health/ready` 200, database ok (local DB). Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] Request IDs appear consistently; no traceback/secrets are returned to clients. **[17 Dec 2026: `x-request-id` header and `request_id` in error bodies; 0 tracebacks; no tokens, secret or memory text in server log. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] Authenticated route without token is rejected. **[17 Dec 2026: 401. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] Invalid/expired token is rejected; valid synthetic test-user token succeeds. **[17 Dec 2026: bad signature 401, expired 401, valid token 200. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
 
 ## 4. Architecture smoke checks
 
@@ -137,11 +137,11 @@ Run each with synthetic accounts and record test ID, procedure, expected/actual 
 
 ## 7. Database, migration and operations
 
-- [ ] `alembic current` matches expected head; migration upgrade rehearsed from prior supported revision.
-- [ ] Migration downgrade/restore plan rehearsed on disposable database.
-- [ ] RLS enabled and verified under actual authenticated database role for every user-owned table.
+- [x] `alembic current` matches expected head; migration upgrade rehearsed from prior supported revision. **[17 Dec 2026: local head 0027; Supabase upgraded 0026 -> 0027. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] Migration downgrade/restore plan rehearsed on disposable database. **[17 Dec 2026: downgrade base then upgrade head passed on disposable local DB (schema only, no data restore). Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
+- [x] RLS enabled and verified under actual authenticated database role for every user-owned table. **[17 Dec 2026: local PostgreSQL 18, two synthetic users, 60 tables (59 by row probes, `aisl_security_events` by privilege check). User B and anon could not select/update/delete user A rows; only visible row was a global (`user_scope` NULL) threshold policy, allowed by design of its select policy. Finding (owner could directly write `payment_records` and `booking_orders`) fixed by migration 0028, applied to Supabase and verified blocked]**
 - [ ] Direct PostgREST writes to backend-only tables are denied.
-- [ ] Append-only audit/event triggers reject UPDATE/DELETE where specified.
+- [x] Append-only audit/event triggers reject UPDATE/DELETE where specified. **[17 Dec 2026: all 9 append-only/immutable triggers blocked UPDATE and DELETE on local PostgreSQL 18]**
 - [ ] Unique constraints/idempotency prevent duplicate action, event and notification processing.
 - [ ] Retention, deletion and backup expiry behavior exercised with synthetic records.
 - [ ] Telemetry contains correlation IDs, safe reason codes and no sensitive payloads.

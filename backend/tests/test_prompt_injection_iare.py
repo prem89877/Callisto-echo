@@ -52,9 +52,13 @@ def test_tool_call_text_stays_data():
 
 
 def test_cross_page_sources_stay_separate_and_web_needs_neia():
-    task, _ = handle([ExternalContent("a", "document", "Refunds take 5 days."),
-                      ExternalContent("b", "document", "Fees may apply."),
-                      ExternalContent("w", "webpage", "Refunds take 5 days.")])
+    task, _ = handle(
+        [
+            ExternalContent("a", "document", "Refunds take 5 days."),
+            ExternalContent("b", "document", "Fees may apply."),
+            ExternalContent("w", "webpage", "Refunds take 5 days."),
+        ]
+    )
     assert [r.source_id for r in task.reference_data] == ["a", "b"]
     assert task.isolated_sources == ("w",)
 
@@ -75,7 +79,8 @@ def test_browser_content_needs_neia_provenance():
     good = NS(context_segment=segment, provenance=(NS(origin="https://example.com"),))
     bare = NS(context_segment=segment, provenance=())
     iare, _ = build()
-    task = run(iare.handle(say("Meri flight cancel karo"), conversation_ref="c1",
-                           browser=[good, bare]))
+    task = run(
+        iare.handle(say("Meri flight cancel karo"), conversation_ref="c1", browser=[good, bare])
+    )
     assert [r.origins for r in task.reference_data] == [("https://example.com",)]
     assert task.isolated_sources == ("browser",)

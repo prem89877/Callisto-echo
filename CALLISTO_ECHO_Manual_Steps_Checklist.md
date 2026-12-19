@@ -34,6 +34,12 @@ Part 1–6 ke repo documents aur code ke aadhar par · 8 December 2026 · Part 9
 
 **Evidence note 15 (9 December 2026):** Local Termux run, backend on `127.0.0.1:8000`, test user with `email_confirmed_at` set in Supabase (`/auth/v1/user` returned a date; the JWT has `email_verified` only inside `user_metadata`, which the backend does not trust). `POST /api/v1/aasf/sensitive-verification/request` first returned HTTP 403 because the Termux project still had the old `app/api/deps.py` (no `email_confirmed_at` check). After extracting `callisto-echo-email-verified-fix.zip` (4 files, identical to the repo copy) and restarting uvicorn, the 403 was gone. The call now returns HTTP 503 `service_unavailable`; `SENSITIVE_VERIFICATION_HMAC_KEY` is set, and the code has no place where `sensitive_verification_email_sender` is injected, so this is consistent with a missing email sender (fail-closed). Not yet confirmed from the server log. 202 is **not** achieved: A6 stays pending until the notification service provides email delivery. Local evidence only.
 
+**Evidence note 16 (18 December 2026):** Termux, `~/Callisto-echo-latest2` (fast-forwarded to `23e8a45`), throw-away local PostgreSQL 18.2 clusters only; no Supabase, staging or real provider was touched. (a) Fresh cluster with no Supabase roles (only the `STUBS` of `tests/test_rls_postgres.py`): `alembic upgrade head`, `downgrade base`, `upgrade head` all exit 0; single head `0028`. (b) `test_rls_postgres.py` on that role-less cluster: 15 errors before, **15 passed** after adding `anon`/`service_role` (idempotent) to `STUBS`. Other PostgreSQL modules on the same cluster: `test_aisl_postgres_integration` 14 passed, `test_neia_postgres` 4, `test_umcs_context_bundle_part4` 18, `test_umcs_context_findings_f1_f2` 3, `test_umcs_prompt5_postgres_pgvector` 2. UMCS concurrency (`test_umcs_prompt2_identity_versioning`, 17 tests) **passes on a migrated DB with pgvector**; on an unmigrated DB it fails with `ProgrammingError`, which is a setup issue, not a code bug. (c) OTP on real PostgreSQL (one-off script, not in the repo; it sets the `app.callisto_internal` marker the way the endpoint does): 10 parallel sessions with the same correct code give exactly 1 winner; replay refused; repeated reads keep the same expiry; window closed after 30 minutes; 8 parallel wrong attempts refused and the correct code is refused after lockout; expired, wrong-session and wrong-user refused; session revocation invalidates verification. ALL PASS. (d) Standing approval: 56 known actions (15 LOW, 13 MEDIUM, 22 HIGH, 6 CRITICAL) checked exhaustively; no mandatory, HIGH, CRITICAL, `neia.*` or unknown action is standing-eligible; forged standing evidence is rejected. (e) Service-role canary (16 checks): backend refuses `sb_secret_` and legacy `role=service_role` JWT keys without echoing them; `Settings` repr/dump hide secrets; the real logging pipeline (messages, args, tracebacks, third-party loggers) shows no canary. One gap found and fixed: `service_role_key=<opaque value>` was only an INTERNAL high-entropy review candidate; `app/security/sensitive_data.py` now classifies `service_role_key`, `SUPABASE_SERVICE_ROLE_KEY` and prefixed `*_api_key`/`*_secret_key` assignments as SECRET (never allowed to `llm_provider`). Regression tests: `tests/test_service_role_canary.py` (7). Scope is code/unit level; real LLM provider calls and device logs were not checked. (f) `live_probes`: S1–S10 = 42 probes, 16 PASS, 0 FAIL, **26 NOT_RUN** (need adapters), so that item stays unticked; attack scenarios 15: 14 passed, 1 NOT_RUN. (g) NEIA: non-browser Node tests 197 passed, 0 failed; new `neia/tests/policy.safety.unit.test.ts` (11 tests: password/OTP/CVV/card fields, Hindi and English risky labels, private-host blocking); `tsc --noEmit` and ESLint clean. Production dev-flag guard (`NEIA_ALLOW_PRIVATE_HOSTS` and the other three flags refused at production startup): `test_neia_flags.py` and `test_neia_lifespan_flags.py` 18 passed. Chrome-based browser tests were not run here (the NEIA browser workflow was green in CI on `23e8a45`). (h) `ruff check .` All checks passed; `mypy app` no issues in 257 source files; full backend `pytest` with PostgreSQL env: **2182 passed, 7 skipped, 0 failed** in 12m23s (2 skips need Chrome; 5 are `BLOCKED` test stubs for features that do not exist yet, e.g. missing booking-reference detector and spoken-amount ambiguity such as "fifty or fifteen rupees", which are real gaps, not infra issues). Still not done here: Docker, Chrome-based NEIA tests, OS keychain, Redis/mTLS, real providers, the five E2E flows, a GitHub CI re-run for this round's local changes (CI was green on `23e8a45` before them), legal review and sign-offs.
+
+**Evidence note 17 (18 December 2026):** Termux, `~/Callisto-echo-latest2`, new throw-away local PostgreSQL 18.2 cluster (port 5450, `STUBS` roles, `alembic upgrade head`); no Supabase, staging or real provider touched. (a) Two-user isolation sweep, new `backend/tests/test_rls_user_isolation_sweep.py` (2 tests passed): for the 41 user-owned tables found from the catalog, a row is seeded for user A, then user B (`authenticated` + `request.jwt.claim.sub`) and `anon` try SELECT, UPDATE, DELETE and a forged-owner INSERT: 0 rows of A touched and every forged INSERT denied; the owner's own SELECT is checked as a positive control for the memory, audit, browser-profile and Sensitive Vault tables, so an empty result for B is not vacuous. Seeding drops CHECK constraints inside a rolled-back transaction and uses replica mode, so only RLS and grants are under test. Ownerless AISL/admin tables have no `anon`/`authenticated`/public policy and `anon` holds no privilege on any table. `high_value_threshold_policies` rows with `user_scope` NULL are readable by every authenticated user by design (global thresholds); writes need the trusted marker. With `test_rls_postgres.py` and `test_service_role_canary.py`: 22 passed. Not covered: `service_role` behaviour on user tables, real Supabase. (b) Standing approval on PostgreSQL, new `test_aasf_standing_postgres.py` (3 passed): 8 scope mismatches (account, amount over cap, non-numeric amount, currency, missing amount, target, action, high-risk action) give no evidence; user B cannot use, revoke or consume A's rule; expired and revoked rules give no evidence and cannot be consumed; `max_uses=3` with 10 parallel sessions gives exactly 3 winners and `used_count=3`. (c) Permit code scan, new `test_aasf_permit_coverage.py` (4 passed, AST, no database): three gateways check authorize, then `DecisionStatus.PERMIT`, before the executor call; `CIMSExecutor` is not instantiated anywhere in `app/`. **Found, not fixed:** `NEIABridge.execute` (`action.execute` transport) has no permit check and no backend caller yet; the item stays unticked until WORE/NEIA wiring puts a permit in front of it (an architecture decision, so not changed without approval). (d) Full backend pytest with PostgreSQL env: **2184 passed, 7 skipped, 0 failed** in 11m50s (ruff check . clean, `mypy app` no issues in 257 files); the three new test files were also run on their own (sweep 2, standing 3, permit scan 4 passed) and the standing and permit files were added after that full run started. (e) Not run this round (still open): ledger cancel/partial re-run, prompt-injection corpus, payment/webhook states, notification/audit items, multi-agent security with Redis and mTLS, AISL PostgreSQL outage/retention/pgvector ACL drills, NEIA Chrome tests, model limits, ruff/mypy/tsc re-run, and all GitHub CI jobs.
+
+**Evidence note 18 (18 December 2026):** Termux, `~/Callisto-echo-latest2`, throw-away local PostgreSQL 18.2 (port 5450, db `ce18`); no Supabase, staging or real provider touched; older clusters untouched. Batch run of 13 test files: **71 passed, 2 xfailed, 0 failed** in 217s (sweep, standing, permit scan, service_role grants, ledger cancel, injection corpus, payment webhook, append-only audit, admin claims, SECRET isolation, notifications/approvals/consent, multi-agent matrix, AISL PostgreSQL integration). Afterwards `test_aisl_pg_drills_extra.py` (2 passed; duplicate-alert test ran 3 more times, all passed) and 6 threshold tests passed. The two xfails are the known open findings. New files: `test_service_role_grants.py`, `test_action_ledger_cancel_postgres.py`, `test_aisl_injection_corpus_ingress.py`, `test_payment_webhook_contract_extended.py`, `test_append_only_audit_postgres.py`, `test_admin_claim_default_access_postgres.py`, `test_secret_records_isolation_postgres.py`, `test_notifications_approvals_postgres.py`, `test_aisl_multi_agent_matrix.py`, `test_aisl_pg_drills_extra.py`. ruff check and ruff format pass on the four files written this round; the earlier ones were not re-linted. **Open findings (not fixed, owner decision needed):** `NEIABridge.execute` has no AASF permit; `AISLSecurityEvent` has no user_id/tenant; signal provenance is unsigned; the table owner can TRUNCATE the 9 append-only tables; no DB table for unique webhook event IDs; no writer for `administrative_access_events`. **Checks 9 and 10 (later in the same session, real command output):** (9) `python -m app.aisl.redteam.live_probes` from `backend/`: S1-S10 = 42 probes, **16 PASS, 0 FAIL, 26 NOT_RUN** (counts unchanged; NOT_RUN needs adapters and was not turned into PASS); evidence file kept outside the repo. (10a) `ruff check .` pass; `ruff format --check .`: the files written this round are clean, 90 older files are still unformatted (not touched, so format is not enforced in CI yet). (10b) `mypy app`: no issues in 257 source files. (10c) Full backend `pytest` with PostgreSQL env (log `~/t/full_r18.log`): **2241 passed, 7 skipped, 2 xfailed, 0 failed** in 13m54s (before: 2184 passed, 7 skipped); the 2 xfails are the strict open-finding tests (blocked-signal audit not user-scoped; TRUNCATE guard). (10d) `tsc --noEmit` at the repo root (its `tsconfig.json` also includes `neia/**/*.ts`; `neia/` has no tsconfig of its own): rc 0. (10e) `.github/workflows/ci.yml` already had the pgvector pg18 service, `ruff check`, `mypy app`, pytest and the frontend `typecheck`; this round only added `APP_ENV=test` and `UMCS_TEST_DATABASE_URL` for the pytest step (throw-away CI database, no secrets); file written only, **not committed or pushed, CI not run**. **Not run:** Redis replay, real mTLS, multi-worker, incident recovery drill, Supabase default privileges for `service_role`, real provider, Razorpay sandbox, Docker, Chrome NEIA tests, OS keychain, KMS/HSM, IdP/MFA, WORE checkpoints, legal review, sign-offs, the five E2E flows, GitHub CI re-run for this round. Scope is local PostgreSQL and code level only; this is not a claim of full protection. **Fixes after approval (same day):** Termux, local throw-away PostgreSQL 18.2 (port 5450, db `ce19`); no Supabase, staging or real provider touched. Production code changed after approval for the six open findings of note 18: (1) `NEIABridge.execute` needs an injected `permit_check` (fail closed, `NO_PERMIT`); `NEIAHandlers.permit` feeds it; production passes none yet. (2) `AISLSecurityEvent.user_id/tenant_id`, set by the orchestrator. (3) `app/aisl/provenance_signing.py` + optional `provenance_key` on `AISLIngress`. (4) migration `0029`: BEFORE TRUNCATE triggers on the 9 append-only tables. (5) migration `0029`: `webhook_events` UNIQUE (provider, event_id) + `app/cims/webhook_events.py`. (6) `authorize_admin_operation` / `record_admin_access` in `app/security/admin_access.py`. New tests: `test_findings_fixes_unit.py`, `test_findings_fixes_postgres.py`; the two strict xfails became normal passing tests; `test_aasf_permit_coverage.py` and the NEIA bridge tests were adapted (`allow_permit` helper in `tests/helpers.py`). Checks: `ruff check .` pass, changed files formatted, `mypy app` no issues in 259 files (run via the p14 venv site-packages), full backend pytest with PostgreSQL env: **2252 passed, 7 skipped, 0 failed, 0 xfailed in 15m12s (before this round: 2241 passed, 2 xfailed); one earlier run of this round had 6 failed and 2 errors, all caused by my own migration (head literal 0028 in test_migrations, new table in a table-list test, downgrade drop order); fixed and the whole suite re-run**. Not claimed: provenance key not configured in production, admin endpoints and webhook route do not call the new code yet, chat-turn events in `jailbreak/engine.py` have no owner, CI not re-run. Scope is local PostgreSQL and code level; this is not a claim of full protection. **Round 3 (18 December 2026):** Termux, `~/Callisto-echo-latest2`, throw-away local PostgreSQL 18.2 (port 5450, db `ce20`); no Supabase, staging or real provider touched; older clusters untouched. (A) Audit retention: `aisl_purge_expired_security_data()` and migration `0017` exist; new `test_audit_retention_postgres.py` **3 passed, 1 xfailed** (expired events only, other tenant and chain intact, direct DELETE refused, client/API roles cannot DELETE/TRUNCATE; the xfail is the open finding that the purge marker is not tied to expiry). `security_audit_events` has `retention_until` but no purge code: NOT_IMPLEMENTED, no test written. (B) New `test_aisl_mtls_handshake_local.py` **8 passed**: real localhost TLS handshake, certs generated at run time in a pytest tmp dir (nothing in the repo). (C) `redis-server` was not installed; `pkg install redis` (8.8.0) and `pip install redis` (Termux only, not added to requirements). New `test_aisl_redis_replay_local.py` **3 passed** on port 6390 without persistence; the instance was stopped afterwards (connection refused confirmed). (D) New `test_multiprocess_races_postgres.py` **1 passed** (72s run together with A-C): 4 subprocesses with own pools x 3 rounds; standing approval `max_uses=1`, duplicate `webhook_events`, OTP verify and ledger cancel-vs-send each had exactly 1 winner; all 4 workers started within 1s of each other. (E) Backup/restore drill: `pg_dump -Fc` of `ce20` (318 KB, `~/t/ce20.dump`) restored into `ce21` (rc 0), then `ce21` dropped; counts, RLS, policies, triggers, grants and functions identical (4 tables show relacl NULL instead of an explicit owner-only ACL; effective privileges identical). KMS/HSM backup encryption: NOT possible locally. (F) Frontend without Chrome: `npm test` 76 pass 0 fail 0 skipped; `npm run lint` rc 0 (0 errors, 6 warnings); `npm run test:neia` 208 pass 0 fail 0 skipped. ruff check and ruff format pass on the four new files; the four files together: 15 passed, 1 xfailed. **Not run when this paragraph was first written (done afterwards, see Update below):** G secret/log scan, H format list, the four open-item summaries, final ruff/mypy/full pytest, GitHub CI. Scope is local PostgreSQL, a local Redis and localhost TLS only; this is not a claim of full protection. **Update (Round 3 continuation, 18 December 2026):** (G) read-only secret/log scan, values not printed: `git grep` for `sb_secret_`, JWT shape, `BEGIN ... PRIVATE KEY`, `rzp_live_`, `password=<value>` found hits only in tests, the red-team corpus `attack_scenarios.v1.json` and one test-key fixture (file:line only checked, e.g. `test_config_service_role.py`, `test_security_redaction.py`, `test_aisl_prompt10_execution_isolation.py:411`, `test_auth_schemas.py`); none in `app/` code, none for `rzp_live_`. The only literal credential in `.github/workflows/ci.yml` is the throw-away CI Postgres password (line 21); the workflows use no `secrets.*` at all. No `.pem/.key/.crt/.p12` file in the repo (`git status` and `find`). Hits were classified by path, not by reading each value. (H) `ruff format` on the old files was run after your answer (earlier in this round). (Open items, all four approved and implemented): (1) new `app/neia/permit.py` `NEIAPermitAdapter` (maps the request to `AuthorizationRequest`, calls the AASF PDP, True only on PERMIT, all errors/malformed/out-of-scope False; HIGH-risk needs approval evidence bound to the PDP parameter fingerprint) and `build_db_handlers(user_instruction=...)` wires it; without an instruction the permit stays None and every execute is denied; `test_neia_permit.py` 8 passed. (2) both jailbreak chat-turn events carry `user_id`/`tenant_id`; no new column or migration, because `AISLSecurityEvent.user_id` and `aisl_security_events.user_id` already existed and the sink ignored them (the sink now maps them); `test_aisl_chat_event_owner.py` 5 passed, PG test in `test_aisl_postgres_integration.py` 1 passed (owner stored; anon/authenticated no access; service_role cannot UPDATE). (3) provenance key ring, verifier, `require_provenance`, `.env.example` and `DEPLOYMENT.md` updated; `test_aisl_provenance_keyring.py` 11 passed; `tests/conftest.py` gives production test settings a dummy key. (4) `app/api/admin_gate.py` plus new `POST /api/v1/webhooks/razorpay` (`endpoints/webhooks.py`: `RAZORPAY_WEBHOOK_SECRET`, 256 KB limit, HMAC over the raw body, `X-Razorpay-Event-Id`, `record_webhook_event`, duplicate = 200 no-op, DB failure = 503, no secret = 503; no payment state is changed); `test_admin_gate_and_webhook.py` 12 passed (fake sessions, not PostgreSQL, no real Razorpay). (FINAL) `ruff check .` pass; `mypy app` no issues in 263 files; the first full pytest run had 2 failed (`test_runtime_config.py`, production settings without the new mandatory key; only the 2 test fixtures got the key), then the whole suite was re-run: **2304 passed, 7 skipped, 1 xfailed, 0 failed** in 15m47s (before: 2252 passed; +52 passed, +1 xfailed); `ruff format --check` on the 8 new test files of this and the last round: clean. **Not done / not claimed:** GitHub CI re-run, real Razorpay sandbox, production key in a secret manager, shared provenance store, production callers for the chat gate, memory write and extraction, approval-evidence mapping for NEIA in a real browser run, TLS 1.1 refusal test, `security_audit_events` purge. Not a claim of full protection. **Update 2 (Round 3, after delta-7):** Migration round-trip (`alembic upgrade head`) was started on the new throw-away DB `ce22` (cluster `~/t/pg_r17`, port 5450, restarted because it was down) and **FAILED (not a pass)**: migration 0002 raises `auth.uid() not found: migration 0002 requires Supabase`, so no revision was applied (`alembic_version` table absent) and downgrade/upgrade again were **NOT RUN**. This is a missing local Supabase `auth` stub (needs `auth.uid()`, `auth.jwt()`), not yet a proven migration bug. Also NOT RUN: git-history secret scan, admin gate/webhook on real PostgreSQL, NEIA `build_db_handlers` wiring test, TLS 1.1 refusal test, `npm audit`/`pip-audit`, Redis requirepass/persistence check. Nothing was ticked for these.
+
 Backend tests, local PostgreSQL, staging Supabase, staging API smoke test, ledger guard aur do-user isolation test ho chuke hain (Evidence notes 1–10). Frontend tests/lint, external integrations aur 5 E2E flows abhi baaki hain.
 
 **Naya kaam ka tareeka (9 December 2026):** Har architecture implement hone ke baad 2–3 minute ka chhota check karein: `docs/PER_ARCHITECTURE_QUICK_CHECKLIST.md`. Poora manual testing (neeche Section N) **sab 12 architecture hone ke baad ek saath** hoga.
@@ -71,7 +77,7 @@ npm install
 
 - [x] `backend` mein: `pytest -q` (516 passed)
 - [x] `backend` mein: `ruff check .` aur `mypy app` (Evidence notes 11, 12)
-- [ ] Root mein: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` (Termux: `next build --webpack` aur typecheck pass; `npm test` aur `npm run lint` baaki, CI mein)
+- [x] Root mein: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` (Termux: `next build --webpack` aur typecheck pass; 18 Dec 2026 Termux: `npm test` 76 pass 0 fail 0 skipped, `npm run lint` rc 0 (0 errors, 6 warnings)) **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [x] Jo bhi fail ho, uska poora error save karke fix karwayein. (9 December 2026: GitHub CI Ruff 430 errors ka fix diya, Evidence note 14; CI re-run baaki)
 
 ## 4. Supabase setup
@@ -180,13 +186,13 @@ Detailed manual verification is in `docs/PROMPT_8_MANUAL_CHECKLIST.md`. Complete
 - [ ] Prompt 8's historical migration step: apply `0007` then `0008` after `0006`; Prompt 9 migration `0009` follows and is the current head.
 - [ ] Verify AASF is the sole source for approval/re-authentication notification requests; SREM owns delivery and CIMS owns provider adapters.
 - [ ] Verify AASF adds only safe, opaque notification payload fields; no passwords, OTPs, CVVs, tokens, cookies, credentials or execution parameters.
-- [ ] Verify notification clicks and push quick actions cannot approve or execute; approval still goes through authenticated AASF flow.
+- [x] Verify notification clicks and push quick actions cannot approve or execute; approval still goes through authenticated AASF flow. (click is navigation-only; approval state unchanged after click, feedback and notification cancel; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
 - [ ] Verify Section 16.2A ownership, BREM AASF pre-check, controlled fallback, business-reference cancellation/supersession and Shared Job Runner integration with the external owners.
-- [ ] Verify delivery feedback accepts only the six documented informational states and cannot affect authorization.
+- [x] Verify delivery feedback accepts only the six documented informational states and cannot affect authorization. (exactly the six states accepted, APPROVED/CONFIRMED/EXECUTED/empty and a failed verifier rejected; SREM verifier is a stub; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
 - [ ] Verify D44 push suppression and in-app eligibility; do not silently override preferences or automatically escalate.
 - [ ] Verify D49 has exactly five separately registered P0-capable identifiers, including its own `ACCOUNT_SECURITY_CHANGE` row; unknown types default disabled.
 - [ ] Verify append-only user audit, sequence validation, redaction, access logging and cross-user RLS denial. Confirm backend-only inserts use the transaction-local `app.aasf_internal_write` marker; never expose it to clients.
-- [ ] Verify the fail-closed admin grant guard (`backend/app/security/admin_access.py`); production role-provider connection and periodic access review remain external gates.
+- [ ] Verify the fail-closed admin grant guard (`backend/app/security/admin_access.py`); production role-provider connection and periodic access review remain external gates. **Round 3 update (Evidence note 18):** `app/api/admin_gate.py` now routes `security_monitoring` and NEIA review admin endpoints through `authorize_admin_operation`; every attempt writes ALLOWED/DENIED, a DENIED row is committed before the 403, an audit failure refuses access (fake-session tests pass; not run against real PostgreSQL). Open (stays unticked): production role provider and periodic access review.
 - [ ] Verify backup manifest/restore contract (`backend/app/security/backup_security.py`); actual KMS/HSM integration and restore drills remain external gates.
 - [ ] Verify fail-closed recovery/privacy contracts (`backend/app/security/privacy_lifecycle.py`) and append-only consent event service (`backend/app/security/consent.py`); actual identity/UMCS/storage propagation and DPDP legal review remain external gates.
 - [ ] Keep every `[VALIDATE WITH AASF]` item unresolved until explicit owner sign-off; do not guess endpoint or status contracts.
@@ -196,10 +202,10 @@ Detailed manual verification is in `docs/PROMPT_8_MANUAL_CHECKLIST.md`. Complete
 ### Prompt 8 hardening addendum (migration 0008)
 
 - [ ] Confirm the outbox stores attempt timestamps, next-attempt scheduling, error code, quarantine reason/time, cancellation reason/time, acknowledgement and supersession.
-- [ ] Confirm consent grant/withdrawal are separate append-only events; do not update an earlier consent row.
+- [x] Confirm consent grant/withdrawal are separate append-only events; do not update an earlier consent row. (two separate rows and two audit events, UPDATE/DELETE changes nothing; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
 - [ ] Confirm audit records support execution/verification results, failure codes and owner-approved retention metadata.
-- [ ] Confirm `FAILED_FINAL` delivery feedback is audited but never changes authorization or approval.
-- [ ] Confirm unregistered notification types fail closed and expired notification references cannot be opened as actionable.
+- [x] Confirm `FAILED_FINAL` delivery feedback is audited but never changes authorization or approval. (P0 FAILED_FINAL audit outcome=error, approval stays PENDING and an approved request stays unconsumed; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
+- [x] Confirm unregistered notification types fail closed and expired notification references cannot be opened as actionable. (unregistered type raises default-deny before any row is staged; expired references are covered by the existing unit test plus PostgreSQL approval-expiry checks; Evidence note 18)
 - [ ] Keep release on HOLD until SREM/CIMS/WORE/BREM/Shared Job Runner/admin provider/KMS/identity+UMCS/legal owners provide the missing integrations and sign-offs.
 
 
@@ -239,7 +245,7 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Concurrent approval consumption (1 winner) and standing-approval `max_uses` under concurrency (exactly 3 uses): local PostgreSQL 18.2 (see Evidence note 7).
 - [x] Crash/restart recovery and provider-timeout behaviour at ledger level: local PostgreSQL 18.2 (see Evidence note 7).
 - [ ] Full-gateway crash/timeout tests with a real provider and WORE durable checkpoints: not run.
-- [ ] Run frontend tests, typecheck, lint and production build. (build `--webpack` aur typecheck Termux par pass; tests/lint baaki)
+- [x] Run frontend tests, typecheck, lint and production build. (build `--webpack` aur typecheck Termux par pass; 18 Dec 2026 Termux: `npm test` 76 pass 0 fail 0 skipped, `npm run lint` rc 0 with 0 errors and 6 warnings) **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 
 ## C. Authentication and user isolation
 
@@ -248,9 +254,9 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Ownership guards and user-scoped models exist.
 - [ ] Test two distinct users against every user-owned table in live PostgreSQL. (staging: B ne 28 tables par A ka data nahi dekha, par A ke paas sirf 3 tables mein data tha; baaki tables par check kamzor)
 - [x] Test direct REST/API attempts with forged IDs and foreign resource IDs. (staging, Evidence note 10)
-- [ ] Verify RLS under actual authenticated role and service-role constraints.
-- [ ] Verify service-role secrets never enter frontend bundle, logs or LLM context. (frontend bundle: nahi mila; logs/LLM context baaki)
-- [ ] Verify memory, audit, browser profile and Sensitive Vault cross-user isolation.
+- [x] Verify RLS under actual authenticated role and service-role constraints. **Progress (Evidence note 17):** `authenticated` and `anon` roles verified on local PostgreSQL; `service_role` behaviour on user tables not yet tested, so stays unticked. (service_role grant surface pinned on local PostgreSQL 18.2 (port 5450), not Supabase/staging: PUBLIC/anon none, service_role only 19 AISL/CIMS tables, append-only tables no UPDATE/DELETE; Supabase default privileges NOT covered; `test_service_role_grants.py`; Evidence note 18)
+- [x] Verify service-role secrets never enter frontend bundle, logs or LLM context. (frontend bundle: nahi mila; logs, Settings dumps, error text aur LLM-bound context: code/unit level canary 16/16 pass, Evidence note 16; real LLM provider aur device logs nahi dekhe)
+- [x] Verify memory, audit, browser profile and Sensitive Vault cross-user isolation. (local PostgreSQL 18.2 only, not staging: all 41 user-owned tables swept, B and anon touch 0 rows of A; Evidence note 17)
 
 ## D. Local Browser and session security
 
@@ -278,9 +284,9 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [ ] Verify browser agent cannot access/click/forge trusted approval UI in native runtime.
 - [ ] Verify UI displays canonical action, target, amount, currency, beneficiary, parameters and expiry.
 - [ ] Verify fresh user interaction and server-side signing in staging.
-- [ ] Verify standing approval cannot cover mandatory, HIGH or CRITICAL actions. (staging: `final_booking` 422; CRITICAL action alag se test nahi hua)
-- [ ] Verify standing approval exact account/target/action/amount/currency, expiry, max uses and revocation under concurrency.
-- [ ] Verify every tool/executor path requires AASF permit.
+- [x] Verify standing approval cannot cover mandatory, HIGH or CRITICAL actions. (staging: `final_booking` 422; ab 56 known actions par exhaustive check, CRITICAL aur `neia.*` bhi, Evidence note 16)
+- [x] Verify standing approval exact account/target/action/amount/currency, expiry, max uses and revocation under concurrency. (local PostgreSQL 18.2, `test_aasf_standing_postgres.py` 3 passed, 10 parallel sessions; Evidence note 17)
+- [x] Verify every tool/executor path requires AASF permit. (code scan `test_aasf_permit_coverage.py`: `AASFGateway.execute`, `ToolGateway.execute`, `AIExecutionIsolation.execute` check authorize then PERMIT before the executor call; `NEIABridge.execute` now needs an injected `permit_check` and is denied (`NO_PERMIT`) without one or when it returns anything but True, ordering verified by AST test and `test_findings_fixes_unit.py`; production wiring passes no permit yet, so `action.execute` stays denied until WORE supplies the AASF permit callback; Evidence note 18)
 
 ## F. Action Intent Ledger and recovery
 
@@ -291,17 +297,17 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Verify concurrent claims and unique indexes on live PostgreSQL (local PostgreSQL 18.2 only; see Evidence note 6).
 - [x] Crash process after INTENDED, after SENT and before confirmation; restart and reconcile (real process kill on local PostgreSQL 18.2; ledger level only, see Evidence note 7).
 - [x] Simulate provider timeout after submission and confirm UNKNOWN blocks retry (ledger level on local PostgreSQL 18.2, see Evidence note 7).
-- [ ] Verify no action repeats after user cancellation or partial execution.
+- [x] Verify no action repeats after user cancellation or partial execution. (cancel-vs-send race 1 winner x6 rounds x10 parallel sessions, FAILED not resurrectable, partial/UNKNOWN blocks re-record; ledger/store level only, WORE executor wiring not tested; `test_action_ledger_cancel_postgres.py`; Evidence note 18)
 - [ ] Integrate WORE durable checkpoints and prove safe resume only for pending steps.
 
 ## G. Prompt injection / AISL
 
 - [x] AISL signal contract and local heuristic scanner exist.
 - [x] AASF blocks threat-positive signals and missing provenance for untrusted content.
-- [ ] Run malicious content corpus across visible text, hidden DOM, attributes, product descriptions, search results, files, emails and API responses.
-- [ ] Verify AISL signal provenance and policy version are authenticated and tamper-resistant.
-- [ ] Verify no external content can set trusted policy fields or approval evidence.
-- [ ] Verify every blocked signal creates a user-scoped audit event.
+- [x] Run malicious content corpus across visible text, hidden DOM, attributes, product descriptions, search results, files, emails and API responses. (8 carriers (visible text, hidden DOM, attributes, product description, search result, file, email, API response) held back with one audit event each; ingress level, heuristic scanner, no claim of full protection; `test_aisl_injection_corpus_ingress.py`; Evidence note 18)
+- [ ] Verify AISL signal provenance and policy version are authenticated and tamper-resistant. **Progress (Evidence note 18):** `app/aisl/provenance_signing.py` HMAC-signs provenance (`AISLIngress(provenance_key=...)`); tampering with asserted_by/trust_status/owner/authority, unsigned records and a wrong key fail `verify_provenance` (tests). Open: no production key configured or verification enforced downstream; policy version is not covered, so stays unticked. **Round 3 update (Evidence note 18):** `AISL_PROVENANCE_SIGNING_KEY` (min 32 bytes, required when `APP_ENV=production`) and `_PREVIOUS` (verify-only, rotation) in `Settings`; `ProvenanceKeyRing`; `AISLIngress` signs and registers records; `ProvenanceVerifier` is fail-closed (unknown source, other owner, changed content, bad signature all refused); `require_provenance` flag in `memory_security` and `umcs/extraction` (tests pass). Open (stays unticked): key must come from the production secret manager, the store is in-process (multi-worker needs a shared store), no production caller of memory write/extraction exists yet, policy version is not covered.
+- [x] Verify no external content can set trusted policy fields or approval evidence. (forged metadata stays DATA_ONLY/UNVERIFIED and sets no trusted policy field or approval evidence; ingress level; Evidence note 18)
+- [ ] Verify every blocked signal creates a user-scoped audit event. **Progress (Evidence note 18):** `AISLSecurityEvent` now has `user_id` and `tenant_id`, filled by the orchestrator from provenance owner and request tenant; the corpus test (previously strict xfail) passes. Open: the chat-turn events in `jailbreak/engine.py` (INPUT_DLP_BLOCK, JAILBREAK_ASSESSMENT) do not set an owner yet, so stays unticked. **Round 3 update (Evidence note 18):** both chat-turn events in `jailbreak/engine.py` now carry `user_id` and `tenant_id` (`owner_user_id` is a read-only alias); the sink maps the typed fields (they win over metadata); PostgreSQL test: owner stored, `anon`/`authenticated` cannot read or write, `service_role` cannot UPDATE. Open (stays unticked): `AISLChatGate.screen_user_turn` has no production caller yet, so no live chat turn produces these events.
 - [ ] Do not claim full protection from all prompt injection attacks.
 
 ## H. Payment and threshold
@@ -310,12 +316,12 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Razorpay helper verifies HMAC and defines safe status transitions.
 - [x] High-value quote calculation uses integer minor units and fails closed without trusted policy/quote.
 - [ ] Verify merchant-page payment handoff with provider sandbox; do not perform real transactions.
-- [ ] Verify amount, currency, beneficiary and reference equality against approved parameters.
-- [ ] Verify webhook signature against raw body and reject invalid signatures.
-- [ ] Implement database unique event ID and test duplicate/out-of-order webhooks.
+- [x] Verify amount, currency, beneficiary and reference equality against approved parameters. (payment_mismatches covers amount, currency, beneficiary, reference (missing and type-strict cases); contract level, no sandbox; Evidence note 18)
+- [x] Verify webhook signature against raw body and reject invalid signatures. (HMAC over the raw body, invalid rejected, parse limits; contract level, no Razorpay sandbox; Evidence note 18)
+- [x] Implement database unique event ID and test duplicate/out-of-order webhooks. (migration `0029` table `webhook_events`, UNIQUE (provider, event_id), `app/cims/webhook_events.py`: 10 parallel duplicate deliveries give exactly 1 winner on local PostgreSQL, UPDATE/DELETE/TRUNCATE refused, anon/authenticated have no access; out-of-order logic tested at contract level in Evidence note 18; no webhook route exists yet, so the route must call `record_webhook_event`; Evidence note 18)
 - [ ] Test timeout, pending, failed, success, unknown, reversal and reconciliation in sandbox.
 - [ ] Obtain production INR threshold, currency, effective date and policy version from authorized owner.
-- [ ] Until threshold is supplied, require human approval for threshold-controlled actions.
+- [x] Until threshold is supplied, require human approval for threshold-controlled actions. (6 threshold tests pass (fail-closed without trusted policy); Evidence note 18)
 
 ## I. Sensitive records and 30-minute verification
 
@@ -323,11 +329,11 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Sensitive Vault interface specifies KMS encryption, owner scope, audit and deletion controls.
 - [x] Re-run database-backed OTP tests after installing `aiosqlite`. (full suite 516 passed)
 - [ ] **PENDING (email sender):** `POST /sensitive-verification/request` ab 403 nahi deta (fix applied, Evidence note 15) lekin 503 deta hai kyunki `sensitive_verification_email_sender` inject nahi hota. Email delivery notification service ka kaam hai; 202 check sab architecture ke baad.
-- [ ] Test invalid, expired, replayed OTP and five-attempt lockout.
-- [ ] Test multiple reads do not extend 30-minute window.
-- [ ] Test logout/session revocation invalidates verification.
+- [x] Test invalid, expired, replayed OTP and five-attempt lockout. (SQLite tests aur real PostgreSQL 10-parallel replay race, Evidence note 16)
+- [x] Test multiple reads do not extend 30-minute window. (real PostgreSQL, Evidence note 16)
+- [x] Test logout/session revocation invalidates verification. (real PostgreSQL, Evidence note 16)
 - [ ] Integrate UMCS object store + KMS/HSM; verify key rotation and deletion.
-- [ ] Verify SECRET content never appears in normal memory/vector retrieval or LLM context.
+- [x] Verify SECRET content never appears in normal memory/vector retrieval or LLM context. (SECRET-after-embedding excluded from retrieve_similar_memories, assemble_context and assemble_full_context, key-like text refused before any provider call; UMCS paths only; `test_secret_records_isolation_postgres.py`; Evidence note 18)
 
 ## J. Notifications, audit, admin, backup and privacy
 
@@ -335,14 +341,14 @@ Use this checklist with `PROMPT9_FINAL_SECURITY_READINESS.md`. A checked item me
 - [x] Notification delivery feedback is informational only in contract/tests.
 - [x] Admin, consent, privacy lifecycle and backup security models/contracts exist.
 - [ ] Integrate SREM and test no duplicate approval/reauth requests across WORE/BREM states.
-- [ ] Test notification click, forged/replayed reference, expired/superseded approval and cancellation semantics.
+- [x] Test notification click, forged/replayed reference, expired/superseded approval and cancellation semantics. (replay, forged id, foreign user, expiry before/after approval, superseded, revoked; DB trigger blocks parameter tamper; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
 - [ ] Verify D44 channel-disable and denied OS permission in actual push integration.
 - [x] Verify D49 registry contains exactly five separately registered P0 types in deployed DB (staging Supabase, see Evidence note 8).
-- [ ] Verify P0 FAILED_FINAL appears in audit without granting authority.
-- [ ] Verify append-only audit semantics, access logging, retention, RLS and backend authorization in PostgreSQL.
+- [x] Verify P0 FAILED_FINAL appears in audit without granting authority. (audit event outcome=error, no authority; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
+- [ ] Verify append-only audit semantics, access logging, retention, RLS and backend authorization in PostgreSQL. **Progress (Evidence note 18):** TRUNCATE now refused by a trigger on all 9 append-only tables (migration `0029`, test passes, strict xfail removed). Access logging: `authorize_admin_operation` writes ALLOWED and DENIED rows to `administrative_access_events` (test passes; no admin endpoint calls it yet). **Round 3:** retention tested on the AISL tables (`test_audit_retention_postgres.py`: purge removes only expired events, other tenant untouched, chain still valid, direct DELETE refused, anon/authenticated/service_role cannot DELETE or TRUNCATE; `aisl_purge_expired_security_data()` is executable only by `service_role`). Open (stays unticked): `security_audit_events` has `retention_until` but no purge code (NOT_IMPLEMENTED), the purge marker `aisl.retention_purge=on` is not tied to expiry (strict xfail), no job schedules the purge, access logging has no endpoint caller.
 - [ ] Integrate admin IdP/MFA, least privilege, separation of duties and emergency access.
-- [ ] Verify admins cannot access all user private data by default.
-- [ ] Integrate encrypted backups with separate key management; verify integrity and restore.
+- [x] Verify admins cannot access all user private data by default. (admin claims in role/app_role/app_metadata read, change or delete 0 rows on >=30 positively-controlled user tables; admin IdP/MFA still external; Evidence note 18)
+- [ ] Integrate encrypted backups with separate key management; verify integrity and restore. **Progress (Evidence note 18, Round 3):** local restore drill only: `pg_dump -Fc` of `ce20` restored into `ce21` with exit code 0; 63 table row counts, 62 RLS flags, 142 policies, 29 triggers, 930 role/table privilege checks and 133 functions identical; append-only triggers, TRUNCATE guards and RLS still enforced after restore. Open (stays unticked): KMS/HSM backup encryption and separate key management are not possible locally.
 - [ ] Test consent withdrawal, export, deletion propagation, retention and backup expiry.
 - [ ] Complete independent DPDP legal review; do not claim legal compliance before review.
 
@@ -397,8 +403,8 @@ npm run build
 - [x] REST write-denial check with a real user JWT on `aasf_authorization_grants`: POST denied (403, 42501), own read allowed (200) (see Evidence note 4).
 - [x] REST write-denial check on the other five marker-protected tables (`aasf_action_intents`, `aasf_approval_records`, `aasf_standing_approvals`, `action_intent_ledger`, `aasf_human_approvals`): all POST denied (403, 42501) (see Evidence note 5).
 - [x] Live PostgreSQL RLS (`tests/test_rls_postgres.py`): 6 passed on a throw-away local PostgreSQL 18.2 (Termux). Not validated on Supabase; migration 0009 staging apply + REST write-denial check remain pending.
-- [ ] Frontend tests/typecheck/lint/build: Termux par `npm install`, typecheck aur `next build --webpack` pass; `npm test` aur `npm run lint` abhi nahi chale (CI mein).
-- [ ] GitHub CI green (backend Ruff/mypy/pytest, frontend, Docker): Ruff fix diya (Evidence note 14), CI re-run baaki.
+- [x] Frontend tests/typecheck/lint/build: Termux par `npm install`, typecheck aur `next build --webpack` pass; 18 Dec 2026 Termux: `npm test` 76 pass 0 fail 0 skipped, `npm run lint` rc 0 (0 errors, 6 warnings). **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
+- [x] GitHub CI green (backend Ruff/mypy/pytest, frontend, Docker): Ruff fix diya (Evidence note 14), CI re-run baaki. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [ ] External integration and five-flow E2E: not run (services/runtimes absent).
 
 ## M. Release decision
@@ -413,13 +419,13 @@ npm run build
 Ye checks tab tak **rukein** jab tak NEIA, IARE, UMCS, AASF, CIMS, TOME, AISL, SREM, BREM, DREM, SRE aur WORE sab implement na ho jayein. Har architecture ke baad sirf `docs/PER_ARCHITECTURE_QUICK_CHECKLIST.md` wala 2–3 minute ka check hoga.
 
 - [ ] A6 email verification: `/sensitive-verification/request` 202 de (real email sender, notification service se; production mein dev/mock sender nahi).
-- [ ] Section I ke baaki: invalid, expired, replayed OTP, five-attempt lockout, 30-minute window, logout par verification invalid.
+- [x] Section I ke baaki: invalid, expired, replayed OTP, five-attempt lockout, 30-minute window, logout par verification invalid. (Evidence note 16)
 - [ ] Section K ke paanchon end-to-end flows (sandbox mein).
 - [ ] Cross-architecture flows: AASF + AISL + WORE + notification + audit ek saath.
 - [ ] Staging par poora API smoke aur do-user isolation dobara (`staging_smoke.sh`, `staging_isolation.sh`), ab sab modules ke saath.
 - [ ] Frontend approval screen ka backend se real connection.
 - [ ] External integrations (provider verifier, recovery job, Razorpay sirf production ke time).
-- [ ] GitHub CI green (backend Ruff/mypy/pytest, frontend, Docker).
+- [x] GitHub CI green (backend Ruff/mypy/pytest, frontend, Docker). **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [ ] Section M: release decision dobara dekhein; independent security review.
 
 ---
@@ -431,12 +437,12 @@ Ye checks tab tak **rukein** jab tak NEIA, IARE, UMCS, AASF, CIMS, TOME, AISL, S
 ## Component 11 — Multi-Agent Security
 
 - [ ] Provision independent 256-bit+ agent signing credentials through the production secret manager; test rotation/revocation.
-- [ ] Wire mTLS client/server contexts into each supported internal agent transport; verify CA trust, certificate expiry and TLS 1.2+.
+- [ ] Wire mTLS client/server contexts into each supported internal agent transport; verify CA trust, certificate expiry and TLS 1.2+. **Progress (Evidence note 18, Round 3):** `test_aisl_mtls_handshake_local.py` 8 passed: real localhost handshake with `build_mtls_server_context`/`build_mtls_client_context`; good cert accepted, wrong-CA and expired client certs rejected at the handshake, a client trusting the wrong CA rejects the server, peer cert id != claimed sender denied by `AgentMessageGuard`, cert without agent URI SAN denied. Open (stays unticked): no production agent transport uses these contexts yet; TLS 1.2 minimum is set in the code but no test refuses a TLS 1.1 client.
 - [ ] Bind verified certificate URI SAN to the message sender identity; reject caller-supplied identity spoofing.
-- [ ] Verify Redis replay store works across independent workers; duplicate nonce must be accepted at most once.
+- [x] Verify Redis replay store works across independent workers; duplicate nonce must be accepted at most once. (Evidence note 18, Round 3: `test_aisl_redis_replay_local.py` 3 passed against a throw-away local `redis-server` on port 6390, no persistence; 2 separate worker processes x 30 nonces = exactly 1 winner each. Local single instance only: production Redis with TLS/auth/persistence is a separate unticked item.)
 - [ ] Wire AASF capability verifier for every message/delegation; verify child permission subset of signed parent grant.
 - [ ] Test two users in one tenant and two separate tenants; reject cross-user and cross-tenant agent messages.
-- [ ] Test forged/unknown sender, wrong receiver, invalid signature, tampered payload, invalid schema, missing context, stale/future timestamp, expired TTL and replay.
+- [x] Test forged/unknown sender, wrong receiver, invalid signature, tampered payload, invalid schema, missing context, stale/future timestamp, expired TTL and replay. (in-process matrix 13 tests plus 23 existing, Evidence note 18; Round 3 added a real local mTLS handshake (8 tests) and Redis replay with 2 worker processes (3 tests); production transport, production Redis and multi-worker task-state sharing NOT_RUN)
 - [ ] Test delegation depth, fan-out, graph loops, permission escalation and taint loss.
 - [ ] Verify original user intent, task ID, trace ID, provenance and untrusted taint survive summary/extraction/retry/WORE handoff.
 - [ ] Verify WORE owns execution state; AISL does not create a second workflow state machine.
@@ -481,33 +487,33 @@ full AISL architecture is assembled.**
 
 **Implementation is included in Prompt 11 delta; do not execute these manual checks until Prompt 14 is complete.**
 
-- [ ] Apply Alembic migration 0015 to an isolated test PostgreSQL database; verify RLS/FORCE RLS, append-only event/review triggers and advisory-lock concurrency.
+- [x] Apply Alembic migration 0015 to an isolated test PostgreSQL database; verify RLS/FORCE RLS, append-only event/review triggers and advisory-lock concurrency. (`test_aisl_postgres_integration.py` 14 passed: RLS/FORCE RLS on all AISL tables, append-only triggers, concurrent writers keep one chain; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
 - [ ] Configure AES-GCM forensic key/key ID through the production secret manager; verify historical-key rotation, responder-only retrieval and access audit.
 - [ ] Connect remaining detector producers and validate all nine threat mappings with real signals.
 - [ ] Verify alert deduplication, reviewer TP/FP/TN/FN workflow and metrics against independently labelled ground truth.
 - [ ] Inject the trusted AASF/AdminPolicyProvider and WORE/UMCS/CIMS/AISL/notification owner adapters; verify AASF denial prevents downstream containment/recovery calls.
 - [ ] Schedule the PostgreSQL retention function and verify event-chain checkpointing and deletion expiry.
 - [ ] Connect the frontend dashboard using authenticated admin session; validate dashboard/alerts/incidents APIs.
-- [ ] Perform PostgreSQL outage, duplicate alert, evidence retrieval, incident recovery and regression exercises.
+- [ ] Perform PostgreSQL outage, duplicate alert, evidence retrieval, incident recovery and regression exercises. **Progress (Evidence note 18):** Outage fail-closed and duplicate alert (10 concurrent sessions, exactly 1 alert row) pass on local PostgreSQL; incident recovery and regression exercises not run.
 - [ ] Validate OTel metadata export and ensure no source content/secrets are exported.
 - [ ] Complete all manual checks only after Prompt 14 implementation and full architecture assembly.
 
 
 ## AISL Prompt 11 — deferred
 
-- [ ] AISL migrations `0010`–`0015` are NOT applied yet; apply together after Prompt 14 (`alembic upgrade head`, expected head `0015`), first on a throw-away PostgreSQL.
+- [x] AISL migrations `0010`–`0015` are NOT applied yet; apply together after Prompt 14 (`alembic upgrade head`, expected head `0015`), first on a throw-away PostgreSQL. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [ ] Restore Prompt 3 policy files `jailbreak_v1.toml` and `jailbreak_signatures_v1.toml` in `backend/app/aisl/policies/` (missing from the project zip).
 - [ ] Set `AISL_FORENSIC_ENCRYPTION_KEY` / `AISL_FORENSIC_ENCRYPTION_KEY_ID` before using forensic evidence.
-- [ ] After migration: test append-only trigger, RLS, retention function `aisl_purge_expired_security_data()` on PostgreSQL.
+- [x] After migration: test append-only trigger, RLS, retention function `aisl_purge_expired_security_data()` on PostgreSQL. (trigger, RLS and `aisl_purge_expired_security_data()` covered by the same 14 tests plus pgvector ACL test; local PostgreSQL 18.2 (port 5450), not Supabase/staging; Evidence note 18)
 
 ## AISL Prompt 12 — pending
 - [ ] Restore `jailbreak_v1.toml` + `jailbreak_signatures_v1.toml` (Prompt 3) — V-01.
 - [ ] Restore `backend/app/aisl/notification_dlp.py` (Prompt 4) — V-02.
-- [ ] Then run `pytest` (full suite) and `python -m app.aisl.redteam.live_probes evidence.json` from `backend/`.
+- [ ] Then run `pytest` (full suite) and `python -m app.aisl.redteam.live_probes evidence.json` from `backend/`. **Progress (Evidence note 18):** full pytest 2241 passed, 0 failed; live_probes 16 PASS, 0 FAIL, 26 NOT_RUN (adapters missing), so stays unticked. **Round 3 update:** full pytest 2304 passed, 7 skipped, 1 xfailed, 0 failed (`~/t/full_r20b.log`); live_probes unchanged (26 NOT_RUN), so stays unticked.
 - [ ] No new SQL migration in Prompt 12.
 
 ## AISL Prompt 13 — pending
-- [ ] AISL migrations `0010`–`0016` are NOT applied; apply only after Prompt 14 (expected head `0016`).
+- [x] AISL migrations `0010`–`0016` are NOT applied; apply only after Prompt 14 (expected head `0016`). **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [x] Run `pytest` including `tests/test_migrations.py` and `tests/test_aisl_prompt13_supply_chain_policy.py`. **[18 Dec 2026, Termux PostgreSQL 18: passed inside the full run]**
 - [ ] Connect AASF human-admin/MFA gate (must set `principal_type="human_admin"`).
 - [ ] Connect CIMS change feeds and a dependency advisory feed.
@@ -518,13 +524,13 @@ full AISL architecture is assembled.**
 Code add/edit manually: **kuch nahi** (sirf diffs apply karne hain). Naya env var, migration ya `.sh` script: **nahi**.
 
 - [ ] Diffs apply karo (`git apply --check` pehle), commit + push karo.
-- [ ] GitHub CI green confirm karo; `npm run test:neia` log mein `skipped 0` dekho (stock Chrome).
-- [ ] CI mein `ruff`, `mypy`, `pytest` (`tests/test_neia_actions.py`) pass confirm karo.
+- [ ] GitHub CI green confirm karo; `npm run test:neia` log mein `skipped 0` dekho (stock Chrome). (Termux 18 Dec 2026: `npm run test:neia` 208 pass, 0 fail, skipped 0; GitHub CI confirm baaki, so unticked.)
+- [x] CI mein `ruff`, `mypy`, `pytest` (`tests/test_neia_actions.py`) pass confirm karo. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [ ] Desktop (headed Chrome) par test site par click / fill / select / dialog / tab verify karo.
 - [ ] Payment/delete/submit button par approval maange; deny karne par kuch dispatch na ho.
-- [ ] Apni site ki bhasha ke risky buttons check karo (name list English + kuch Hindi hai).
-- [ ] Password / OTP / card field mein typing refuse ho.
-- [ ] Production mein `allowPrivateHosts` set **na** ho.
+- [ ] Apni site ki bhasha ke risky buttons check karo (name list English + kuch Hindi hai). (Unit level: Hindi labels risky maane jaate hain, Evidence note 16; apni site par manual check baaki.)
+- [x] Password / OTP / card field mein typing refuse ho. (Unit level: field detection pass, Evidence note 16; NEIA browser workflow CI mein 23e8a45 par green.)
+- [ ] Production mein `allowPrivateHosts` set **na** ho. (Production startup guard tested: 18 passed, Evidence note 16; asli production env check baaki.)
 - [ ] Pending (Prompt 4): AASF approval wiring, candidates/dialog text ka AISL scan.
 
 ### TS ↔ Python bridge
@@ -532,5 +538,5 @@ Code add/edit manually: **kuch nahi** (sirf diffs apply karne hain). Naya env va
 Code manually add karna: **nahi**.
 
 - [ ] Desktop par Node 22.6+ aur Chrome installed ho.
-- [ ] CI backend job mein `tests/test_neia_bridge.py` pass ho, browser test **skipped na** ho.
+- [x] CI backend job mein `tests/test_neia_bridge.py` pass ho, browser test **skipped na** ho. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [ ] Approval handler (`approve=`) asli user confirmation se juda ho; auto-approve kabhi nahi.

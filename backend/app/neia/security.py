@@ -3,6 +3,7 @@
 AISL owns injection detection/classification; AASF owns authorization; CIMS owns provider
 capabilities. This module validates and transports their decisions, never re-implements them.
 """
+
 from __future__ import annotations
 
 import re
@@ -32,8 +33,23 @@ _SHORT_SECRET_WORDS = frozenset(
 )
 _TOKEN_QUALIFIERS = frozenset(
     {
-        "access", "refresh", "auth", "id", "session", "csrf", "xsrf", "bearer", "api", "secret",
-        "security", "reset", "verification", "login", "oauth", "sso", "jwt",
+        "access",
+        "refresh",
+        "auth",
+        "id",
+        "session",
+        "csrf",
+        "xsrf",
+        "bearer",
+        "api",
+        "secret",
+        "security",
+        "reset",
+        "verification",
+        "login",
+        "oauth",
+        "sso",
+        "jwt",
     }
 )
 _BEARER_VALUE_RE = re.compile(r"\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+", re.I)
@@ -50,9 +66,7 @@ _INLINE_SECRET_RE = re.compile(
 )
 _CARD_VALUE_RE = re.compile(r"\b(?:\d[ -]?){12,18}\d\b")
 _COOKIE_HEADER_RE = re.compile(r"\b((?:set-)?cookie\s*:\s*)[^\r\n]+", re.IGNORECASE)
-_PROSE_SECRET_RE = re.compile(
-    r"\b(password|passcode)(\s+is\s+)([^\s,;&]+)", re.IGNORECASE
-)
+_PROSE_SECRET_RE = re.compile(r"\b(password|passcode)(\s+is\s+)([^\s,;&]+)", re.IGNORECASE)
 
 
 def _key_words(key: str) -> list[str]:

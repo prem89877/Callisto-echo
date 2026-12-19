@@ -13,8 +13,23 @@ from app.contracts.enums import SUGGESTION_STATES
 from app.contracts.ownership import find_cycles
 
 APP = Path(__file__).resolve().parents[1] / "app"
-COMPONENTS = ("aasf", "aisl", "bbps", "cctde", "cims", "iare", "neia", "reliability",
-              "security", "shared_types", "sre", "swire", "umcs", "verification", "wore")
+COMPONENTS = (
+    "aasf",
+    "aisl",
+    "bbps",
+    "cctde",
+    "cims",
+    "iare",
+    "neia",
+    "reliability",
+    "security",
+    "shared_types",
+    "sre",
+    "swire",
+    "umcs",
+    "verification",
+    "wore",
+)
 KNOWN_CYCLES: list[tuple[str, ...]] = []
 KNOWN_UMCS_PROVIDER_FILES: set[str] = {"umcs/model_context_config.py"}
 
@@ -38,8 +53,15 @@ def _edges() -> set[tuple[str, str]]:
 
 
 def test_forbidden_dependencies_are_absent() -> None:
-    forbidden = {("sre", "iare"), ("iare", "sre"), ("umcs", "cims"), ("aasf", "iare"),
-                 ("aasf", "cims"), ("sre", "neia"), ("sre", "cims")}
+    forbidden = {
+        ("sre", "iare"),
+        ("iare", "sre"),
+        ("umcs", "cims"),
+        ("aasf", "iare"),
+        ("aasf", "cims"),
+        ("sre", "neia"),
+        ("sre", "cims"),
+    }
     assert forbidden & _edges() == set()
 
 
@@ -66,7 +88,8 @@ def test_suggestion_states_match_sre() -> None:
     tree = ast.parse((APP / "sre" / "engine.py").read_text(encoding="utf-8"))
     state = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "State")
     values = {
-        item.value.value for item in state.body
+        item.value.value
+        for item in state.body
         if isinstance(item, ast.Assign) and isinstance(item.value, ast.Constant)
     }
     assert values == SUGGESTION_STATES

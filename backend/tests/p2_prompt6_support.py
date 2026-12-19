@@ -1,4 +1,5 @@
 """Shared helpers for the Prompt 6 current-development test matrix (synthetic data only)."""
+
 from __future__ import annotations
 
 import json

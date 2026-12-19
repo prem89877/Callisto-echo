@@ -1,4 +1,5 @@
 """Fix 6 + Prompt 6 section 5.11: BBPS contracts, guard order, fallback (mocked adapter only)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +14,9 @@ from app.cims.razorpay_contract import STATES as RAZORPAY_STATES
 from app.reliability.outcomes import ActionOutcome
 
 pytestmark = pytest.mark.p2_case(
-    suite="bbps_fallback", requirement_id="P6-FIX6-5.11", fixture_version="1",
+    suite="bbps_fallback",
+    requirement_id="P6-FIX6-5.11",
+    fixture_version="1",
     provider_validation="MOCKED",
 )
 Cap = c.BBPSCapability
@@ -81,7 +84,9 @@ def request(amount=1000, key="idem-1"):
 
 def client(partner, approvals=None, dupes=None, max_amount=100000):
     return g.AuthorizedBBPSClient(
-        partner, approvals=approvals or Approvals(), duplicates=dupes or Dupes(),
+        partner,
+        approvals=approvals or Approvals(),
+        duplicates=dupes or Dupes(),
         max_amount_minor=max_amount,
     )
 
@@ -100,9 +105,13 @@ def test_state_mapping_uses_only_known_vocabularies():
 
 
 def test_success_for_wrong_transaction_is_not_verified():
-    kw = dict(expected_partner_reference="p1", expected_amount_minor=1000,
-              expected_currency="INR", expected_bill_reference="bill-1",
-              retrieved_from_authorized_partner=True)
+    kw = dict(
+        expected_partner_reference="p1",
+        expected_amount_minor=1000,
+        expected_currency="INR",
+        expected_bill_reference="bill-1",
+        retrieved_from_authorized_partner=True,
+    )
     ok = c.TransactionStatus("p1", "success", "r", 1000, "INR", "bill-1")
     assert c.payment_result_is_verified(ok, **kw)
     for changed in (
@@ -120,8 +129,11 @@ def test_unrecognised_state_maps_to_unknown():
     st = c.TransactionStatus("p1", "pending", None)
     object.__setattr__(st, "state", "settled")
     out = c.bbps_state_to_action_outcome(
-        st, expected_partner_reference="p1", expected_amount_minor=1,
-        expected_currency="INR", expected_bill_reference="b",
+        st,
+        expected_partner_reference="p1",
+        expected_amount_minor=1,
+        expected_currency="INR",
+        expected_bill_reference="b",
     )
     assert out is ActionOutcome.UNKNOWN
 
@@ -203,43 +215,93 @@ def test_only_reconcile_can_verify_and_status_failure_stays_unknown():
 
 
 def test_unverified_result_never_allows_success_message():
-    for outcome in (ActionOutcome.DISPATCHED, ActionOutcome.ACKNOWLEDGED, ActionOutcome.UNKNOWN,
-                    ActionOutcome.FAILED, ActionOutcome.PARTIALLY_COMPLETED):
-        d = decide_bbps_fallback(partner=auth(), operation=BBPSOperation.PAYMENT,
-                                 payment_outcome=outcome)
+    for outcome in (
+        ActionOutcome.DISPATCHED,
+        ActionOutcome.ACKNOWLEDGED,
+        ActionOutcome.UNKNOWN,
+        ActionOutcome.FAILED,
+        ActionOutcome.PARTIALLY_COMPLETED,
+    ):
+        d = decide_bbps_fallback(
+            partner=auth(), operation=BBPSOperation.PAYMENT, payment_outcome=outcome
+        )
         assert d.may_report_payment_success is False and d.second_payment_allowed is False
-    ok = decide_bbps_fallback(partner=auth(), operation=BBPSOperation.PAYMENT,
-                              payment_outcome=ActionOutcome.EXTERNALLY_VERIFIED)
+    ok = decide_bbps_fallback(
+        partner=auth(),
+        operation=BBPSOperation.PAYMENT,
+        payment_outcome=ActionOutcome.EXTERNALLY_VERIFIED,
+    )
     assert ok.may_report_payment_success is True
 
 
 @pytest.mark.parametrize(
     "kwargs,code",
     [
-        ({"partner": None, "operation": BBPSOperation.PAYMENT},
-         BBPSFallbackCode.NO_PARTNER_CONFIGURED),
-        ({"partner": auth(active=False), "operation": BBPSOperation.PAYMENT},
-         BBPSFallbackCode.PARTNER_INACTIVE),
-        ({"partner": auth(caps={Cap.BILL_FETCH}), "operation": BBPSOperation.PAYMENT},
-         BBPSFallbackCode.CAPABILITY_MISSING),
-        ({"partner": auth(), "operation": BBPSOperation.BILL_FETCH, "bill_fetch_failed": True},
-         BBPSFallbackCode.BILL_FETCH_FAILED),
-        ({"partner": auth(), "operation": BBPSOperation.PAYMENT,
-          "payment_outcome": ActionOutcome.ACKNOWLEDGED},
-         BBPSFallbackCode.PAYMENT_INITIATED_STATUS_UNAVAILABLE),
-        ({"partner": auth(), "operation": BBPSOperation.PAYMENT,
-          "payment_outcome": ActionOutcome.UNKNOWN}, BBPSFallbackCode.PAYMENT_UNKNOWN),
-        ({"partner": auth(), "operation": BBPSOperation.PAYMENT,
-          "payment_outcome": ActionOutcome.FAILED}, BBPSFallbackCode.PARTNER_CONFIRMED_FAILURE),
-        ({"partner": auth(), "operation": BBPSOperation.PAYMENT, "manual_payment_chosen": True,
-          "user_proof_supplied": True}, BBPSFallbackCode.MANUAL_FALLBACK),
-        ({"partner": auth(caps=ALL | {Cap.REFUND}), "operation": BBPSOperation.REFUND},
-         BBPSFallbackCode.REFUND_COMPLAINT_NOT_AUTHORIZED),
-        ({"partner": auth(caps=ALL | {Cap.REFUND}), "operation": BBPSOperation.REFUND,
-          "refund_complaint_separately_authorized": True},
-         BBPSFallbackCode.REFUND_COMPLAINT_AUTHORIZED),
-        ({"partner": auth(), "operation": BBPSOperation.REFUND},
-         BBPSFallbackCode.REFUND_COMPLAINT_NOT_AUTHORIZED),
+        (
+            {"partner": None, "operation": BBPSOperation.PAYMENT},
+            BBPSFallbackCode.NO_PARTNER_CONFIGURED,
+        ),
+        (
+            {"partner": auth(active=False), "operation": BBPSOperation.PAYMENT},
+            BBPSFallbackCode.PARTNER_INACTIVE,
+        ),
+        (
+            {"partner": auth(caps={Cap.BILL_FETCH}), "operation": BBPSOperation.PAYMENT},
+            BBPSFallbackCode.CAPABILITY_MISSING,
+        ),
+        (
+            {"partner": auth(), "operation": BBPSOperation.BILL_FETCH, "bill_fetch_failed": True},
+            BBPSFallbackCode.BILL_FETCH_FAILED,
+        ),
+        (
+            {
+                "partner": auth(),
+                "operation": BBPSOperation.PAYMENT,
+                "payment_outcome": ActionOutcome.ACKNOWLEDGED,
+            },
+            BBPSFallbackCode.PAYMENT_INITIATED_STATUS_UNAVAILABLE,
+        ),
+        (
+            {
+                "partner": auth(),
+                "operation": BBPSOperation.PAYMENT,
+                "payment_outcome": ActionOutcome.UNKNOWN,
+            },
+            BBPSFallbackCode.PAYMENT_UNKNOWN,
+        ),
+        (
+            {
+                "partner": auth(),
+                "operation": BBPSOperation.PAYMENT,
+                "payment_outcome": ActionOutcome.FAILED,
+            },
+            BBPSFallbackCode.PARTNER_CONFIRMED_FAILURE,
+        ),
+        (
+            {
+                "partner": auth(),
+                "operation": BBPSOperation.PAYMENT,
+                "manual_payment_chosen": True,
+                "user_proof_supplied": True,
+            },
+            BBPSFallbackCode.MANUAL_FALLBACK,
+        ),
+        (
+            {"partner": auth(caps=ALL | {Cap.REFUND}), "operation": BBPSOperation.REFUND},
+            BBPSFallbackCode.REFUND_COMPLAINT_NOT_AUTHORIZED,
+        ),
+        (
+            {
+                "partner": auth(caps=ALL | {Cap.REFUND}),
+                "operation": BBPSOperation.REFUND,
+                "refund_complaint_separately_authorized": True,
+            },
+            BBPSFallbackCode.REFUND_COMPLAINT_AUTHORIZED,
+        ),
+        (
+            {"partner": auth(), "operation": BBPSOperation.REFUND},
+            BBPSFallbackCode.REFUND_COMPLAINT_NOT_AUTHORIZED,
+        ),
     ],
 )
 def test_fallback_cases(kwargs, code):
@@ -257,8 +319,9 @@ def test_manual_proof_is_labelled_user_provided_never_provider_verified():
 
 
 def test_unknown_payment_requires_reconcile_before_retry():
-    d = decide_bbps_fallback(partner=auth(), operation=BBPSOperation.PAYMENT,
-                             payment_outcome=ActionOutcome.UNKNOWN)
+    d = decide_bbps_fallback(
+        partner=auth(), operation=BBPSOperation.PAYMENT, payment_outcome=ActionOutcome.UNKNOWN
+    )
     assert d.reconcile_before_any_retry and d.schedule_reconciliation
 
 

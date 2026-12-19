@@ -17,31 +17,52 @@ CONTRACTS = Path(__file__).resolve().parents[2] / "neia" / "contracts"
 
 def record(**changes):
     return {
-        "source_id": "s", "origin": "https://shop.test", "frame_id": "M",
-        "captured_at": "2026-01-01T00:00:00Z", "content_kind": "visible_text",
-        "trust": "untrusted", "taint": ["web-content"], **changes,
+        "source_id": "s",
+        "origin": "https://shop.test",
+        "frame_id": "M",
+        "captured_at": "2026-01-01T00:00:00Z",
+        "content_kind": "visible_text",
+        "trust": "untrusted",
+        "taint": ["web-content"],
+        **changes,
     }
 
 
 def wire(**changes):
     return {
-        "raw_content": "a\nb", "compact_ir": "{}", "source_uri": None,
+        "raw_content": "a\nb",
+        "compact_ir": "{}",
+        "source_uri": None,
         "provenance": [record()],
-        "segments": [{"text": "a", "provenance": 0}, {"text": "b", "provenance": 0}], **changes,
+        "segments": [{"text": "a", "provenance": 0}, {"text": "b", "provenance": 0}],
+        **changes,
     }
 
 
 def ir(version="1.1", **changes):
     camel = {
-        "sourceId": "T", "origin": "https://shop.test", "frameId": "M",
-        "capturedAt": "t", "contentKind": "document", "trust": "untrusted",
+        "sourceId": "T",
+        "origin": "https://shop.test",
+        "frameId": "M",
+        "capturedAt": "t",
+        "contentKind": "document",
+        "trust": "untrusted",
         "taint": ["web-content"],
     }
     return {
-        "schemaVersion": f"neia.context-ir/{version}", "documentId": "T", "revision": 1,
-        "page": {}, "capturedAt": "t", "frames": [], "elements": [], "shadowRoots": [],
-        "warnings": [], "reconciliation": "complete", "truncated": False,
-        "provenance": [camel], **changes,
+        "schemaVersion": f"neia.context-ir/{version}",
+        "documentId": "T",
+        "revision": 1,
+        "page": {},
+        "capturedAt": "t",
+        "frames": [],
+        "elements": [],
+        "shadowRoots": [],
+        "warnings": [],
+        "reconciliation": "complete",
+        "truncated": False,
+        "provenance": [camel],
+        **changes,
     }
 
 
@@ -59,7 +80,9 @@ class Validation(unittest.TestCase):
 
     def test_invalid_provenance_rejects_the_snapshot(self):
         bad = [
-            wire(provenance=None), wire(provenance=[]), wire(segments=None),
+            wire(provenance=None),
+            wire(provenance=[]),
+            wire(segments=None),
             wire(segments=["a"]),
             wire(provenance=[record(trust="trusted")]),
             wire(provenance=[record(origin="file:///etc")]),
@@ -86,18 +109,31 @@ class Validation(unittest.TestCase):
         legacy = ir("1.0")
         del legacy["provenance"]
         parse_ir(json.dumps(legacy))
-        for bad in (ir(provenance=None), ir(provenance=[{}]),
-                    ir(provenance=[{**ir()["provenance"][0], "trust": "trusted"}])):
+        for bad in (
+            ir(provenance=None),
+            ir(provenance=[{}]),
+            ir(provenance=[{**ir()["provenance"][0], "trust": "trusted"}]),
+        ):
             with self.assertRaises(ContextIRError):
                 parse_ir(json.dumps(bad))
 
     def test_delta_replaces_provenance(self):
         delta = {
-            "schemaVersion": "neia.context-delta/1.1", "documentId": "T", "baseRevision": 1,
-            "revision": 2, "capturedAt": "t", "page": {}, "upsertedFrames": [],
-            "removedFrames": [], "upsertedElements": [], "removedElements": [],
-            "shadowRoots": None, "warnings": None, "reconciliation": "complete",
-            "truncated": False, "provenance": [],
+            "schemaVersion": "neia.context-delta/1.1",
+            "documentId": "T",
+            "baseRevision": 1,
+            "revision": 2,
+            "capturedAt": "t",
+            "page": {},
+            "upsertedFrames": [],
+            "removedFrames": [],
+            "upsertedElements": [],
+            "removedElements": [],
+            "shadowRoots": None,
+            "warnings": None,
+            "reconciliation": "complete",
+            "truncated": False,
+            "provenance": [],
         }
         self.assertEqual(apply_delta(ir(), json.dumps(delta))["provenance"], [])
         del delta["provenance"]
@@ -135,7 +171,8 @@ class HandOff(unittest.TestCase):
                 calls.append(kwargs)
                 taint = SimpleNamespace(derive=lambda name: name)
                 return SimpleNamespace(
-                    request=Request(), result=SimpleNamespace(outcome=AISLOutcome.ALLOW),
+                    request=Request(),
+                    result=SimpleNamespace(outcome=AISLOutcome.ALLOW),
                     payload=SimpleNamespace(taint=taint),
                 )
 

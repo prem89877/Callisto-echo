@@ -1,4 +1,5 @@
 """Typed port for the absent WORE runtime. NOT INTEGRATED: no implementation here."""
+
 from __future__ import annotations
 
 from typing import Protocol

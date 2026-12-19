@@ -47,27 +47,40 @@ def test_cims_requires_reviewed_allowed_exact_operation_and_browser_route():
         validate_cims_decision(base, origin="https://shop.test", operation="pay")
     with pytest.raises(NEIASecurityError, match="CIMS_ROUTE_NOT_BROWSER"):
         validate_cims_decision(
-            {**base, "route": "api"}, origin="https://shop.test", operation="inspect",
+            {**base, "route": "api"},
+            origin="https://shop.test",
+            operation="inspect",
         )
     with pytest.raises(NEIASecurityError, match="CIMS_ROUTE_NOT_API"):
         validate_cims_decision(
-            base, origin="https://shop.test", operation="inspect", expected_route="api",
+            base,
+            origin="https://shop.test",
+            operation="inspect",
+            expected_route="api",
         )
     with pytest.raises(NEIASecurityError, match="CIMS_MANUAL_REQUIRED"):
         validate_cims_decision(
-            {**base, "route": "unknown"}, origin="https://shop.test", operation="inspect",
+            {**base, "route": "unknown"},
+            origin="https://shop.test",
+            operation="inspect",
         )
     with pytest.raises(NEIASecurityError, match="CIMS_OPERATION_BLOCKED"):
         validate_cims_decision(
-            {**base, "allowed_operations": "inspect"}, origin="https://shop.test", operation="ins",
+            {**base, "allowed_operations": "inspect"},
+            origin="https://shop.test",
+            operation="ins",
         )
     with pytest.raises(NEIASecurityError, match="CIMS_HUMAN_STEP_REQUIRED"):
         validate_cims_decision(
-            {**base, "human_steps": "otp"}, origin="https://shop.test", operation="inspect",
+            {**base, "human_steps": "otp"},
+            origin="https://shop.test",
+            operation="inspect",
         )
     with pytest.raises(NEIASecurityError, match="CIMS_REVIEW_REQUIRED"):
         validate_cims_decision(
-            {**base, "origin": "file://"}, origin="file:///etc/passwd", operation="inspect",
+            {**base, "origin": "file://"},
+            origin="file:///etc/passwd",
+            operation="inspect",
         )
 
 
@@ -109,6 +122,7 @@ def test_redaction_preserves_non_secret_words_and_redacts_secrets():
         "shipping_city": "Pune",
         "opinion": "good",
     }
+
 
 # ---- shared TS/Python parity table -------------------------------------------------------------
 
@@ -156,8 +170,14 @@ def test_cims_decisions_match_the_typescript_implementation(case):
 
 def test_usage_metrics_pincodes_and_bare_numbers_survive_redaction():
     payload = {
-        "tokenCount": 1200, "inputTokens": 5, "outputTokens": 7, "maxTokens": 9,
-        "latencyMs": 40, "pincode": "560001", "ts": 123456, "footprint": "x",
+        "tokenCount": 1200,
+        "inputTokens": 5,
+        "outputTokens": 7,
+        "maxTokens": 9,
+        "latencyMs": 40,
+        "pincode": "560001",
+        "ts": 123456,
+        "footprint": "x",
     }
     assert redact_security_payload(payload) == payload
 
@@ -165,11 +185,32 @@ def test_usage_metrics_pincodes_and_bare_numbers_survive_redaction():
 @pytest.mark.parametrize(
     "key",
     [
-        "password", "newPassword", "otp", "userOtp", "oneTimeCode", "cookie", "Set-Cookie",
-        "authorization", "cvv", "cvc", "upiPin", "atm_pin", "pin", "apiKey", "x-api-key",
-        "authToken", "access_token",
-        "refreshToken", "sessionToken", "csrfToken", "token", "sessionId", "jwt", "cardNumber",
-        "card_number", "privateKey",
+        "password",
+        "newPassword",
+        "otp",
+        "userOtp",
+        "oneTimeCode",
+        "cookie",
+        "Set-Cookie",
+        "authorization",
+        "cvv",
+        "cvc",
+        "upiPin",
+        "atm_pin",
+        "pin",
+        "apiKey",
+        "x-api-key",
+        "authToken",
+        "access_token",
+        "refreshToken",
+        "sessionToken",
+        "csrfToken",
+        "token",
+        "sessionId",
+        "jwt",
+        "cardNumber",
+        "card_number",
+        "privateKey",
     ],
 )
 def test_credentials_are_redacted_by_key(key):

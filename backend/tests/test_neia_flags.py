@@ -16,6 +16,7 @@ from app.neia.wiring import (
     construct_bridge,
     neia_user_session,
 )
+from tests.helpers import allow_permit
 
 UNSAFE = {
     "NEIA_REQUIRE_CAPABILITIES": "0",
@@ -51,7 +52,7 @@ async def _audit(event: dict) -> None:
 
 
 def _handlers() -> NEIAHandlers:
-    return NEIAHandlers(capability=_cims, aasf=_Aasf(), audit=_audit)
+    return NEIAHandlers(capability=_cims, aasf=_Aasf(), audit=_audit, permit=allow_permit)
 
 
 class Flags(unittest.TestCase):
@@ -132,21 +133,33 @@ class WiringRefusesFlags(unittest.TestCase):
         async def run() -> None:
             with self.assertRaises(NEIAUnsafeFlagsError):
                 async with neia_user_session(
-                    user_id=USER, profile_id="main", handlers=_handlers(),
-                    production=True, command=self.command, env=bad_env,
+                    user_id=USER,
+                    profile_id="main",
+                    handlers=_handlers(),
+                    production=True,
+                    command=self.command,
+                    env=bad_env,
                 ):
                     pass
             registry = NEIASessionRegistry()
             with self.assertRaises(NEIAUnsafeFlagsError):
                 await registry.open(
-                    user_id=USER, profile_id="main", handlers=_handlers(),
-                    production=True, command=self.command, env=bad_env,
+                    user_id=USER,
+                    profile_id="main",
+                    handlers=_handlers(),
+                    production=True,
+                    command=self.command,
+                    env=bad_env,
                 )
             self.assertIsNone(registry.get(USER))
             # not locked out: a clean environment can still start
             await registry.open(
-                user_id=USER, profile_id="main", handlers=_handlers(),
-                production=True, command=self.command, env=self.env,
+                user_id=USER,
+                profile_id="main",
+                handlers=_handlers(),
+                production=True,
+                command=self.command,
+                env=self.env,
             )
             await registry.aclose()
 
@@ -156,8 +169,12 @@ class WiringRefusesFlags(unittest.TestCase):
     def test_production_without_flags_works(self) -> None:
         async def run() -> None:
             async with neia_user_session(
-                user_id=USER, profile_id="main", handlers=_handlers(),
-                production=True, command=self.command, env=self.env,
+                user_id=USER,
+                profile_id="main",
+                handlers=_handlers(),
+                production=True,
+                command=self.command,
+                env=self.env,
             ):
                 pass
 

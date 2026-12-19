@@ -81,7 +81,7 @@ Liveness: `GET http://localhost:8000/api/v1/health` (no DB dependency). Readines
 
 ## Production process (without Docker)
 
-Provide production environment variables through the process manager/hosting platform. Set `APP_ENV=production`, `DATABASE_URL`, exact `CORS_ORIGINS`, `FRONTEND_URL`, and the Supabase settings needed by your auth mode. Then:
+Provide production environment variables through the process manager/hosting platform. Set `APP_ENV=production`, `AISL_PROVENANCE_SIGNING_KEY` (at least 32 bytes, required; use `AISL_PROVENANCE_SIGNING_KEY_PREVIOUS` for verify-only key rotation), `RAZORPAY_WEBHOOK_SECRET` (the webhook route answers 503 without it), `DATABASE_URL`, exact `CORS_ORIGINS`, `FRONTEND_URL`, and the Supabase settings needed by your auth mode. Then:
 
 ```bash
 cd backend

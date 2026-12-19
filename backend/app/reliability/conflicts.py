@@ -1,4 +1,5 @@
 """Domain-aware conflict evaluation on top of verification.engine.decide()."""
+
 from __future__ import annotations
 
 import hashlib
@@ -36,8 +37,15 @@ class Claim:
     evidence_quality: str = "strong"
 
     def __post_init__(self) -> None:
-        for name in ("fact_key", "value", "source_id", "source_kind", "fact_owner",
-                     "evidence_ref", "entity_key"):
+        for name in (
+            "fact_key",
+            "value",
+            "source_id",
+            "source_kind",
+            "fact_owner",
+            "evidence_ref",
+            "entity_key",
+        ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name}_required")
@@ -60,8 +68,13 @@ class ConflictDecision:
 
 
 def resolve_domain_claims(
-    domain: Domain, claims: Iterable[Claim], *, now: datetime, expected_entity: str,
-    expected_fact_key: str, expected_fact_owner: str | None = None,
+    domain: Domain,
+    claims: Iterable[Claim],
+    *,
+    now: datetime,
+    expected_entity: str,
+    expected_fact_key: str,
+    expected_fact_owner: str | None = None,
     consequential: bool = False,
 ) -> ConflictDecision:
     if now.tzinfo is None:
@@ -75,7 +88,8 @@ def resolve_domain_claims(
 
     kinds = {kind.value: kind for kind in rule.sources}
     fresh = tuple(
-        c for c in rows
+        c
+        for c in rows
         if c.source_kind in kinds
         and c.entity_key == expected_entity
         and c.fact_key == expected_fact_key
@@ -92,29 +106,54 @@ def resolve_domain_claims(
     if consequential and any(c.evidence_quality == "weak" for c in fresh):
         return done(ConflictStatus.INSUFFICIENT, "weak_evidence_for_consequential_fact", fresh)
 
-    result = decide(rule, [
-        Observation(SourceKind(c.source_kind), c.source_id, c.fact_owner, c.entity_key,
-                    c.value, c.observed_at, c.as_of, c.evidence_ref)
-        for c in fresh
-    ], consequential=consequential)
+    result = decide(
+        rule,
+        [
+            Observation(
+                SourceKind(c.source_kind),
+                c.source_id,
+                c.fact_owner,
+                c.entity_key,
+                c.value,
+                c.observed_at,
+                c.as_of,
+                c.evidence_ref,
+            )
+            for c in fresh
+        ],
+        consequential=consequential,
+    )
     if result.outcome is Outcome.CONFLICT:
         return done(ConflictStatus.CONFLICTING, result.reason, fresh)
     if result.outcome is not Outcome.VERIFIED:
         return done(ConflictStatus.INSUFFICIENT, result.reason, fresh)
     proof = tuple(
-        c for c in fresh
+        c
+        for c in fresh
         if rule.sources[kinds[c.source_kind]].authoritative and c.value == result.status
     )
     return ConflictDecision(
-        ConflictStatus.RESOLVED, result.status, result.reason, fresh, False, domain,
+        ConflictStatus.RESOLVED,
+        result.status,
+        result.reason,
+        fresh,
+        False,
+        domain,
         tuple(sorted({c.source_id for c in proof})),
         len({c.corroboration_group or c.source_id for c in proof}),
     )
 
 
 def build_conflict_record(
-    decision: ConflictDecision, *, conflict_id: str, task_id: str, run_id: str,
-    fact_key: str, entity_key: str, digest_key: bytes, now: datetime,
+    decision: ConflictDecision,
+    *,
+    conflict_id: str,
+    task_id: str,
+    run_id: str,
+    fact_key: str,
+    entity_key: str,
+    digest_key: bytes,
+    now: datetime,
     action_id: str | None = None,
 ) -> dict:
     """Record for the shared audit store. Raw values are replaced by keyed digests."""
@@ -123,17 +162,30 @@ def build_conflict_record(
     ranks = {k.value: r.priority for k, r in RULES[decision.domain].sources.items()}
     resolved = decision.status is ConflictStatus.RESOLVED
     return {
-        "conflict_id": conflict_id, "task_id": task_id, "run_id": run_id,
-        "action_id": action_id, "fact_key": fact_key, "entity_key": entity_key,
-        "claims": [{
-            "source_id": c.source_id, "source_kind": c.source_kind,
-            "value_digest": hmac.new(digest_key, c.value.encode(), hashlib.sha256).hexdigest(),
-            "authority_rank": ranks.get(c.source_kind, len(ranks) + 1),
-            "fact_owner": c.fact_owner, "observed_at": c.observed_at.isoformat(),
-            "as_of": c.as_of.isoformat(), "evidence_ref": c.evidence_ref,
-        } for c in decision.claims],
-        "status": decision.status.value, "decision_reason": decision.reason,
-        "policy_version": None, "resolution_decision": None, "reviewer_id": None,
+        "conflict_id": conflict_id,
+        "task_id": task_id,
+        "run_id": run_id,
+        "action_id": action_id,
+        "fact_key": fact_key,
+        "entity_key": entity_key,
+        "claims": [
+            {
+                "source_id": c.source_id,
+                "source_kind": c.source_kind,
+                "value_digest": hmac.new(digest_key, c.value.encode(), hashlib.sha256).hexdigest(),
+                "authority_rank": ranks.get(c.source_kind, len(ranks) + 1),
+                "fact_owner": c.fact_owner,
+                "observed_at": c.observed_at.isoformat(),
+                "as_of": c.as_of.isoformat(),
+                "evidence_ref": c.evidence_ref,
+            }
+            for c in decision.claims
+        ],
+        "status": decision.status.value,
+        "decision_reason": decision.reason,
+        "policy_version": None,
+        "resolution_decision": None,
+        "reviewer_id": None,
         "verification_status": "verified" if resolved else "pending_manual_review",
         "created_at": now.isoformat(),
     }

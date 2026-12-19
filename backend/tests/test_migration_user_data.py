@@ -36,8 +36,9 @@ PROMPT8_TABLES = {
     "aasf_notification_type_registry",
     "security_audit_events",
 }
-# Service-role only (RLS closes it to signed-in users), so it is not a user-owned table.
-NEIA_TABLES = {"cims_capability_reviews"}
+# Service-role only (RLS closes it to signed-in users; webhook_events is backend-only), so these
+# are not user-owned tables.
+NEIA_TABLES = {"cims_capability_reviews", "webhook_events"}
 
 
 def _tables(path: Path) -> set[str]:

@@ -11,6 +11,10 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.notification_security import AdministrativeAccessEvent
+
 
 @dataclass(frozen=True, slots=True)
 class AdminGrant:
@@ -68,3 +72,82 @@ def validate_admin_grant(
         if grant.approver_user_id == actor_user_id:
             raise AdminAccessDenied("emergency access approver must be a different person")
     return grant
+
+
+async def record_admin_access(
+    session: AsyncSession,
+    *,
+    actor_user_id: UUID,
+    subject_user_id: UUID | None,
+    operation: str,
+    reason: str,
+    result: str,
+    grant: AdminGrant | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Append one access-evidence row (``result`` is ALLOWED or DENIED). Caller commits."""
+    session.add(
+        AdministrativeAccessEvent(
+            actor_user_id=actor_user_id,
+            subject_user_id=subject_user_id,
+            role=grant.role if grant else "unknown",
+            operation=operation[:100],
+            reason=reason[:500],
+            emergency_access=bool(grant and grant.emergency),
+            mfa_verified=bool(grant and grant.mfa_verified),
+            occurred_at=now or datetime.now(UTC),
+            result=result,
+            approval_reference=grant.emergency_approval_reference if grant else None,
+            access_expires_at=grant.expires_at if grant else None,
+        )
+    )
+    await session.flush()
+
+
+async def authorize_admin_operation(
+    session: AsyncSession,
+    provider: AdminPolicyProvider,
+    *,
+    actor_user_id: UUID,
+    operation: str,
+    subject_user_id: UUID | None,
+    authentication_level: str,
+    reason: str,
+    now: datetime | None = None,
+) -> AdminGrant:
+    """Validate the grant and always log the attempt (ALLOWED or DENIED) before returning."""
+    grant = await provider.grant_for(
+        actor_user_id=actor_user_id, operation=operation, subject_user_id=subject_user_id
+    )
+    try:
+        valid = validate_admin_grant(
+            grant,
+            actor_user_id=actor_user_id,
+            operation=operation,
+            subject_user_id=subject_user_id,
+            authentication_level=authentication_level,
+            now=now,
+        )
+    except AdminAccessDenied:
+        await record_admin_access(
+            session,
+            actor_user_id=actor_user_id,
+            subject_user_id=subject_user_id,
+            operation=operation,
+            reason=reason,
+            result="DENIED",
+            grant=grant,
+            now=now,
+        )
+        raise
+    await record_admin_access(
+        session,
+        actor_user_id=actor_user_id,
+        subject_user_id=subject_user_id,
+        operation=operation,
+        reason=reason,
+        result="ALLOWED",
+        grant=valid,
+        now=now,
+    )
+    return valid

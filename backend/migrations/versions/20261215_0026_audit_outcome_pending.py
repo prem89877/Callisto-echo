@@ -48,9 +48,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     if not op.get_context().as_sql:
-        pending = op.get_bind().execute(
-            sa.text("SELECT COUNT(*) FROM audit_logs WHERE outcome = 'pending'")
-        ).scalar()
+        pending = (
+            op.get_bind()
+            .execute(sa.text("SELECT COUNT(*) FROM audit_logs WHERE outcome = 'pending'"))
+            .scalar()
+        )
         if pending:
             raise RuntimeError(
                 "Cannot downgrade 0026: audit_logs has 'pending' rows. "

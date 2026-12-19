@@ -95,9 +95,7 @@ def ground_fields(
     return fields, findings
 
 
-def fill_from_context(
-    name: str, evidence: Sequence[Evidence], now: datetime
-) -> FieldValue | None:
+def fill_from_context(name: str, evidence: Sequence[Evidence], now: datetime) -> FieldValue | None:
     """Use trusted context only when it gives exactly one value."""
     hits = [e for e in evidence if can_prove(e, name, now) and e.fields.get(name)]
     if len({e.fields[name] for e in hits}) != 1:

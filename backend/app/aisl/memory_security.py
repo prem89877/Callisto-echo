@@ -200,6 +200,7 @@ class MemorySecurityGate:
         verify_ownership: AsyncCallback | None,
         verify_provenance: AsyncCallback | None = None,
         expected_version: str | None = None,
+        require_provenance: bool = False,
     ) -> Any:
         result = self.screen(candidate)
         if not result.approved or result.content is None:
@@ -255,6 +256,9 @@ class MemorySecurityGate:
             is True
         ):
             provenance["trust_status"] = "VERIFIED"
+        elif require_provenance:
+            # Production: a write whose provenance cannot be verified is refused, not downgraded.
+            raise MemorySecurityError("provenance_unverified")
         # Replayed writes carry the same key; UMCS must reject or de-duplicate them.
         replay_material = "\x1f".join(
             (

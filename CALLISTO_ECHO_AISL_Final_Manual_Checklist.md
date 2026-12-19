@@ -151,7 +151,7 @@ Still NOT done and cannot be done without the operator or external services
 - Aadhaar legal review and written security-owner sign-off.
 - Status: still PARTIALLY COMPLETE, not production-ready.
 
-- [ ] Round 3: add roles `anon` and `service_role` to the STUBS in `tests/test_rls_postgres.py`.
+- [x] Round 3: add roles `anon` and `service_role` to the STUBS in `tests/test_rls_postgres.py`. (18 Dec 2026: 15 errors on a role-less cluster before, 15 passed after; migration chain up/down/up OK, head `0028`.)
 - [x] Round 3: migration `0017` created for findings 1, 2 and 4 (open-incident guard, UNIQUE chain sequence, marker reset); tested on throwaway PostgreSQL 16. Still to do: operator approval before applying to any real database.
 - [ ] Round 3: decide whether a separate legal-hold flag and an event guard for open incidents are needed.
 - [ ] Round 3: run `tests/test_aisl_postgres_integration.py` on the Supabase test project (or a PostgreSQL with real Supabase roles) after approval.

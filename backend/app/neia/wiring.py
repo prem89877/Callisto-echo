@@ -40,9 +40,11 @@ from app.neia.bridge import (
     CapabilityHandler,
     HandoffHandler,
     NEIABridge,
+    PermitCheck,
 )
 from app.neia.capabilities import CapabilityReviewStore, ReviewedCapabilityHandler
 from app.neia.flags import assert_safe_neia_flags
+from app.neia.permit import NEIAPermitAdapter
 from app.neia.run_ids import is_valid_run_id, new_run_id
 
 _LOG = logging.getLogger(__name__)
@@ -67,6 +69,8 @@ class NEIAHandlers:
     aasf: AASFHandler
     audit: AuditHandler
     handoff: HandoffHandler | None = None
+    # AASF permit for action.execute; None keeps every execute denied (fail closed).
+    permit: PermitCheck | None = None
 
 
 def canonical_user_id(user_id: str | uuid.UUID) -> str:
@@ -93,6 +97,7 @@ def build_db_handlers(
     approval_backend: ApprovalBackend | None = None,
     handoff_handler: HandoffHandler | None = None,
     own_urls: Sequence[str] = (),
+    user_instruction: str | None = None,
 ) -> NEIAHandlers:
     """Handlers for ONE user and ONE run, all bound to the same ``user_id``.
 
@@ -113,6 +118,15 @@ def build_db_handlers(
         approval_backend = DatabaseApprovalBackend(
             session_factory, uuid.UUID(user), signing_key, own_urls=own_urls
         )
+    permit: NEIAPermitAdapter | None = None
+    if user_instruction is not None and user_instruction.strip():
+        # No instruction -> no permit -> every action.execute stays denied (fail closed).
+        permit = NEIAPermitAdapter(
+            user_id=user,
+            run_id=run,
+            original_user_instruction=user_instruction,
+            approval_evidence=_approval_evidence_from(approval_backend, user, run),
+        )
     return NEIAHandlers(
         capability=ReviewedCapabilityHandler(review_store),
         aasf=NEIAApprovalHandler(
@@ -123,7 +137,31 @@ def build_db_handlers(
         ),
         audit=NEIAAuditSink(session_factory, user, run_id=run),
         handoff=handoff_handler,
+        permit=permit,
     )
+
+
+def _approval_evidence_from(backend: ApprovalBackend, user: str, run: str) -> Any:
+    """Approval evidence for the PDP from this user's own approval row; never from the request."""
+
+    async def provider(action: str, target: str, fingerprint: str, step_id: str) -> Any:
+        from app.aasf.contracts import ApprovalEvidence
+
+        row = await backend.find(run, step_id)
+        if row is None or row.get("status") not in ("APPROVED", "CONSUMED"):
+            return None
+        if str(row.get("user_id")) != user:
+            return None
+        return ApprovalEvidence(
+            required=True,
+            approved_by_user_id=user,
+            approved_at_epoch=float(row["issued_at"]),
+            expires_at_epoch=float(row["expires_at"]),
+            parameter_fingerprint=fingerprint,
+            approval_id=str(row.get("id")),
+        )
+
+    return provider
 
 
 def construct_bridge(
@@ -148,6 +186,7 @@ def construct_bridge(
         aasf_handler=handlers.aasf,
         audit_sink=handlers.audit,
         handoff_handler=handlers.handoff,
+        permit_check=handlers.permit,
         command=command,
         env=env,
         timeout=timeout,

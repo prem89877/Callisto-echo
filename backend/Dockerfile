@@ -11,7 +11,7 @@ WORKDIR /app
 
 RUN groupadd --system app && useradd --system --gid app --home-dir /app app
 COPY requirements.txt ./requirements.txt
-RUN python -m pip install --upgrade pip && pip install -r requirements.txt
+RUN python -m pip install --upgrade "pip>=26.2,<27" && pip install -r requirements.txt
 COPY app ./app
 COPY run.py ./run.py
 COPY alembic.ini ./alembic.ini

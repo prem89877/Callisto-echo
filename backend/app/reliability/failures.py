@@ -1,4 +1,5 @@
 """Map real dependency errors to a FailureClass and a recovery behaviour."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -49,10 +50,14 @@ _BEFORE = {
     FailureKind.UNKNOWN: (F.PERMANENT, "manual_review"),
 }
 # Provider refused the request, so no side effect happened even after dispatch.
-_REFUSED = frozenset({
-    FailureKind.RATE_LIMIT, FailureKind.INVALID_REQUEST,
-    FailureKind.AUTHORIZATION, FailureKind.POLICY,
-})
+_REFUSED = frozenset(
+    {
+        FailureKind.RATE_LIMIT,
+        FailureKind.INVALID_REQUEST,
+        FailureKind.AUTHORIZATION,
+        FailureKind.POLICY,
+    }
+)
 
 
 def classify_failure(kind: FailureKind, *, dispatched: bool, side_effect: bool) -> FailurePlan:

@@ -10,6 +10,7 @@ Revises: 0022
 * Backfill: rows that already carried an explicit ``retention_until`` before this revision were
   expiring records, so they are classified TEMPORARY to preserve their existing behaviour.
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -24,9 +25,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     with op.batch_alter_table("memory_records") as batch:
         batch.add_column(
-            sa.Column(
-                "retention_class", sa.String(16), nullable=False, server_default="LONG_TERM"
-            )
+            sa.Column("retention_class", sa.String(16), nullable=False, server_default="LONG_TERM")
         )
         batch.create_check_constraint(
             "ck_memory_records_retention_class_valid",

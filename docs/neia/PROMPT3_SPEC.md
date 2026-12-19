@@ -136,4 +136,4 @@ Python: `backend/app/neia/actions.py` (`NEIAActionPort`, `build_request`, `parse
 - [x] No consequential dispatch without approval; page change after approval cancels it.
 - [x] Dispatch and verification reported separately. [x] No repeat of a dispatched id.
 - [x] Secret fields refused. [x] Closed shadow and OOPIF actions work in Chromium.
-- [ ] CI green on stock Chrome. [ ] Real-site manual checks. [x] TS↔Python local bridge.
+- [x] CI green on stock Chrome. [ ] Real-site manual checks. [x] TS↔Python local bridge. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**

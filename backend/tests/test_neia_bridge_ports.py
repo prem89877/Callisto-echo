@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from app.neia.bridge import NEIABridge
+from tests.helpers import allow_permit
 
 PEER = Path(__file__).resolve().parents[2] / "neia" / "tests" / "fixtures" / "bridge-peer.ts"
 ORIGIN = "https://shop.test"
@@ -26,25 +27,41 @@ for line in sys.stdin:
 """
 
 REQUEST = {
-    "requestId": "r1", "action": "click", "origin": ORIGIN, "risk": "high",
-    "targetFingerprint": "f" * 64, "summary": "Pay",
+    "requestId": "r1",
+    "action": "click",
+    "origin": ORIGIN,
+    "risk": "high",
+    "targetFingerprint": "f" * 64,
+    "summary": "Pay",
 }
 
 
 def capability(**changes):
     return {
-        "providerRef": "p", "origin": ORIGIN, "automation": "allowed",
-        "allowedOperations": ["click"], "restrictedOperations": [],
-        "requiredAuthentication": [], "route": "browser", "humanSteps": [],
-        "limitations": [], "reviewStatus": "reviewed", **changes,
+        "providerRef": "p",
+        "origin": ORIGIN,
+        "automation": "allowed",
+        "allowedOperations": ["click"],
+        "restrictedOperations": [],
+        "requiredAuthentication": [],
+        "route": "browser",
+        "humanSteps": [],
+        "limitations": [],
+        "reviewStatus": "reviewed",
+        **changes,
     }
 
 
 def receipt(**changes):
     return {
-        "decision": "approved", "approvalId": "a", "requestId": "r1", "policyVersion": "1",
-        "targetFingerprint": "f" * 64, "authorizationRef": "ref",
-        "expiresAt": "2099-01-01T00:00:00Z", **changes,
+        "decision": "approved",
+        "approvalId": "a",
+        "requestId": "r1",
+        "policyVersion": "1",
+        "targetFingerprint": "f" * 64,
+        "authorizationRef": "ref",
+        "expiresAt": "2099-01-01T00:00:00Z",
+        **changes,
     }
 
 
@@ -65,7 +82,9 @@ class Aasf:
 
 def ask(method, params, **bridge_options):
     async def run():
-        async with NEIABridge(command=[sys.executable, "-c", FAKE], **bridge_options) as bridge:
+        async with NEIABridge(
+            permit_check=allow_permit, command=[sys.executable, "-c", FAKE], **bridge_options
+        ) as bridge:
             message = {"id": "up-1", "method": method, "params": params}
             return json.loads(await bridge.execute(json.dumps(message)))
 
@@ -111,8 +130,15 @@ class CapabilityRequests(unittest.TestCase):
 
     def test_other_human_steps_still_deny(self):
         for steps in (
-            ["manual_review"], ["other"], ["unknown"], [""], [1], ["otp", "manual_review"],
-            ["OTP"], "otp", None,
+            ["manual_review"],
+            ["other"],
+            ["unknown"],
+            [""],
+            [1],
+            ["otp", "manual_review"],
+            ["OTP"],
+            "otp",
+            None,
         ):
             reply = self.decision(humanSteps=steps)
             self.assertEqual(reply["error"]["code"], "CIMS_HUMAN_STEP_REQUIRED", steps)
@@ -185,7 +211,9 @@ class Audit(unittest.TestCase):
             raise RuntimeError("sink down")
 
         async def run():
-            async with NEIABridge(command=[sys.executable, "-c", FAKE], audit_sink=sink) as bridge:
+            async with NEIABridge(
+                permit_check=allow_permit, command=[sys.executable, "-c", FAKE], audit_sink=sink
+            ) as bridge:
                 event = {"reasonCode": "X", "details": {"password": "hunter2"}}
                 message = {"method": "audit.event", "params": {"event": event}}
                 await bridge.execute(json.dumps(message))
@@ -210,10 +238,16 @@ class Stop(unittest.TestCase):
                     raise
 
             async with NEIABridge(
-                command=[sys.executable, "-c", FAKE], capability_handler=never, timeout=0.5
+                permit_check=allow_permit,
+                command=[sys.executable, "-c", FAKE],
+                capability_handler=never,
+                timeout=0.5,
             ) as bridge:
-                bridge._spawn(bridge._serve("up-9", "capability.request",
-                                            {"origin": ORIGIN, "operation": "click"}))
+                bridge._spawn(
+                    bridge._serve(
+                        "up-9", "capability.request", {"origin": ORIGIN, "operation": "click"}
+                    )
+                )
                 await started.wait()
                 try:
                     await bridge.stop_session()  # the fake child never answers this
@@ -237,12 +271,20 @@ class RealBridgeServer(unittest.TestCase):
 
         async def run():
             command = [
-                shutil.which("node"), "--no-warnings", "--experimental-strip-types", str(PEER),
+                shutil.which("node"),
+                "--no-warnings",
+                "--experimental-strip-types",
+                str(PEER),
             ]
-            async with NEIABridge(command=command, audit_sink=sink, **handlers) as bridge:
+            async with NEIABridge(
+                permit_check=allow_permit, command=command, audit_sink=sink, **handlers
+            ) as bridge:
                 await bridge.start_session("u", "p")
-                outcome = json.loads(await bridge.execute(json.dumps({
-                    "id": "1", "targetId": "T", "kind": "press", "key": "Enter"})))
+                outcome = json.loads(
+                    await bridge.execute(
+                        json.dumps({"id": "1", "targetId": "T", "kind": "press", "key": "Enter"})
+                    )
+                )
                 snapshot = await bridge.capture_and_inspect("T")
                 await bridge.stop_session()
                 return outcome, snapshot
@@ -252,7 +294,8 @@ class RealBridgeServer(unittest.TestCase):
 
     def test_round_trip_and_typescript_wire_passes_python_validation(self):
         outcome, snapshot, events = self.run_peer(
-            capability_handler=returning(capability()), aasf_handler=Aasf())
+            capability_handler=returning(capability()), aasf_handler=Aasf()
+        )
         self.assertTrue(outcome["capability"]["ok"], outcome)
         self.assertEqual(outcome["approval"], {"ok": True, "value": "approved"})
         self.assertEqual(events[0]["reasonCode"], "PEER")

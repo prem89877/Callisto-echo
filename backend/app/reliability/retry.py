@@ -1,4 +1,5 @@
 """Bounded retry eligibility over CIMS RetryState; no dispatch or persistence here."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -26,10 +27,14 @@ class FailureClass(StrEnum):
     PERMANENT = "permanent"
 
 
-RETRYABLE = frozenset({
-    FailureClass.TRANSIENT, FailureClass.RATE_LIMIT,
-    FailureClass.TIMEOUT_BEFORE_DISPATCH, FailureClass.DEPENDENCY_UNAVAILABLE,
-})
+RETRYABLE = frozenset(
+    {
+        FailureClass.TRANSIENT,
+        FailureClass.RATE_LIMIT,
+        FailureClass.TIMEOUT_BEFORE_DISPATCH,
+        FailureClass.DEPENDENCY_UNAVAILABLE,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,8 +54,12 @@ class RetryAssessment:
 
 
 def assess_retry(
-    state: RetryState, failure: FailureClass, *, manual: bool,
-    reconciliation: Reconciliation | None = None, now: datetime | None = None,
+    state: RetryState,
+    failure: FailureClass,
+    *,
+    manual: bool,
+    reconciliation: Reconciliation | None = None,
+    now: datetime | None = None,
     retry_after_seconds: float | None = None,
 ) -> RetryAssessment:
     """Advisory gate. `failure` is the original cause; OUTCOME_UNCERTAIN if unknown.
@@ -80,18 +89,18 @@ def assess_retry(
         if state.status is RetryStatus.UNCERTAIN:
             return result(False, "external_outcome_still_unknown", state, True)
         if state.status is RetryStatus.RETRYABLE_FAILURE:
-            delay = max(NOT_APPLIED_SETTLE_SECONDS,
-                        backoff_seconds(state.retry_count, retry_after_seconds))
+            delay = max(
+                NOT_APPLIED_SETTLE_SECONDS, backoff_seconds(state.retry_count, retry_after_seconds)
+            )
             cause = RECONCILED if failure is FailureClass.OUTCOME_UNCERTAIN else failure.value
-            state = replace(state, last_retry_reason=cause,
-                            retry_not_before=now + timedelta(seconds=delay))
+            state = replace(
+                state, last_retry_reason=cause, retry_not_before=now + timedelta(seconds=delay)
+            )
 
     if state.status not in {RetryStatus.NOT_ATTEMPTED, RetryStatus.RETRYABLE_FAILURE}:
         return result(False, "state_blocks_retry", state)
     reconciled = state.last_retry_reason == RECONCILED
-    if failure not in RETRYABLE and not (
-        reconciled and failure is FailureClass.OUTCOME_UNCERTAIN
-    ):
+    if failure not in RETRYABLE and not (reconciled and failure is FailureClass.OUTCOME_UNCERTAIN):
         return result(False, "non_retryable_failure", state)
     if state.status is RetryStatus.RETRYABLE_FAILURE and not state.can_retry:
         return result(False, "retry_limit_reached", state)

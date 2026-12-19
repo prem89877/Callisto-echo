@@ -1,4 +1,5 @@
 """Prompt 6 5.8 risk decisions (real app.aasf.risk.classify_action)."""
+
 from __future__ import annotations
 
 import pytest
@@ -8,7 +9,9 @@ from app.aasf.risk import classify_action
 from tests.p2_prompt6_support import case_params
 
 pytestmark = pytest.mark.p2_case(
-    suite="risk_decisions", requirement_id="P6-5.8", fixture_version="1",
+    suite="risk_decisions",
+    requirement_id="P6-5.8",
+    fixture_version="1",
     provider_validation="SYNTHETIC",
 )
 ORDER = [RiskLevel.LOW, RiskLevel.MEDIUM, RiskLevel.HIGH, RiskLevel.CRITICAL]

@@ -1,4 +1,5 @@
 """Synthetic contract tests for Prompt 6; no external provider is contacted."""
+
 import json
 from pathlib import Path
 
@@ -25,8 +26,12 @@ from app.reliability.token_policy import (
 
 def test_priority_order_keeps_cost_last():
     assert PRIORITY_ORDER == (
-        "reliability", "correct_task_understanding", "successful_task_completion",
-        "user_safety", "customer_satisfaction", "cost_optimization",
+        "reliability",
+        "correct_task_understanding",
+        "successful_task_completion",
+        "user_safety",
+        "customer_satisfaction",
+        "cost_optimization",
     )
 
 
@@ -90,9 +95,7 @@ def test_bbps_denies_inactive_or_undeclared_partner_capability():
 
 
 def test_bbps_allows_only_explicit_active_capability():
-    auth = PartnerAuthorization(
-        "partner", "auth-ref", frozenset({BBPSCapability.BILL_FETCH}), True
-    )
+    auth = PartnerAuthorization("partner", "auth-ref", frozenset({BBPSCapability.BILL_FETCH}), True)
     require_partner_capability(auth, BBPSCapability.BILL_FETCH)
     with pytest.raises(PermissionError):
         require_partner_capability(auth, BBPSCapability.PAYMENT_INITIATION)
@@ -128,8 +131,10 @@ def test_bbps_payment_shape_validation_does_not_claim_to_verify_aasf():
 
 def test_unknown_or_unreferenced_payment_status_is_not_completion():
     expected = {
-        "expected_partner_reference": "p1", "expected_amount_minor": 1000,
-        "expected_currency": "INR", "expected_bill_reference": "bill-1",
+        "expected_partner_reference": "p1",
+        "expected_amount_minor": 1000,
+        "expected_currency": "INR",
+        "expected_bill_reference": "bill-1",
         "retrieved_from_authorized_partner": True,
     }
     assert not payment_result_is_verified(TransactionStatus("p1", "unknown", None), **expected)
@@ -183,11 +188,18 @@ def test_audit_schema_rejects_unexpected_raw_payload_fields():
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
     event = {
-        "schema_version": "1.0", "event_id": "evt", "task_id": "task",
-        "execution_id": "exec", "owner": {"component": "IARE", "user_reference": "u"},
-        "event_type": "request_received", "occurred_at": "2026-12-16T12:00:00Z",
-        "actor": "user", "source_architecture": "IARE", "outcome": "success",
-        "data_classification": "restricted", "correlation_id": "corr",
+        "schema_version": "1.0",
+        "event_id": "evt",
+        "task_id": "task",
+        "execution_id": "exec",
+        "owner": {"component": "IARE", "user_reference": "u"},
+        "event_type": "request_received",
+        "occurred_at": "2026-12-16T12:00:00Z",
+        "actor": "user",
+        "source_architecture": "IARE",
+        "outcome": "success",
+        "data_classification": "restricted",
+        "correlation_id": "corr",
         "raw_password": "must-never-be-present",
     }
     assert not validator.is_valid(event)
@@ -209,9 +221,10 @@ def test_context_manifest_rejects_overlong_ids_instead_of_truncating_or_aliasing
 
 
 def test_context_manifest_rejects_control_characters():
-    assert build_context_manifest(
-        [{"reference": "owner\nsecret", "kind": "booking"}], max_items=5
-    ) == []
+    assert (
+        build_context_manifest([{"reference": "owner\nsecret", "kind": "booking"}], max_items=5)
+        == []
+    )
 
 
 @pytest.mark.parametrize(
@@ -262,9 +275,14 @@ def test_audit_schema_exposes_typed_task_trace_references():
     schema_path = Path(__file__).parents[1] / "app" / "security" / "audit_event.schema.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     required_refs = {
-        "request_reference", "transcription_reference", "intent_reference",
-        "retrieved_context_references", "conflict_decision_reference",
-        "tool_call_reference", "checkpoint_reference", "retry_reason_code",
+        "request_reference",
+        "transcription_reference",
+        "intent_reference",
+        "retrieved_context_references",
+        "conflict_decision_reference",
+        "tool_call_reference",
+        "checkpoint_reference",
+        "retry_reason_code",
         "completion_result_reference",
     }
     assert required_refs.issubset(schema["properties"])

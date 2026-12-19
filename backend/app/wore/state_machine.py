@@ -16,18 +16,22 @@ from app.reliability.outcomes import ActionOutcome as S
 
 OWNER = "WORE"
 
-TRANSITIONS: Mapping[S, frozenset[S]] = MappingProxyType({
-    S.REQUESTED: frozenset({S.AUTHORIZED, S.FAILED}),
-    S.AUTHORIZED: frozenset({S.DISPATCHED, S.FAILED}),
-    S.DISPATCHED: frozenset({S.ACKNOWLEDGED, S.EXTERNALLY_VERIFIED,
-                             S.PARTIALLY_COMPLETED, S.FAILED, S.UNKNOWN}),
-    S.ACKNOWLEDGED: frozenset({S.EXTERNALLY_VERIFIED, S.PARTIALLY_COMPLETED,
-                               S.FAILED, S.UNKNOWN}),
-    S.PARTIALLY_COMPLETED: frozenset({S.EXTERNALLY_VERIFIED, S.UNKNOWN}),
-    S.UNKNOWN: frozenset({S.EXTERNALLY_VERIFIED, S.PARTIALLY_COMPLETED, S.FAILED}),
-    S.EXTERNALLY_VERIFIED: frozenset(),
-    S.FAILED: frozenset(),
-})
+TRANSITIONS: Mapping[S, frozenset[S]] = MappingProxyType(
+    {
+        S.REQUESTED: frozenset({S.AUTHORIZED, S.FAILED}),
+        S.AUTHORIZED: frozenset({S.DISPATCHED, S.FAILED}),
+        S.DISPATCHED: frozenset(
+            {S.ACKNOWLEDGED, S.EXTERNALLY_VERIFIED, S.PARTIALLY_COMPLETED, S.FAILED, S.UNKNOWN}
+        ),
+        S.ACKNOWLEDGED: frozenset(
+            {S.EXTERNALLY_VERIFIED, S.PARTIALLY_COMPLETED, S.FAILED, S.UNKNOWN}
+        ),
+        S.PARTIALLY_COMPLETED: frozenset({S.EXTERNALLY_VERIFIED, S.UNKNOWN}),
+        S.UNKNOWN: frozenset({S.EXTERNALLY_VERIFIED, S.PARTIALLY_COMPLETED, S.FAILED}),
+        S.EXTERNALLY_VERIFIED: frozenset(),
+        S.FAILED: frozenset(),
+    }
+)
 
 
 class TransitionRejected(ValueError):
@@ -72,5 +76,10 @@ def transition(
     reference = external_reference or current.external_reference
     if target is S.EXTERNALLY_VERIFIED and not (reference or "").strip():
         raise TransitionRejected("external_reference_required")
-    return replace(current, state=target, version=current.version + 1,
-                   authorization_reference=auth, external_reference=reference)
+    return replace(
+        current,
+        state=target,
+        version=current.version + 1,
+        authorization_reference=auth,
+        external_reference=reference,
+    )

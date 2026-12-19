@@ -1,4 +1,5 @@
 """F2, F3 (approval verifier), F5 and F9."""
+
 import asyncio
 from types import SimpleNamespace
 
@@ -31,9 +32,14 @@ def test_unknown_model_falls_back_to_default_window():
     assert get_model_config("nope").context_window_tokens == 32_000
 
 
-@pytest.mark.parametrize(("reference", "valid", "expected"), [
-    ("ap-1", True, True), ("other", True, False), ("ap-1", False, False),
-])
+@pytest.mark.parametrize(
+    ("reference", "valid", "expected"),
+    [
+        ("ap-1", True, True),
+        ("other", True, False),
+        ("ap-1", False, False),
+    ],
+)
 def test_aasf_approval_verifier(monkeypatch, reference, valid, expected):
     """Binding logic of the adapter; ``approval_valid`` itself is covered by AASF tests."""
     seen = {}
@@ -51,9 +57,14 @@ def test_aasf_approval_verifier(monkeypatch, reference, valid, expected):
     fingerprint = aasf_approvals.parameter_fingerprint(
         "bill_payment", "b1", guard.payment_approval_parameters(request)
     )
-    assert asyncio.run(verifier.verify(
-        approval_reference=reference, action_fingerprint=fingerprint, request=request
-    )) is expected
+    assert (
+        asyncio.run(
+            verifier.verify(
+                approval_reference=reference, action_fingerprint=fingerprint, request=request
+            )
+        )
+        is expected
+    )
     assert seen["action"] == "bill_payment" and seen["target"] == "b1"
     assert seen["parameters"]["amount_minor"] == 100
 

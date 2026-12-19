@@ -556,7 +556,9 @@ async def recover_task_context(
     if checkpoint is None:
         status = ContextRecoveryStatus.CONTEXT_ONLY if not notes else ContextRecoveryStatus.DEGRADED
     else:
-        status = ContextRecoveryStatus.RECONSTRUCTED if not notes else ContextRecoveryStatus.DEGRADED  # noqa: E501
+        status = (
+            ContextRecoveryStatus.RECONSTRUCTED if not notes else ContextRecoveryStatus.DEGRADED
+        )  # noqa: E501
     return RecoveryResult(
         status=status,
         user_task_id=task_id,

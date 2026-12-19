@@ -106,18 +106,14 @@ class SwireEngine:
             cached = None
             with contextlib.suppress(Exception):  # a broken cache means a fresh search
                 cached = await self._cache.get(key)
-            if cached and all(
-                self._clock() - c.retrieved_at <= CACHE_TTL for c in cached.claims
-            ):
+            if cached and all(self._clock() - c.retrieved_at <= CACHE_TTL for c in cached.claims):
                 return cached
 
         findings: list[str] = []
         hits: list[SearchHit] = []
         for query in queries:
             try:
-                hits += await asyncio.wait_for(
-                    self._search.search(query, limit=8), self._timeout
-                )
+                hits += await asyncio.wait_for(self._search.search(query, limit=8), self._timeout)
             except Exception:
                 findings.append("search_failed")
         passages: list[Passage] = []

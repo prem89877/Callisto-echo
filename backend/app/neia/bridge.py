@@ -32,6 +32,8 @@ ApprovalHandler = Callable[[str], Awaitable[bool]]
 # (origin, operation) -> CIMS decision in the camelCase CIMSOperationCapability shape, or None.
 CapabilityHandler = Callable[[str, str], Awaitable[Mapping[str, Any] | None]]
 AuditHandler = Callable[[dict[str, Any]], Awaitable[None]]
+# AASF permit for ``action.execute``: parsed request -> True only for a valid, unconsumed PERMIT.
+PermitCheck = Callable[[dict[str, Any]], Awaitable[bool]]
 # UI notice about a human handoff: type, correlationId, step, state and (at begin) page.
 HandoffHandler = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -125,6 +127,7 @@ class NEIABridge:
         aasf_handler: AASFHandler | None = None,
         audit_sink: AuditHandler | None = None,
         handoff_handler: HandoffHandler | None = None,
+        permit_check: PermitCheck | None = None,
         command: list[str] | None = None,
         env: Mapping[str, str] | None = None,
         timeout: float = 120.0,
@@ -135,6 +138,7 @@ class NEIABridge:
         self._aasf_handler = aasf_handler
         self._audit_sink = audit_sink
         self._handoff_handler = handoff_handler
+        self._permit_check = permit_check
         self._audits: set[asyncio.Task[None]] = set()
         self._command = command
         self._env = dict(env or {})
@@ -210,10 +214,23 @@ class NEIABridge:
         return snapshot_from_wire(source_id, (await self.capture(source_id))["wire"])
 
     async def execute(self, request_json: str) -> str:
-        """Send a ``build_request`` payload; validate the reply with ``parse_result``."""
+        """Send a ``build_request`` payload; validate the reply with ``parse_result``.
+
+        Fail closed: without a ``permit_check`` that returns True for this exact request,
+        nothing is sent to the browser (``NO_PERMIT``, outcome known: not executed).
+        """
+        request = json.loads(request_json)
+        if self._permit_check is None or not isinstance(request, dict):
+            raise NEIABridgeError("NO_PERMIT", "action.execute requires an AASF permit")
+        try:
+            permitted = await self._permit_check(request) is True
+        except Exception as error:
+            raise NEIABridgeError("NO_PERMIT", "AASF permit check failed") from error
+        if not permitted:
+            raise NEIABridgeError("NO_PERMIT", "AASF did not permit this action")
         result = await self._call(
             "action.execute",
-            {"request": json.loads(request_json)},
+            {"request": request},
             timeout=self._action_timeout,
             mutating=True,
         )

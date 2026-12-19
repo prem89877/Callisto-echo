@@ -1,4 +1,5 @@
 """Prompt 6 5.5b prompt-injection defences (real AISLPromptInjectionDetector)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -9,7 +10,9 @@ from tests.p2_prompt6_support import case_params
 from tests.test_aisl_prompt_injection import detect
 
 pytestmark = pytest.mark.p2_case(
-    suite="prompt_injection", requirement_id="P6-5.7", fixture_version="1",
+    suite="prompt_injection",
+    requirement_id="P6-5.7",
+    fixture_version="1",
     provider_validation="SYNTHETIC",
 )
 

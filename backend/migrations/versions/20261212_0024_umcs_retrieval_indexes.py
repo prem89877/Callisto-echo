@@ -7,6 +7,7 @@ from 0019: a btree on the raw ``content`` column is deliberately NOT created bec
 be up to 20,000 characters and would exceed PostgreSQL's btree index-row size limit.
 Does NOT modify the existing HNSW index (0018/0022).
 """
+
 from alembic import op
 
 revision = "0024"

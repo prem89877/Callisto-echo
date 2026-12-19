@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from app.api.admin_gate import require_admin_operation
 from app.api.deps import DbSessionDep, SensitiveUserDep, UserDbSessionDep
 from app.db.models.neia_capability_review import CapabilityReviewRow
 from app.db.models.user_data import AuditLog
@@ -36,7 +37,6 @@ from app.neia.review_store import (
     update_review,
 )
 from app.neia.security import NEIASecurityError
-from app.security.admin_access import AdminAccessDenied, validate_admin_grant
 from app.security.audit import record_access
 
 router = APIRouter(prefix="/neia", tags=["neia"])
@@ -79,25 +79,9 @@ class ReviewUpdateBody(_Body):
 
 
 async def _require_admin(request: Request, user: Any) -> None:
-    provider = getattr(request.app.state, "aasf_admin_policy_provider", None)
-    if provider is None:
-        raise HTTPException(503, detail={"code": "trusted_admin_policy_unavailable"})
-    try:
-        grant = await provider.grant_for(
-            actor_user_id=user.id, operation=ADMIN_OPERATION, subject_user_id=None
-        )
-    except Exception:
-        raise HTTPException(503, detail={"code": "trusted_admin_policy_unavailable"}) from None
-    try:
-        validate_admin_grant(
-            grant,
-            actor_user_id=user.id,
-            operation=ADMIN_OPERATION,
-            subject_user_id=None,
-            authentication_level=user.authentication_level,
-        )
-    except AdminAccessDenied:
-        raise HTTPException(403, detail={"code": "neia_review_admin_required"}) from None
+    await require_admin_operation(
+        request, user, ADMIN_OPERATION, denied_code="neia_review_admin_required"
+    )
 
 
 def _view(row: CapabilityReviewRow) -> dict[str, Any]:
@@ -199,9 +183,7 @@ async def expire(
     review_id: uuid.UUID, request: Request, user: SensitiveUserDep, session: DbSessionDep
 ) -> dict[str, Any]:
     await _require_admin(request, user)
-    return await _run(
-        request, user, "expire", review_id, lambda: expire_review(session, review_id)
-    )
+    return await _run(request, user, "expire", review_id, lambda: expire_review(session, review_id))
 
 
 @router.post("/capability-reviews-expire-stale")

@@ -21,6 +21,7 @@ def test_docs_default_by_environment() -> None:
     prod = Settings(
         _env_file=None,
         app_env="production",
+        aisl_provenance_signing_key="p" * 40,
         database_url="postgresql+asyncpg://user:pass@db.example:5432/app?ssl=require",
         frontend_url="https://app.example.com",
         cors_origins=["https://app.example.com"],
@@ -33,6 +34,7 @@ def test_docs_can_be_explicitly_enabled_in_production() -> None:
     settings = Settings(
         _env_file=None,
         app_env="production",
+        aisl_provenance_signing_key="p" * 40,
         api_docs_enabled=True,
         database_url="postgresql+asyncpg://user:pass@db.example:5432/app?ssl=require",
         frontend_url="https://app.example.com",

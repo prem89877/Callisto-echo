@@ -11,6 +11,7 @@ Invariants carried by every ``BBPSFallbackDecision``:
 * a refund is never claimed; user-supplied proof is labelled ``USER_PROVIDED`` and is never
   provider-verified.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -103,9 +104,7 @@ def decide_bbps_fallback(
     """Deterministic fallback decision; never raises for a well-typed call."""
     proof = user_proof_supplied
     if partner is None:
-        return _decision(
-            BBPSFallbackCode.NO_PARTNER_CONFIGURED, official=True, proof=proof
-        )
+        return _decision(BBPSFallbackCode.NO_PARTNER_CONFIGURED, official=True, proof=proof)
     if not partner.active:
         return _decision(BBPSFallbackCode.PARTNER_INACTIVE, official=True, proof=proof)
     needed = _REQUIRED_CAPABILITY[operation]
@@ -134,9 +133,7 @@ def decide_bbps_fallback(
         if payment_outcome is ActionOutcome.FAILED:
             return _decision(BBPSFallbackCode.PARTNER_CONFIRMED_FAILURE, official=True)
         if payment_outcome in (ActionOutcome.DISPATCHED, ActionOutcome.ACKNOWLEDGED):
-            return _decision(
-                BBPSFallbackCode.PAYMENT_INITIATED_STATUS_UNAVAILABLE, reconcile=True
-            )
+            return _decision(BBPSFallbackCode.PAYMENT_INITIATED_STATUS_UNAVAILABLE, reconcile=True)
         if payment_outcome in (ActionOutcome.REQUESTED, ActionOutcome.AUTHORIZED):
             return _decision(BBPSFallbackCode.NO_FALLBACK_NEEDED)  # nothing dispatched yet
         if payment_outcome is not None:

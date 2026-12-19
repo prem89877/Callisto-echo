@@ -160,7 +160,6 @@ class CapabilityHandler(unittest.IsolatedAsyncioTestCase):
         decision["allowedOperations"].append("type")
         self.assertEqual(RECORD.allowed_operations, ("click", "navigate"))
 
-
     async def test_review_younger_than_90_days_is_accepted(self):
         record = replace(RECORD, reviewed_at=NOW - timedelta(days=89, hours=23))
         self.assertIsNotNone(await self.ask(Store([record])))

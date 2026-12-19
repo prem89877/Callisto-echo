@@ -3,6 +3,7 @@
 This module selects a processing profile and compact context references only. It
 never grants authorization or decides whether an external action is safe.
 """
+
 from __future__ import annotations
 
 import unicodedata
@@ -63,32 +64,56 @@ IMMUTABLE_CONTROL_FLAGS = (
 
 _PROFILES = {
     TaskComplexity.SIMPLE: ProcessingProfile(
-        ProcessingDepth.DETERMINISTIC, False, False, True, 0,
+        ProcessingDepth.DETERMINISTIC,
+        False,
+        False,
+        True,
+        0,
         "Use deterministic lookup or computation; no model call unless required.",
         TaskComplexity.SIMPLE,
     ),
     TaskComplexity.CONTEXTUAL: ProcessingProfile(
-        ProcessingDepth.STANDARD, True, False, True, 8,
+        ProcessingDepth.STANDARD,
+        True,
+        False,
+        True,
+        8,
         "Retrieve only task-relevant context and preserve voice source when applicable.",
         TaskComplexity.CONTEXTUAL,
     ),
     TaskComplexity.MULTI_STEP: ProcessingProfile(
-        ProcessingDepth.REASONED, True, True, True, 12,
+        ProcessingDepth.REASONED,
+        True,
+        True,
+        True,
+        12,
         "Decompose the task and verify material facts and execution outcomes.",
         TaskComplexity.MULTI_STEP,
     ),
     TaskComplexity.HIGH_IMPACT: ProcessingProfile(
-        ProcessingDepth.REASONED_AND_VERIFIED, True, True, True, 16,
+        ProcessingDepth.REASONED_AND_VERIFIED,
+        True,
+        True,
+        True,
+        16,
         "Use strongest suitable reasoning, authoritative evidence, and existing AASF approval.",
         TaskComplexity.HIGH_IMPACT,
     ),
     TaskComplexity.AMBIGUOUS: ProcessingProfile(
-        ProcessingDepth.REASONED_AND_VERIFIED, True, True, True, 8,
+        ProcessingDepth.REASONED_AND_VERIFIED,
+        True,
+        True,
+        True,
+        8,
         "Resolve ambiguity with a targeted clarification; do not infer missing values.",
         TaskComplexity.AMBIGUOUS,
     ),
     TaskComplexity.CONFLICTING_EVIDENCE: ProcessingProfile(
-        ProcessingDepth.REASONED_AND_VERIFIED, True, True, True, 16,
+        ProcessingDepth.REASONED_AND_VERIFIED,
+        True,
+        True,
+        True,
+        16,
         "Retain competing evidence and resolve or report CONFLICT; never average it away.",
         TaskComplexity.CONFLICTING_EVIDENCE,
     ),
@@ -243,6 +268,7 @@ def to_model_requirements(
 
 
 # ---------------------------------------------------------------- deterministic helpers
+
 
 @dataclass(frozen=True, slots=True)
 class EvidenceExcerpt:

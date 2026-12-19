@@ -262,7 +262,7 @@ Status: `[ ]` not run, `[x]` pass with evidence, `[!]` fail, `[N/A]` na (reason 
 
 ### NEIA Prompt 3/5 — Actions, verification, recovery (manual checks) [CALLISTO_ECHO_Manual_Steps_Checklist.md]
 
-- [ ] **F-126** GitHub CI green confirm karo; `npm run test:neia` log mein `skipped 0` dekho (stock Chrome). (Termux 18 Dec 2026: `npm run test:neia` 208 pass, 0 fail, skipped 0; GitHub CI confirm baaki, so unticked.) _(src: CALLISTO_ECHO_Manual_Steps_Checklist.md:527)_
+- [ ] **F-126** GitHub CI green confirm karo; `npm run test:neia` log mein `skipped 0` dekho (stock Chrome). (Termux 18 Dec 2026: `npm run test:neia` 208 pass, 0 fail, skipped 0; GitHub CI confirm baaki, so unticked.) **Progress 2026-12-19:** main 6badee2 CI run 50449105773 success (frontend `NEIA tests` step success, Chrome step ran) and NEIA browser tests run 50449105824 success (workflow fails on any `# SKIP`); raw CI log ka `skipped 0` abhi dekha nahi, isliye unticked (see R-023). _(src: CALLISTO_ECHO_Manual_Steps_Checklist.md:527)_
 - [x] **F-127** CI mein `ruff`, `mypy`, `pytest` (`tests/test_neia_actions.py`) pass confirm karo. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]** _(src: CALLISTO_ECHO_Manual_Steps_Checklist.md:528)_
 - [ ] **F-128** Desktop (headed Chrome) par test site par click / fill / select / dialog / tab verify karo. _(src: CALLISTO_ECHO_Manual_Steps_Checklist.md:529)_
 - [x] **F-129** Password / OTP / card field mein typing refuse ho. (Unit level: field detection pass, Evidence note 16; NEIA browser workflow CI mein 23e8a45 par green.) _(src: CALLISTO_ECHO_Manual_Steps_Checklist.md:532)_

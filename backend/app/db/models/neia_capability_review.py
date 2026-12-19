@@ -28,9 +28,7 @@ class CapabilityReviewRow(Base):
             "automation IN ('allowed', 'manual_only', 'prohibited', 'restricted', 'unknown')",
             name="automation_valid",
         ),
-        CheckConstraint(
-            "route IN ('api', 'browser', 'manual', 'unsupported')", name="route_valid"
-        ),
+        CheckConstraint("route IN ('api', 'browser', 'manual', 'unsupported')", name="route_valid"),
         # A reviewed record always says who reviewed it and when. Never automatic.
         CheckConstraint(
             "review_status <> 'reviewed' OR (reviewed_at IS NOT NULL AND reviewed_by IS NOT NULL)",

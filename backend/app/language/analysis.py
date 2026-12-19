@@ -151,8 +151,11 @@ def detect_ambiguities(
             if set(ref) & set("O0I1"):
                 add(AmbiguityKind.BOOKING_REFERENCE, "confusable_characters", ref)
         if words & SOUND_ALIKE:
-            add(AmbiguityKind.SIMILAR_SOUNDING, "sound_alike_number",
-                " ".join(sorted(words & SOUND_ALIKE)))
+            add(
+                AmbiguityKind.SIMILAR_SOUNDING,
+                "sound_alike_number",
+                " ".join(sorted(words & SOUND_ALIKE)),
+            )
         confidence = utterance.stt_confidence
         if confidence is None or confidence < MIN_STT_CONFIDENCE:
             add(AmbiguityKind.VOICE_RECOGNITION, "low_confidence", str(confidence), True)
@@ -181,8 +184,10 @@ def resolves(ambiguity: Ambiguity, answer: str) -> bool:
     if kind in (AmbiguityKind.NEGATION, AmbiguityKind.CANCELLATION_INTENT):
         return bool(action_groups(answer)) and not words & NEGATIONS and "?" not in answer
     if kind is AmbiguityKind.DATE:
-        return bool(_DATE.search(answer) or re.search(r"\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,}",
-                                                      answer.casefold()))
+        return bool(
+            _DATE.search(answer)
+            or re.search(r"\b\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,}", answer.casefold())
+        )
     if kind is AmbiguityKind.TIME:
         return bool(words & DAY_PARTS or re.search(r"\b(1[3-9]|2[0-3]):\d{2}\b", answer))
     if kind in (AmbiguityKind.AMOUNT, AmbiguityKind.SIMILAR_SOUNDING):

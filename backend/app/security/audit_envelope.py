@@ -19,6 +19,7 @@ itself, including RFC 3339 ``date-time`` parsing.
 
 Errors never contain a raw value. They contain fixed codes and fixed schema field names.
 """
+
 from __future__ import annotations
 
 import json
@@ -126,9 +127,9 @@ def _load_schema() -> dict[str, Any]:
 
 _SCHEMA: Final = _load_schema()
 EVENT_TYPES: Final = tuple(_SCHEMA["properties"]["event_type"]["enum"])
-_OPTIONAL_FIELDS: Final = frozenset(_SCHEMA["properties"]) - frozenset(_SCHEMA["required"]) - {
-    "schema_version"
-}
+_OPTIONAL_FIELDS: Final = (
+    frozenset(_SCHEMA["properties"]) - frozenset(_SCHEMA["required"]) - {"schema_version"}
+)
 
 # ------------------------------------------------------------------ date-time parsing
 
@@ -148,7 +149,7 @@ def parse_rfc3339(value: object) -> datetime | None:
         if digits is None:
             return None
         frac = digits.group(0)[:6].ljust(6, "0")
-        text = f"{head}.{frac}{rest[len(digits.group(0)):]}"
+        text = f"{head}.{frac}{rest[len(digits.group(0)) :]}"
     try:
         parsed = datetime.fromisoformat(text)
     except ValueError:
@@ -157,6 +158,7 @@ def parse_rfc3339(value: object) -> datetime | None:
 
 
 # ------------------------------------------------------------------ validation
+
 
 def _type_ok(expected: str, value: object) -> bool:
     if expected == "null":
@@ -233,14 +235,17 @@ def validate_envelope(envelope: Mapping[str, Any]) -> list[str]:
     errors: list[str] = []
     _check(_SCHEMA, dict(envelope), "$", errors)
     retention = envelope.get("retention_until")
-    if retention is not None and parse_rfc3339(retention) is None and not any(
-        e.startswith("$.retention_until") for e in errors
+    if (
+        retention is not None
+        and parse_rfc3339(retention) is None
+        and not any(e.startswith("$.retention_until") for e in errors)
     ):
         errors.append("$.retention_until:date-time")
     return errors
 
 
 # ------------------------------------------------------------------ producer
+
 
 def _string_leaves(value: object) -> list[str]:
     if isinstance(value, str):
@@ -453,6 +458,7 @@ def envelope_from_row(row: Any) -> AuditEnvelope | None:
 
 # ------------------------------------------------------------------ read path
 
+
 async def list_task_events(
     session: AsyncSession,
     user_id: uuid.UUID,
@@ -493,6 +499,7 @@ async def list_task_events(
 
 
 # ------------------------------------------------------------------ sequence-race retry
+
 
 def is_sequence_conflict(error: BaseException) -> bool:
     """True for the unique-violation raised by ``uq_security_audit_user_sequence``."""

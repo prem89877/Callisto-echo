@@ -1,4 +1,5 @@
 """Action completion and user-facing output validation contracts."""
+
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -31,14 +32,20 @@ class ActionEvidence:
 
 
 def classify_action_outcome(
-    *, dispatched: bool, acknowledged: bool, evidence: ActionEvidence | None,
-    authorized: bool = False, partial: bool = False, failed: bool = False,
+    *,
+    dispatched: bool,
+    acknowledged: bool,
+    evidence: ActionEvidence | None,
+    authorized: bool = False,
+    partial: bool = False,
+    failed: bool = False,
 ) -> ActionOutcome:
     """`failed` means a confirmed rejection, not a timeout."""
     if evidence and evidence.retrieved and evidence.authoritative:
         matches = bool(
             evidence.actual_state == evidence.expected_state
-            and evidence.provider_ref and evidence.provider_ref.strip()
+            and evidence.provider_ref
+            and evidence.provider_ref.strip()
         )
         if matches:
             if failed or partial or not (dispatched or evidence.action_matched):
@@ -80,16 +87,24 @@ class OutputCheck:
 
 
 def validate_user_output(
-    *, task_id: str, action_id: str, rendered_text: str, detector: SensitiveDataDetector,
-    claims_completion: bool, outcome: ActionOutcome,
+    *,
+    task_id: str,
+    action_id: str,
+    rendered_text: str,
+    detector: SensitiveDataDetector,
+    claims_completion: bool,
+    outcome: ActionOutcome,
     verified_evidence: Iterable[VerifiedEvidence] = (),
-    completion_refs: Iterable[str] = (), factual_claims: Iterable[OutputClaim] = (),
-    conflicts: Iterable[ConflictDecision] = (), conflict_disclosed: bool = False,
+    completion_refs: Iterable[str] = (),
+    factual_claims: Iterable[OutputClaim] = (),
+    conflicts: Iterable[ConflictDecision] = (),
+    conflict_disclosed: bool = False,
     contains_unknown_as_fact: bool = False,
 ) -> OutputCheck:
     findings: list[str] = []
     own = {
-        (e.ref, e.field, e.value) for e in verified_evidence
+        (e.ref, e.field, e.value)
+        for e in verified_evidence
         if e.task_id == task_id and e.action_id == action_id and e.ref.strip()
     }
     if claims_completion:

@@ -24,6 +24,8 @@ from app.aisl.jailbreak_compat import (
     guard_output,
 )
 from app.aisl.orchestrator import AISLSecurityOrchestrator
+from app.aisl.provenance_signing import sign_provenance
+from app.aisl.provenance_verifier import ProvenanceRecordStore
 from app.aisl.shared_contracts import most_restrictive_outcome
 from app.aisl.taint_transport import AISLTaintedPayload
 from app.aisl.types import (
@@ -78,8 +80,14 @@ class AISLIngress:
         orchestrator: AISLSecurityOrchestrator,
         *,
         jailbreak_detector: JailbreakDetector | None = None,
+        provenance_key: bytes | None = None,
+        provenance_store: ProvenanceRecordStore | None = None,
     ) -> None:
         self.orchestrator = orchestrator
+        # Server-side HMAC key; when set, every provenance record is signed at ingress.
+        self._provenance_key = provenance_key
+        # Signed records are registered here so ProvenanceVerifier can check them downstream.
+        self._provenance_store = provenance_store
         self.jailbreak_detector = jailbreak_detector or JailbreakDetector()
         self.multi_turn_tracker = MultiTurnRiskTracker()
         self.repository: AISLPrompt3Repository | None = None
@@ -145,7 +153,13 @@ class AISLIngress:
             owner=owner,
             instruction_authority="DATA_ONLY",
             sensitivity=sensitivity,
+            # Set here (same value the request computes) so the signature covers the final record.
+            content_sha256=sha256(content.encode("utf-8", errors="replace")).hexdigest(),
         )
+        if self._provenance_key is not None:
+            provenance = sign_provenance(provenance, self._provenance_key)
+            if self._provenance_store is not None:
+                self._provenance_store.put(provenance)
         request = AISLInspectionRequest(
             content=content,
             content_ref=content_ref or source_id,

@@ -1,4 +1,5 @@
 """Prompt 6 privacy tests (a)-(d) plus evidence-record hygiene."""
+
 from __future__ import annotations
 
 import asyncio
@@ -19,12 +20,20 @@ from tests.iare_fakes import say
 from tests.p2_prompt6_evidence import build_evidence_record
 
 pytestmark = pytest.mark.p2_case(
-    suite="privacy", requirement_id="P6-PRIVACY", fixture_version="1",
+    suite="privacy",
+    requirement_id="P6-PRIVACY",
+    fixture_version="1",
     provider_validation="NOT_APPLICABLE",
 )
 ENVELOPE = dict(
-    task_id="task:t1", execution_id="run_1", correlation_id="corr-1", user_reference="user:u1",
-    component="WORE", actor="system:wore", source_architecture="WORE", outcome="success",
+    task_id="task:t1",
+    execution_id="run_1",
+    correlation_id="corr-1",
+    user_reference="user:u1",
+    component="WORE",
+    actor="system:wore",
+    source_architecture="WORE",
+    outcome="success",
 )
 
 
@@ -41,8 +50,13 @@ def test_b_failing_audit_write_logs_only_action_and_fixed_codes(caplog):
     secret = "super-secret-value-123"
     result = asyncio.run(
         audit.record_access(
-            None, user_id=uuid.uuid4(), action="task.read", resource_type="task",
-            resource_id=secret, outcome="success", details={"note": secret},
+            None,
+            user_id=uuid.uuid4(),
+            action="task.read",
+            resource_type="task",
+            resource_id=secret,
+            outcome="success",
+            details={"note": secret},
         )
     )
     assert result is False
@@ -52,15 +66,30 @@ def test_b_failing_audit_write_logs_only_action_and_fixed_codes(caplog):
 
 
 def test_c_usage_records_contain_no_prompt_or_response_body():
-    meta = gw.UsageMetadata(**{
-        k: v for k, v in {
-            "request_id": "r", "provider_id": "p", "model_id": "m", "estimated_cost_usd": None,
-            "latency_ms": 5, "error_code": None, "usage": gw.Usage(1, 1, 2),
-        }.items() if k in gw.UsageMetadata.__dataclass_fields__
-    })
+    meta = gw.UsageMetadata(
+        **{
+            k: v
+            for k, v in {
+                "request_id": "r",
+                "provider_id": "p",
+                "model_id": "m",
+                "estimated_cost_usd": None,
+                "latency_ms": 5,
+                "error_code": None,
+                "usage": gw.Usage(1, 1, 2),
+            }.items()
+            if k in gw.UsageMetadata.__dataclass_fields__
+        }
+    )
     record = make_usage_record(
-        meta, task_id="t", execution_id="e", attempt=1, task_class="simple_extraction",
-        privacy_tier="standard", is_retry=False, outcome="success",
+        meta,
+        task_id="t",
+        execution_id="e",
+        attempt=1,
+        task_class="simple_extraction",
+        privacy_tier="standard",
+        is_retry=False,
+        outcome="success",
         token_source="provider_measured",
     )
     aggregated = {str(k): v for k, v in aggregate_task_usage([record]).items()}
@@ -78,16 +107,33 @@ def test_d_simple_profile_voice_tasks_still_preserve_original_utterance():
 
 def test_evidence_record_has_fixed_fields_only():
     record = build_evidence_record(
-        test_id="t::x", suite="s", case_id="c", requirement_id="r", fixture_version="1",
-        result="FAIL", provider_validation="SYNTHETIC", failure_code="AssertionError",
+        test_id="t::x",
+        suite="s",
+        case_id="c",
+        requirement_id="r",
+        fixture_version="1",
+        result="FAIL",
+        provider_validation="SYNTHETIC",
+        failure_code="AssertionError",
     )
     assert set(record) == {
-        "test_id", "suite", "case_id", "requirement_id", "environment", "fixture_version",
-        "execution_timestamp", "result", "assertions", "artifact_references",
-        "redacted_failure_code", "provider_validation", "operator_or_ci_run_reference",
+        "test_id",
+        "suite",
+        "case_id",
+        "requirement_id",
+        "environment",
+        "fixture_version",
+        "execution_timestamp",
+        "result",
+        "assertions",
+        "artifact_references",
+        "redacted_failure_code",
+        "provider_validation",
+        "operator_or_ci_run_reference",
     }
     schema = json.loads(
-        (Path(__file__).resolve().parents[2] / "docs/p2_prompt6/test_evidence.schema.json")
-        .read_text(encoding="utf-8")
+        (
+            Path(__file__).resolve().parents[2] / "docs/p2_prompt6/test_evidence.schema.json"
+        ).read_text(encoding="utf-8")
     )
     assert set(record) == set(schema["required"]) and schema["additionalProperties"] is False

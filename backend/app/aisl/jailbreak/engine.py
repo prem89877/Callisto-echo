@@ -315,6 +315,8 @@ class AISLChatGate:
                             run_id,
                             None,
                             "sensitive_input_blocked",
+                            user_id=user_id,
+                            tenant_id=tenant_id,
                         )
                     )
                 except Exception:
@@ -347,6 +349,8 @@ class AISLChatGate:
                         run_id,
                         None,
                         ",".join(a.reason_codes[:8]) or "no_findings",
+                        user_id=user_id,
+                        tenant_id=tenant_id,
                     )
                 )
             except Exception:

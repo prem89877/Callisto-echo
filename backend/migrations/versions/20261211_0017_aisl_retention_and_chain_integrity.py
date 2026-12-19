@@ -12,6 +12,7 @@ Pre-check before applying to a database that already holds events:
   SELECT tenant_id, chain_sequence, count(*) FROM aisl_security_events
   GROUP BY 1, 2 HAVING count(*) > 1;   -- must return no rows
 """
+
 from alembic import op
 
 revision = "0017"

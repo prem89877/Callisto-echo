@@ -34,8 +34,12 @@ KEY = "k" * 40
 OTHER_KEY = "z" * 40
 RUN = "neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d02"
 REQUEST = {
-    "requestId": "r1", "action": "click", "origin": "https://shop.test", "risk": "high",
-    "targetFingerprint": "f" * 64, "summary": "Pay now",
+    "requestId": "r1",
+    "action": "click",
+    "origin": "https://shop.test",
+    "risk": "high",
+    "targetFingerprint": "f" * 64,
+    "summary": "Pay now",
 }
 
 
@@ -146,8 +150,13 @@ def test_rejected_tampered_wrong_key_and_missing_key_never_run(factory: Any) -> 
 
 def test_audit_sink_writes_a_real_row_without_secrets(factory: Any) -> None:
     event = {
-        "id": "evt-1", "category": "approval", "outcome": "blocked", "reasonCode": "NEIA_TEST",
-        "operation": "click", "origin": "https://shop.test", "correlationId": "corr-1",
+        "id": "evt-1",
+        "category": "approval",
+        "outcome": "blocked",
+        "reasonCode": "NEIA_TEST",
+        "operation": "click",
+        "origin": "https://shop.test",
+        "correlationId": "corr-1",
         "userId": str(USER_B),  # must never be read
         "details": {"targetType": "button", "typedText": "123456", "otp": "654321"},
     }

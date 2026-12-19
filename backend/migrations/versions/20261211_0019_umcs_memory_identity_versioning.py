@@ -3,6 +3,7 @@
 Revision ID: 0019
 Revises: 0018
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -88,9 +89,7 @@ def upgrade() -> None:
     with op.batch_alter_table("umcs_memory_conflicts") as batch:
         batch.add_column(sa.Column("source_ref", sa.String(256), nullable=True))
         batch.add_column(
-            sa.Column(
-                "origin_type", sa.String(40), nullable=False, server_default="conversation"
-            )
+            sa.Column("origin_type", sa.String(40), nullable=False, server_default="conversation")
         )
         batch.add_column(sa.Column("information_freshness", sa.String(80), nullable=True))
         batch.add_column(
@@ -175,7 +174,9 @@ def upgrade() -> None:
             )
             """
         )
-        op.execute("ALTER TABLE memory_records ALTER COLUMN memory_id SET DEFAULT public.umcs_uuidv7()")
+        op.execute(
+            "ALTER TABLE memory_records ALTER COLUMN memory_id SET DEFAULT public.umcs_uuidv7()"
+        )
         # Preserve a baseline immutable snapshot for non-tombstoned memories created before Prompt 2.
         op.execute(
             """

@@ -99,7 +99,9 @@ class IAREEngine:
             await self._transcripts.append(trace)  # preserved before any interpretation
         except Exception:
             return await self._save(
-                self._new(owner, conversation_ref, trace), TaskStatus.UNAVAILABLE, "unavailable",
+                self._new(owner, conversation_ref, trace),
+                TaskStatus.UNAVAILABLE,
+                "unavailable",
                 "transcript_store_unavailable",
             )
         previous = await self._tasks.latest_open(
@@ -124,15 +126,20 @@ class IAREEngine:
             )
 
         decision = await consult(
-            self._aisl, content=utterance.transcript, source_id=utterance.utterance_id,
-            source_kind="user", owner=owner,
+            self._aisl,
+            content=utterance.transcript,
+            source_id=utterance.utterance_id,
+            source_kind="user",
+            owner=owner,
         )
         if decision.gate is Gate.UNAVAILABLE:
-            return await self._save(task, TaskStatus.UNAVAILABLE, "unavailable",
-                                    decision.reason_code)
+            return await self._save(
+                task, TaskStatus.UNAVAILABLE, "unavailable", decision.reason_code
+            )
         if decision.gate is Gate.BLOCK:
-            await self._log("IARE_USER_INPUT_BLOCKED", task, utterance.utterance_id,
-                            decision.categories)
+            await self._log(
+                "IARE_USER_INPUT_BLOCKED", task, utterance.utterance_id, decision.categories
+            )
             return await self._save(task, TaskStatus.REJECTED, "rejected", "aisl_blocked")
 
         task = await self._admit(task, external, browser)
@@ -144,23 +151,22 @@ class IAREEngine:
         pending: tuple[Ambiguity, ...] = tuple(
             dict.fromkeys((*carried, *(a for a in trace.ambiguities if a.blocking)))
         )
-        restated = follow_up and any(
-            a.kind.value in RESTATE for a in task.pending
-        )
+        restated = follow_up and any(a.kind.value in RESTATE for a in task.pending)
         command = f"{task.command}\n{answer}" if follow_up and not restated else answer
         task = replace(task, command=command, pending=pending)
         if pending or decision.gate is Gate.CLARIFY:
             what = ", ".join(dict.fromkeys(a.kind.value.replace("_", " ") for a in pending))
             return await self._save(
-                task, TaskStatus.NEEDS_CLARIFICATION, "clarify", "ambiguous_input",
+                task,
+                TaskStatus.NEEDS_CLARIFICATION,
+                "clarify",
+                "ambiguous_input",
                 what=what or "request",
             )
         if follow_up:
             trace = replace(trace, clarification=ClarificationStatus.RESOLVED)
             task = replace(task, traces=(*task.traces[:-1], trace))
-        return await self._plan(
-            task, force_confirmation=decision.gate is Gate.PROCEED_CONFIRM
-        )
+        return await self._plan(task, force_confirmation=decision.gate is Gate.PROCEED_CONFIRM)
 
     async def receive_suggestion(self, intent: AcceptedIntent) -> PreparedTask:
         """Acceptance is an instruction to prepare the task, not an authorization."""
@@ -173,9 +179,15 @@ class IAREEngine:
         # words the user said. They must be re-derived from the user's trusted context.
         command = f"Prepare accepted suggestion: {intent.action} ({intent.flow})"
         task = PreparedTask(
-            str(uuid7()), intent.owner_user_id, intent.conversation_ref,
-            TaskStatus.NEEDS_CLARIFICATION, intent.language, "", command=command,
-            suggestion_id=intent.suggestion_id, accepted=intent,
+            str(uuid7()),
+            intent.owner_user_id,
+            intent.conversation_ref,
+            TaskStatus.NEEDS_CLARIFICATION,
+            intent.language,
+            "",
+            command=command,
+            suggestion_id=intent.suggestion_id,
+            accepted=intent,
             statements=(Statement(RecordKind.USER_INSTRUCTION, command, "user_session"),),
         )
         return await self._plan(task)
@@ -219,7 +231,10 @@ class IAREEngine:
                 request = replace(request, expires_at=self._clock() + CONFIRMATION_TTL)
                 task = replace(task, confirmation=request)
             return await self._save(
-                task, TaskStatus.AWAITING_CONFIRMATION, "confirm", "confirmation_not_accepted",
+                task,
+                TaskStatus.AWAITING_CONFIRMATION,
+                "confirm",
+                "confirmation_not_accepted",
                 summary=request.summary,
             )
         task = replace(task, confirmed_by=utterance.utterance_id)
@@ -233,7 +248,9 @@ class IAREEngine:
         if task.status is not TaskStatus.READY_FOR_HANDOFF or spec is None:
             raise PermissionError("task is not ready for handoff")
         requirements = ExecutionRequirements(
-            task.task_id, owner_user_id, task.command,
+            task.task_id,
+            owner_user_id,
+            task.command,
             tuple(s.action for s in spec.subtasks),
             {f.name: f.value for f in spec.fields},
             tuple(s.idempotency_key for s in spec.subtasks if s.idempotency_key),
@@ -243,8 +260,9 @@ class IAREEngine:
         try:
             run_id = await workflow.submit(requirements)
         except Exception:
-            return await self._save(task, TaskStatus.OUTCOME_UNVERIFIED, "unverified",
-                                    "handoff_outcome_unknown")
+            return await self._save(
+                task, TaskStatus.OUTCOME_UNVERIFIED, "unverified", "handoff_outcome_unknown"
+            )
         task = replace(task, run_id=run_id)
         # Best effort: the hand-off already happened, so a logging failure changes nothing.
         await self._log("IARE_HANDED_TO_WORE", task, "wore", ())
@@ -266,12 +284,17 @@ class IAREEngine:
         if spec is None or record_id not in {f.value for f in spec.fields}:
             raise ValueError("record does not belong to this task")
         if sum(bool(s.idempotency_key) for s in spec.subtasks) > 1:
-            return await self._save(task, TaskStatus.OUTCOME_UNVERIFIED, "unverified",
-                                    "multiple_side_effects_need_separate_verification")
+            return await self._save(
+                task,
+                TaskStatus.OUTCOME_UNVERIFIED,
+                "unverified",
+                "multiple_side_effects_need_separate_verification",
+            )
         try:
             result = await self._verifier.verify(
-                VerificationRequest(domain, owner_user_id, record_id, expected_status,
-                                    consequential=True)
+                VerificationRequest(
+                    domain, owner_user_id, record_id, expected_status, consequential=True
+                )
             )
         except Exception:
             result = None
@@ -281,12 +304,17 @@ class IAREEngine:
             or result.matches_expected is not True
             or result.needs_human
         ):
-            return await self._save(task, TaskStatus.OUTCOME_UNVERIFIED, "unverified",
-                                    "not_verified")
+            return await self._save(
+                task, TaskStatus.OUTCOME_UNVERIFIED, "unverified", "not_verified"
+            )
         evidence = tuple(o.evidence_ref for o in result.supporting)
         if evidence:
-            fact = Statement(RecordKind.VERIFIED_FACT, f"{domain.value}:{result.status}",
-                             "verification", evidence)
+            fact = Statement(
+                RecordKind.VERIFIED_FACT,
+                f"{domain.value}:{result.status}",
+                "verification",
+                evidence,
+            )
             task = replace(task, statements=(*task.statements, fact))
         return await self._save(task, TaskStatus.COMPLETED_VERIFIED, "verified", "verified")
 
@@ -297,8 +325,14 @@ class IAREEngine:
             RecordKind.USER_INSTRUCTION, trace.original.transcript, "user_session"
         )
         return PreparedTask(
-            str(uuid7()), owner, conversation_ref, TaskStatus.NEEDS_CLARIFICATION,
-            trace.normalized.language, "", traces=(trace,), statements=(instruction,),
+            str(uuid7()),
+            owner,
+            conversation_ref,
+            TaskStatus.NEEDS_CLARIFICATION,
+            trace.normalized.language,
+            "",
+            traces=(trace,),
+            statements=(instruction,),
         )
 
     @staticmethod
@@ -330,8 +364,11 @@ class IAREEngine:
                 gate, categories = Gate.BLOCK, ("neia_provenance_required",)
             else:
                 decision = await consult(
-                    self._aisl, content=item.content, source_id=item.source_id,
-                    source_kind=item.source_kind, owner=task.owner_user_id,
+                    self._aisl,
+                    content=item.content,
+                    source_id=item.source_id,
+                    source_kind=item.source_kind,
+                    owner=task.owner_user_id,
                 )
                 gate, categories = decision.gate, decision.categories
             if gate in (Gate.PROCEED, Gate.PROCEED_CONFIRM):
@@ -349,24 +386,35 @@ class IAREEngine:
                 paused |= not await self._log("IARE_CONTENT_ISOLATED", task, "browser", ())
                 continue
             text = str(getattr(segment, "text", ""))
-            kept.append(ReferenceData(
-                str(getattr(segment, "source_id", "browser")), "webpage", text,
-                sha256(text.encode("utf-8", errors="replace")).hexdigest(), origins,
-            ))
+            kept.append(
+                ReferenceData(
+                    str(getattr(segment, "source_id", "browser")),
+                    "webpage",
+                    text,
+                    sha256(text.encode("utf-8", errors="replace")).hexdigest(),
+                    origins,
+                )
+            )
         status = TaskStatus.PAUSED_SECURITY if paused else task.status
-        return replace(task, reference_data=tuple(kept), isolated_sources=tuple(isolated),
-                       status=status)
+        return replace(
+            task, reference_data=tuple(kept), isolated_sources=tuple(isolated), status=status
+        )
 
     async def _log(
         self, kind: str, task: PreparedTask, source_id: str, categories: tuple[str, ...]
     ) -> bool:
         """Metadata only; content is never logged."""
         try:
-            await self._events.record({
-                "event_type": kind, "task_id": task.task_id, "source_id": source_id,
-                "categories": list(categories), "occurred_at": self._clock().isoformat(),
-                **({"run_id": task.run_id} if task.run_id else {}),
-            })
+            await self._events.record(
+                {
+                    "event_type": kind,
+                    "task_id": task.task_id,
+                    "source_id": source_id,
+                    "categories": list(categories),
+                    "occurred_at": self._clock().isoformat(),
+                    **({"run_id": task.run_id} if task.run_id else {}),
+                }
+            )
         except Exception:
             return False
         return True
@@ -380,12 +428,14 @@ class IAREEngine:
         expected = task.accepted
         try:
             spec = await self._planner.plan(
-                owner_user_id=task.owner_user_id, conversation_ref=task.conversation_ref,
+                owner_user_id=task.owner_user_id,
+                conversation_ref=task.conversation_ref,
                 command=task.command,
             )
         except Exception:
-            return await self._save(task, TaskStatus.UNAVAILABLE, "unavailable",
-                                    "planner_unavailable")
+            return await self._save(
+                task, TaskStatus.UNAVAILABLE, "unavailable", "planner_unavailable"
+            )
         task = replace(task, specification=spec, findings=spec.findings)
         if task.traces:
             last = task.traces[-1]
@@ -393,8 +443,9 @@ class IAREEngine:
             task = replace(task, traces=(*task.traces[:-1], last))
         if spec.status is PlanStatus.NEEDS_CLARIFICATION:
             asked = "; ".join(q.split(": ", 1)[-1] for q in spec.questions)
-            return await self._save(task, TaskStatus.NEEDS_CLARIFICATION, "clarify",
-                                    "missing_information", what=asked)
+            return await self._save(
+                task, TaskStatus.NEEDS_CLARIFICATION, "clarify", "missing_information", what=asked
+            )
         other = {
             PlanStatus.REJECTED: (TaskStatus.REJECTED, "rejected"),
             PlanStatus.VERIFICATION_UNAVAILABLE: (TaskStatus.UNAVAILABLE, "unavailable"),
@@ -414,20 +465,24 @@ class IAREEngine:
             return await self._save(task, TaskStatus.READY_FOR_HANDOFF, "prepared", "prepared")
         fields = {f.name: f.value for f in spec.fields}
         actions = ", ".join(s.action.replace("_", " ") for s in spec.subtasks)
-        details = ", ".join(
-            f"{k}={v}" for k, v in fields.items()
-        )
+        details = ", ".join(f"{k}={v}" for k, v in fields.items())
         inferred = [f.name for f in spec.fields if f.provenance is Provenance.INFERRED]
-        summary = f"{actions} [{details}]" + (f" (inferred: {', '.join(inferred)})"
-                                              if inferred else "")
+        summary = f"{actions} [{details}]" + (
+            f" (inferred: {', '.join(inferred)})" if inferred else ""
+        )
         request = ConfirmationRequest(
             parameter_fingerprint(actions, task.task_id, fields),
             self._clock() + CONFIRMATION_TTL,
             summary,
         )
         task = replace(task, confirmation=request, confirmed_by=None)
-        return await self._save(task, TaskStatus.AWAITING_CONFIRMATION, "confirm",
-                                "confirmation_required", summary=summary)
+        return await self._save(
+            task,
+            TaskStatus.AWAITING_CONFIRMATION,
+            "confirm",
+            "confirmation_required",
+            summary=summary,
+        )
 
     @staticmethod
     def _scope_violation(spec: TaskSpecification, expected: AcceptedIntent) -> str | None:
@@ -446,7 +501,9 @@ class IAREEngine:
         self, task: PreparedTask, status: TaskStatus, key: str, code: str, **values: str
     ) -> PreparedTask:
         task = replace(
-            task, status=status, message=render(key, task.language, **values),
+            task,
+            status=status,
+            message=render(key, task.language, **values),
             findings=tuple(dict.fromkeys((*task.findings, code))),
         )
         await self._tasks.save(task)

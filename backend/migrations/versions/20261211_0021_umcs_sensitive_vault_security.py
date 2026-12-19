@@ -10,6 +10,7 @@ Revises: 0020
 The canonical four-level classification already exists (0018 CHECK constraints); no legacy
 "SENSITIVE" mapping is invented here. Nothing in this revision touches memory content.
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -78,10 +79,12 @@ def upgrade() -> None:
             "occurred_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
         ),
         sa.CheckConstraint(
-            "outcome IN ('SUCCESS','DENIED','ERROR')", name="ck_umcs_sensitive_vault_audit_outcome_valid"
+            "outcome IN ('SUCCESS','DENIED','ERROR')",
+            name="ck_umcs_sensitive_vault_audit_outcome_valid",
         ),
         sa.CheckConstraint(
-            "action IN ('STORE','RETRIEVE','DELETE')", name="ck_umcs_sensitive_vault_audit_action_valid"
+            "action IN ('STORE','RETRIEVE','DELETE')",
+            name="ck_umcs_sensitive_vault_audit_action_valid",
         ),
     )
     op.create_index(f"ix_{_TABLE}_user_id", _TABLE, ["user_id"])
@@ -104,8 +107,14 @@ def upgrade() -> None:
     if pg:
         op.execute(f"ALTER TABLE {_TABLE} ALTER COLUMN id SET DEFAULT public.umcs_uuidv7()")
         op.create_foreign_key(
-            f"fk_{_TABLE}_user_auth", _TABLE, "users", ["user_id"], ["id"],
-            source_schema="public", referent_schema="auth", ondelete="CASCADE",
+            f"fk_{_TABLE}_user_auth",
+            _TABLE,
+            "users",
+            ["user_id"],
+            ["id"],
+            source_schema="public",
+            referent_schema="auth",
+            ondelete="CASCADE",
         )
         _secure_audit_table()
         op.execute(
@@ -123,7 +132,9 @@ def downgrade() -> None:
             "DROP POLICY IF EXISTS data_classification_records_umcs_tenant_scope "
             "ON data_classification_records"
         )
-    op.drop_index("ix_data_classification_records_tenant_id", table_name="data_classification_records")
+    op.drop_index(
+        "ix_data_classification_records_tenant_id", table_name="data_classification_records"
+    )
     with op.batch_alter_table("data_classification_records") as batch:
         batch.drop_column("tenant_id")
     op.drop_table(_TABLE)  # drops its indexes/policies; audit history is intentionally discarded

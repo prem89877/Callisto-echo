@@ -211,7 +211,7 @@ Code done (not yet run against local PostgreSQL):
 
 Pending (manual, local PostgreSQL `p12_hnsw` only — never Supabase/staging):
 
-- [ ] `. ./p12_env.sh` then run `py -m pytest tests/test_umcs_hnsw_owner_routing.py tests/test_umcs_prompt7_retrieval.py`, then the full `py -m pytest`, `ruff check .`, `mypy app`.
+- [x] `. ./p12_env.sh` then run `py -m pytest tests/test_umcs_hnsw_owner_routing.py tests/test_umcs_prompt7_retrieval.py`, then the full `py -m pytest`, `ruff check .`, `mypy app`. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [ ] Benchmark owners of 100, 500, 1000, 2500, 5000 rows with `~/t/hnsw/bench.py`, cutoff `0` (before) vs forced (after). Record p50/p95, 10 rows, 0 foreign rows, recall@10 >= 0.95. Pick the cutoff from this table; 1000 is only a provisional default.
 - [ ] Repeat on 50k total vectors with one owner at 1%.
 - [ ] `EXPLAIN ANALYZE`: large owner → HNSW index scan; small owner → btree + exact sort.

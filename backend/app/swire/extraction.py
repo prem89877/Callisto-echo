@@ -107,6 +107,5 @@ def mark_conflicts(claims: Sequence[SourcedClaim]) -> tuple[SourcedClaim, ...]:
     for c in claims:
         values.setdefault(c.fact, set()).add(c.value.casefold())
     return tuple(
-        replace(c, status=ClaimStatus.CONFLICTING) if len(values[c.fact]) > 1 else c
-        for c in claims
+        replace(c, status=ClaimStatus.CONFLICTING) if len(values[c.fact]) > 1 else c for c in claims
     )

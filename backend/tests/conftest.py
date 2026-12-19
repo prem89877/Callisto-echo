@@ -46,6 +46,9 @@ ENV_VARS = (
     "AUTH_JWT_LEEWAY_SECONDS",
     "AUTH_VERIFY_SESSION_REMOTE",
     "SENSITIVE_VERIFICATION_HMAC_KEY",
+    "AISL_PROVENANCE_SIGNING_KEY",
+    "AISL_PROVENANCE_SIGNING_KEY_PREVIOUS",
+    "RAZORPAY_WEBHOOK_SECRET",
     "AASF_DECISION_TIMEOUT_SECONDS",
     "AISL_INSPECTION_TIMEOUT_SECONDS",
     "UMCS_CHECKPOINT_TIMEOUT_SECONDS",
@@ -126,6 +129,9 @@ def make_settings() -> SettingsFactory:
             "cors_origins": [FRONTEND],
         }
         values.update(overrides)
+        if values["app_env"] == "production":
+            # Production requires the AISL provenance key; tests opt out with an explicit None.
+            values.setdefault("aisl_provenance_signing_key", "p" * 40)
         return Settings(_env_file=None, **values)
 
     return factory

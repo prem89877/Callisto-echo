@@ -1,4 +1,5 @@
 """Fix 2/3: audit envelope producer, validator, mapper, reader, schema conditionals."""
+
 from __future__ import annotations
 
 import asyncio
@@ -18,13 +19,21 @@ from app.security.audit_envelope import (
 )
 
 pytestmark = pytest.mark.p2_case(
-    suite="audit_envelope", requirement_id="P6-FIX2", fixture_version="1",
+    suite="audit_envelope",
+    requirement_id="P6-FIX2",
+    fixture_version="1",
     provider_validation="NOT_APPLICABLE",
 )
 
 BASE = dict(
-    task_id="task:t1", execution_id="run_1", correlation_id="corr-1", user_reference="user:u1",
-    component="WORE", actor="system:wore", source_architecture="WORE", outcome="success",
+    task_id="task:t1",
+    execution_id="run_1",
+    correlation_id="corr-1",
+    user_reference="user:u1",
+    component="WORE",
+    actor="system:wore",
+    source_architecture="WORE",
+    outcome="success",
 )
 # Minimal valid extras per event type (conditional rules from the schema).
 EXTRA = {
@@ -42,9 +51,12 @@ EXTRA = {
 }
 # Field that must be removed/blanked to make each conditional rule fail.
 BREAK = {
-    "state_transition": {"state_to": None}, "retry_attempt": {"attempt": None},
-    "evidence_recorded": {"evidence_references": []}, "failure": {"error_code": None},
-    "approval_changed": {"approval_reference": None}, "tool_called": {"tool_name": None},
+    "state_transition": {"state_to": None},
+    "retry_attempt": {"attempt": None},
+    "evidence_recorded": {"evidence_references": []},
+    "failure": {"error_code": None},
+    "approval_changed": {"approval_reference": None},
+    "tool_called": {"tool_name": None},
     "external_action": {"external_action_reference": None},
     "outcome_verified": {"verification_reference": None},
     "completion_reported": {"completion_result_reference": None},
@@ -96,9 +108,12 @@ def test_missing_required_id_is_rejected(missing):
 
 
 def test_unknown_outcome_routes_to_security_event_never_success_or_error():
-    env = build_envelope(event_type="external_action", outcome="unknown",
-                         external_action_reference="ext-1", **{k: v for k, v in BASE.items()
-                                                               if k != "outcome"})
+    env = build_envelope(
+        event_type="external_action",
+        outcome="unknown",
+        external_action_reference="ext-1",
+        **{k: v for k, v in BASE.items() if k != "outcome"},
+    )
     kwargs = to_security_audit_event_kwargs(env, user_id=uuid.uuid4())
     assert kwargs["outcome"] == "unknown" and kwargs["execution_result"] == "unknown"
     with pytest.raises(UnknownOutcomeNotAllowed):
@@ -119,14 +134,16 @@ def test_bad_timestamp_and_pattern_and_extra_key_are_rejected():
 
 def test_mapper_strips_forbidden_keys_and_keeps_details_under_limit():
     from app.security.audit import _MAX_DETAILS_CHARS
+
     assert ae.MAX_DETAILS_CHARS == _MAX_DETAILS_CHARS
     env = build_envelope(event_type="request_received", **BASE)
     dirty = dict(env, otp_code="123456")
     # validate refuses the extra key, so the mapper never sees it.
     with pytest.raises(EnvelopeRejected):
         to_security_audit_event_kwargs(dirty, user_id=uuid.uuid4())
-    big = build_envelope(event_type="context_retrieved",
-                         retrieved_context_references=["c" * 256] * 16, **BASE)
+    big = build_envelope(
+        event_type="context_retrieved", retrieved_context_references=["c" * 256] * 16, **BASE
+    )
     with pytest.raises(EnvelopeRejected):
         to_security_audit_event_kwargs(big, user_id=uuid.uuid4())
 
@@ -151,8 +168,11 @@ def test_sequence_conflict_is_retried_not_overwritten():
         raise Conflict()
 
     with pytest.raises(ae.AuditSequenceConflict):
-        asyncio.run(ae.append_with_sequence_retry(always, max_attempts=2,
-                                                  is_conflict=lambda e: isinstance(e, Conflict)))
+        asyncio.run(
+            ae.append_with_sequence_retry(
+                always, max_attempts=2, is_conflict=lambda e: isinstance(e, Conflict)
+            )
+        )
 
     async def other():
         raise RuntimeError("boom")
@@ -203,8 +223,10 @@ def test_owner_filter_user_a_cannot_read_user_b_events():
 
 def test_retention_fields_pass_through_without_inventing_a_period():
     env = build_envelope(
-        event_type="request_received", retention_policy_version="policy-v1",
-        retention_until="2030-01-01T00:00:00Z", **BASE,
+        event_type="request_received",
+        retention_policy_version="policy-v1",
+        retention_until="2030-01-01T00:00:00Z",
+        **BASE,
     )
     kwargs = to_security_audit_event_kwargs(env, user_id=uuid.uuid4())
     assert kwargs["retention_policy_version"] == "policy-v1"

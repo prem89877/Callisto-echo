@@ -205,8 +205,12 @@ class NEIAApprovalHandler:
             "summary": safe_summary,
         }
         full_action = ACTION_PREFIX + action
-        return full_action, origin, params, request_id, parameter_fingerprint(
-            full_action, origin, params
+        return (
+            full_action,
+            origin,
+            params,
+            request_id,
+            parameter_fingerprint(full_action, origin, params),
         )
 
 

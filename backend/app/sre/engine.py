@@ -137,21 +137,33 @@ class SuggestionEngine:
                 or (item.from_untrusted and item.aisl_outcome not in _CLEARED)
             ):
                 continue
-            key = hashlib.sha256(
-                f"{item.flow}|{item.action}|{item.record_id}".encode()
-            ).hexdigest()
+            key = hashlib.sha256(f"{item.flow}|{item.action}|{item.record_id}".encode()).hexdigest()
             if key in seen:
                 continue
             now = self._clock()
             basis = Basis.INFERENCE if item.from_untrusted else item.basis
-            text = render("suggestion", language,
-                          summary=f"{item.action.replace('_', ' ')} ({item.record_id})")
+            text = render(
+                "suggestion",
+                language,
+                summary=f"{item.action.replace('_', ' ')} ({item.record_id})",
+            )
             suggestion = Suggestion(
-                str(uuid7()), owner_user_id, conversation_ref, key, basis, item.flow,
-                item.action, item.record_id, language,
+                str(uuid7()),
+                owner_user_id,
+                conversation_ref,
+                key,
+                basis,
+                item.flow,
+                item.action,
+                item.record_id,
+                language,
                 Statement(RecordKind.PROACTIVE_SUGGESTION, text, "sre", item.evidence_ids),
-                State.PROPOSED, now, now + DEFAULT_TTL, dict(item.parameters),
-                item.evidence_ids, history=((State.PROPOSED.value, now.isoformat()),),
+                State.PROPOSED,
+                now,
+                now + DEFAULT_TTL,
+                dict(item.parameters),
+                item.evidence_ids,
+                history=((State.PROPOSED.value, now.isoformat()),),
             )
             if await self._store.add(suggestion):
                 seen.add(key)
@@ -170,9 +182,7 @@ class SuggestionEngine:
     async def dismiss(self, *, owner_user_id: str, suggestion_id: str) -> Suggestion:
         return await self._move(await self._open(owner_user_id, suggestion_id), State.DISMISSED)
 
-    async def defer(
-        self, *, owner_user_id: str, suggestion_id: str, until: datetime
-    ) -> Suggestion:
+    async def defer(self, *, owner_user_id: str, suggestion_id: str, until: datetime) -> Suggestion:
         item = await self._open(owner_user_id, suggestion_id)
         if not self._clock() < until < item.expires_at:
             raise ValueError("deferral must be in the future and before expiry")
@@ -182,8 +192,14 @@ class SuggestionEngine:
         """Call only for an authenticated user action. Also retries a failed handoff."""
         item = await self._move(await self._open(owner_user_id, suggestion_id), State.ACCEPTED)
         intent = AcceptedIntent(
-            item.suggestion_id, owner_user_id, item.conversation_ref, item.action, item.flow,
-            item.language, dict(item.parameters), item.evidence_ids,
+            item.suggestion_id,
+            owner_user_id,
+            item.conversation_ref,
+            item.action,
+            item.flow,
+            item.language,
+            dict(item.parameters),
+            item.evidence_ids,
         )
         try:
             await self._iare.receive_suggestion(intent)  # IARE is idempotent per suggestion
@@ -204,7 +220,10 @@ class SuggestionEngine:
         if state not in TRANSITIONS[item.state]:
             raise ValueError(f"invalid transition {item.state} -> {state}")
         moved = replace(
-            item, state=state, deferred_until=deferred_until, version=item.version + 1,
+            item,
+            state=state,
+            deferred_until=deferred_until,
+            version=item.version + 1,
             history=(*item.history, (state.value, self._clock().isoformat())),
         )
         if not await self._store.compare_and_set(moved, expected_version=item.version):

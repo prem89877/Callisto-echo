@@ -74,9 +74,7 @@ def test_other_integrity_errors_are_not_duplicates() -> None:
     assert not _is_duplicate_key(IntegrityError("x", None, check_violation))  # type: ignore[arg-type]
 
 
-def _client(
-    partner: FakePartner, duplicates: UMCSDuplicatePaymentGuard
-) -> g.AuthorizedBBPSClient:
+def _client(partner: FakePartner, duplicates: UMCSDuplicatePaymentGuard) -> g.AuthorizedBBPSClient:
     return g.AuthorizedBBPSClient(
         partner, approvals=Approvals(), duplicates=duplicates, max_amount_minor=100000
     )
@@ -127,9 +125,7 @@ def test_timeout_defaults_are_the_approved_values(make_settings: SettingsFactory
 
 @pytest.mark.parametrize("name", ["aisl_inspection_timeout_seconds", "bbps_call_timeout_seconds"])
 @pytest.mark.parametrize("value", [0, -1, float("inf"), float("nan")])
-def test_timeouts_must_be_positive(
-    make_settings: SettingsFactory, name: str, value: float
-) -> None:
+def test_timeouts_must_be_positive(make_settings: SettingsFactory, name: str, value: float) -> None:
     with pytest.raises(ValidationError):
         make_settings(**{name: value})
 

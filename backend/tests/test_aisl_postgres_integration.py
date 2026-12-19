@@ -491,3 +491,43 @@ async def test_db_rejects_forked_sequence_on_global_chain(factory) -> None:
                 row,
             )
             await s.commit()
+
+
+@pytest.mark.asyncio
+async def test_chat_turn_event_owner_persisted_and_not_readable_by_users(factory, engine) -> None:
+    from app.aisl.security_monitoring import PostgresAISLEventSink
+    from app.aisl.types import AISLOutcome, AISLSecurityEvent
+
+    owner = str(uuid.uuid4())
+    tenant = _tenant("owner")
+    event = AISLSecurityEvent(
+        str(uuid.uuid4()),
+        "JAILBREAK_ASSESSMENT",
+        AISLOutcome.BLOCK,
+        datetime.now(UTC).isoformat(),
+        "v1",
+        "chat-turn",
+        "user",
+        ("f1",),
+        user_id=owner,
+        tenant_id=tenant,
+    )
+    await PostgresAISLEventSink(factory).append(event)
+    async with factory() as s:
+        stored = (
+            (
+                await s.execute(
+                    text("SELECT user_id FROM aisl_security_events WHERE tenant_id=:t"),
+                    {"t": tenant},
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert stored == [owner]
+    for role in ("anon", "authenticated"):  # RLS/grants: no direct read or write by app roles
+        assert not await _as_role(engine, role, "SELECT user_id FROM aisl_security_events")
+        assert not await _as_role(
+            engine, role, "INSERT INTO aisl_security_events (event_id) VALUES ('x')"
+        )
+    assert not await _as_role(engine, "service_role", "UPDATE aisl_security_events SET user_id='x'")

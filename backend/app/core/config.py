@@ -4,7 +4,7 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Annotated, Any, Final, Literal, Self, get_args
+from typing import TYPE_CHECKING, Annotated, Any, Final, Literal, Self, get_args
 from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -13,6 +13,9 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
 
 from app.security.secrets_guard import looks_like_service_role_key
+
+if TYPE_CHECKING:
+    from app.aisl.provenance_signing import ProvenanceKeyRing
 
 # backend/ directory (app/core/config.py -> parents[2]).
 BASE_DIR: Final = Path(__file__).resolve().parents[2]
@@ -107,6 +110,13 @@ class Settings(BaseSettings):
 
     # --- AASF approvals: server-only HMAC key; unset means approvals cannot be granted ---
     approval_signing_key: SecretStr | None = Field(default=None, min_length=32)
+    # AISL provenance HMAC keys (env AISL_PROVENANCE_SIGNING_KEY / _PREVIOUS): required in
+    # production. ``previous`` stays verify-only so a rotation never invalidates live records.
+    aisl_provenance_signing_key: SecretStr | None = None
+    aisl_provenance_signing_key_previous: SecretStr | None = None
+    # Razorpay webhook signing secret (env RAZORPAY_WEBHOOK_SECRET). Unset -> the webhook route
+    # answers 503 and accepts nothing (fail closed).
+    razorpay_webhook_secret: SecretStr | None = None
     # HMAC key for one-time email verification code digests; never shared with clients.
     sensitive_verification_hmac_key: SecretStr | None = None
 
@@ -240,6 +250,25 @@ class Settings(BaseSettings):
             raise ValueError("SENSITIVE_VERIFICATION_HMAC_KEY must contain at least 32 characters.")
         return SecretStr(raw.strip())
 
+    @field_validator(
+        "aisl_provenance_signing_key", "aisl_provenance_signing_key_previous", mode="before"
+    )
+    @classmethod
+    def _validate_provenance_keys(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else str(value)
+        if len(raw.strip().encode("utf-8")) < 32:
+            raise ValueError("AISL provenance signing keys must be at least 32 bytes.")
+        return SecretStr(raw.strip())
+
+    @field_validator("razorpay_webhook_secret", mode="before")
+    @classmethod
+    def _blank_webhook_secret_is_unset(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return value
+
     @field_validator("supabase_anon_key", "supabase_jwt_secret", mode="after")
     @classmethod
     def _blank_secret_is_unset(cls, value: SecretStr | None) -> SecretStr | None:
@@ -312,6 +341,8 @@ class Settings(BaseSettings):
                 raise ValueError("Production DATABASE_URL must set ssl=require (or stricter).")
             if self.db_echo:
                 raise ValueError("DB_ECHO must be false when APP_ENV=production.")
+            if self.aisl_provenance_signing_key is None:
+                raise ValueError("AISL_PROVENANCE_SIGNING_KEY is required when APP_ENV=production.")
         self._validate_auth_rules()
         if (
             self.database_url_obj is not None
@@ -340,6 +371,19 @@ class Settings(BaseSettings):
                 "https://"
             ):
                 raise ValueError("SUPABASE_JWKS_URL must use https in production.")
+
+    @property
+    def provenance_keyring(self) -> "ProvenanceKeyRing | None":
+        """Key ring for AISL provenance, or None when no key is configured (non-production)."""
+        from app.aisl.provenance_signing import ProvenanceKeyRing
+
+        if self.aisl_provenance_signing_key is None:
+            return None
+        previous = self.aisl_provenance_signing_key_previous
+        return ProvenanceKeyRing(
+            self.aisl_provenance_signing_key.get_secret_value().encode("utf-8"),
+            (previous.get_secret_value().encode("utf-8"),) if previous is not None else (),
+        )
 
     @property
     def is_production(self) -> bool:

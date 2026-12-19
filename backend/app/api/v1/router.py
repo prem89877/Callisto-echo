@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     neia,
     security_monitoring,
     umcs,
+    webhooks,
 )
 
 api_router = APIRouter()
@@ -24,3 +25,4 @@ api_router.include_router(ledger.router)
 api_router.include_router(security_monitoring.router)
 api_router.include_router(umcs.router)
 api_router.include_router(neia.router)
+api_router.include_router(webhooks.router)

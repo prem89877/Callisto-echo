@@ -1,4 +1,5 @@
 """Prompt 5 acceptance tests (one or more per fixed defect)."""
+
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -39,13 +40,30 @@ SCHEMAS = Path(__file__).resolve().parents[1] / "app" / "reliability"
 def claim(value, kind="payment_gateway_api", source=None, age=0, quality="strong"):
     at = NOW - timedelta(seconds=age)
     source = source or kind
-    return Claim("refund.status", value, source, kind, "owner", at, at, f"ev:{source}",
-                 "refund:1", None, quality)
+    return Claim(
+        "refund.status",
+        value,
+        source,
+        kind,
+        "owner",
+        at,
+        at,
+        f"ev:{source}",
+        "refund:1",
+        None,
+        quality,
+    )
 
 
 def resolve(*claims, consequential=False):
-    return resolve_domain_claims(Domain.REFUND, claims, now=NOW, expected_entity="refund:1",
-                                 expected_fact_key="refund.status", consequential=consequential)
+    return resolve_domain_claims(
+        Domain.REFUND,
+        claims,
+        now=NOW,
+        expected_entity="refund:1",
+        expected_fact_key="refund.status",
+        consequential=consequential,
+    )
 
 
 def test_gateway_beats_user_evidence_in_any_order():
@@ -53,12 +71,15 @@ def test_gateway_beats_user_evidence_in_any_order():
     assert resolve(a, b).value == resolve(b, a).value == "processed"
 
 
-@pytest.mark.parametrize("claims,status", [
-    ((claim("banana"),), ConflictStatus.INSUFFICIENT),
-    ((claim("processed", "user_evidence"),), ConflictStatus.INSUFFICIENT),
-    ((claim("processed", age=99999),), ConflictStatus.INSUFFICIENT),
-    ((claim("processed"), claim("initiated", "provider_api")), ConflictStatus.CONFLICTING),
-])
+@pytest.mark.parametrize(
+    "claims,status",
+    [
+        ((claim("banana"),), ConflictStatus.INSUFFICIENT),
+        ((claim("processed", "user_evidence"),), ConflictStatus.INSUFFICIENT),
+        ((claim("processed", age=99999),), ConflictStatus.INSUFFICIENT),
+        ((claim("processed"), claim("initiated", "provider_api")), ConflictStatus.CONFLICTING),
+    ],
+)
 def test_unsafe_claims_do_not_resolve(claims, status):
     result = resolve(*claims)
     assert result.status is status and result.value is None
@@ -69,12 +90,20 @@ def test_weak_consequential_evidence_blocked():
     assert result.status is ConflictStatus.INSUFFICIENT
 
 
-@pytest.mark.parametrize("claims", [(), (claim("processed"),),
-                                    (claim("processed"), claim("failed", "provider_api"))])
+@pytest.mark.parametrize(
+    "claims", [(), (claim("processed"),), (claim("processed"), claim("failed", "provider_api"))]
+)
 def test_conflict_record_matches_schema_and_hides_values(claims):
     record = build_conflict_record(
-        resolve(*claims), conflict_id="c", task_id="t", run_id="r", fact_key="refund.status",
-        entity_key="refund:1", digest_key=b"k" * 32, now=NOW)
+        resolve(*claims),
+        conflict_id="c",
+        task_id="t",
+        run_id="r",
+        fact_key="refund.status",
+        entity_key="refund:1",
+        digest_key=b"k" * 32,
+        now=NOW,
+    )
     schema = json.loads((SCHEMAS / "conflict_record.schema.json").read_text())
     jsonschema.validate(record, schema)
     assert all("value" not in c for c in record["claims"])
@@ -85,8 +114,13 @@ def uncertain():
 
 
 def test_not_applied_returns_persistable_state_after_backoff():
-    first = assess_retry(uncertain(), F.OUTCOME_UNCERTAIN, manual=True,
-                         reconciliation=Reconciliation.NOT_APPLIED, now=NOW)
+    first = assess_retry(
+        uncertain(),
+        F.OUTCOME_UNCERTAIN,
+        manual=True,
+        reconciliation=Reconciliation.NOT_APPLIED,
+        now=NOW,
+    )
     assert first.reason == "retry_backoff_active"
     later = NOW + timedelta(seconds=31)
     second = assess_retry(first.state, F.OUTCOME_UNCERTAIN, manual=True, now=later)
@@ -96,26 +130,35 @@ def test_not_applied_returns_persistable_state_after_backoff():
 
 @pytest.mark.parametrize("cause", [F.AUTHORIZATION, F.POLICY, F.INVALID_REQUEST])
 def test_not_applied_keeps_non_retryable_cause(cause):
-    result = assess_retry(uncertain(), cause, manual=True,
-                          reconciliation=Reconciliation.NOT_APPLIED, now=NOW)
+    result = assess_retry(
+        uncertain(), cause, manual=True, reconciliation=Reconciliation.NOT_APPLIED, now=NOW
+    )
     assert not result.eligible and result.reason == "non_retryable_failure"
 
 
 def test_reconcile_gates():
     for state in (uncertain(), RetryState("t", "pay").begin()):
         assert assess_retry(state, F.TRANSIENT, manual=True).must_reconcile_first
-    applied = assess_retry(uncertain(), F.OUTCOME_UNCERTAIN, manual=True,
-                           reconciliation=Reconciliation.APPLIED)
+    applied = assess_retry(
+        uncertain(), F.OUTCOME_UNCERTAIN, manual=True, reconciliation=Reconciliation.APPLIED
+    )
     assert not applied.eligible and applied.reason == "previous_attempt_already_applied"
 
 
 def test_retry_limit_and_provider_retry_after():
     state = RetryState("t", "pay", max_retries=0).begin().mark_uncertain("x")
-    result = assess_retry(state, F.TRANSIENT, manual=True,
-                          reconciliation=Reconciliation.NOT_APPLIED, now=NOW)
+    result = assess_retry(
+        state, F.TRANSIENT, manual=True, reconciliation=Reconciliation.NOT_APPLIED, now=NOW
+    )
     assert not result.eligible
-    waited = assess_retry(uncertain(), F.RATE_LIMIT, manual=False, now=NOW,
-                          reconciliation=Reconciliation.NOT_APPLIED, retry_after_seconds=120)
+    waited = assess_retry(
+        uncertain(),
+        F.RATE_LIMIT,
+        manual=False,
+        now=NOW,
+        reconciliation=Reconciliation.NOT_APPLIED,
+        retry_after_seconds=120,
+    )
     assert waited.state.retry_not_before == NOW + timedelta(seconds=120)
 
 
@@ -128,15 +171,21 @@ def test_failure_mapping():
 
 
 def test_recovery_plan():
-    plan = plan_recovery([
-        StepSnapshot("a", ledger_state="CONFIRMED"),
-        StepSnapshot("b", completed=True, ledger_state="SENT"),
-        StepSnapshot("c", ledger_state="FAILED"),
-        StepSnapshot("d", ledger_state="INTENDED"),
-        StepSnapshot("e", ledger_state="???"),
-    ])
+    plan = plan_recovery(
+        [
+            StepSnapshot("a", ledger_state="CONFIRMED"),
+            StepSnapshot("b", completed=True, ledger_state="SENT"),
+            StepSnapshot("c", ledger_state="FAILED"),
+            StepSnapshot("d", ledger_state="INTENDED"),
+            StepSnapshot("e", ledger_state="???"),
+        ]
+    )
     assert (plan.completed, plan.reconcile, plan.blocked, plan.eligible) == (
-        ("a",), ("b",), ("c", "e"), ("d",))
+        ("a",),
+        ("b",),
+        ("c", "e"),
+        ("d",),
+    )
 
 
 def evidence(actual="paid", matched=False):
@@ -158,10 +207,16 @@ def test_outcome_classification():
 
 def check(value="500", action="a1", text="Payment done", **extra):
     args = dict(
-        task_id="t", action_id="a1", rendered_text=text, detector=SensitiveDataDetector(),
-        claims_completion=True, outcome=O.EXTERNALLY_VERIFIED,
+        task_id="t",
+        action_id="a1",
+        rendered_text=text,
+        detector=SensitiveDataDetector(),
+        claims_completion=True,
+        outcome=O.EXTERNALLY_VERIFIED,
         verified_evidence=[VerifiedEvidence("e", "t", action, "amount", "500")],
-        completion_refs=["e"], factual_claims=[OutputClaim("amount", value, "e")])
+        completion_refs=["e"],
+        factual_claims=[OutputClaim("amount", value, "e")],
+    )
     return validate_user_output(**{**args, **extra})
 
 
@@ -178,17 +233,30 @@ def booking(**changes):
     params = {"amount": 100}
     fingerprint = parameter_fingerprint("final_booking", "airline.example", params)
     values = dict(
-        authenticated_user_id="u1", resource_owner_id="u1", original_user_instruction="Book",
-        authorization_scope=("final_booking",), wore_run_id="r", execution_step_id="s",
-        action="final_booking", target="airline.example", parameters=params,
-        session_state="ACTIVE", now_epoch=1000.0,
-        approval=ApprovalEvidence(approved_by_user_id="u1", approved_at_epoch=900.0,
-                                  expires_at_epoch=1100.0, parameter_fingerprint=fingerprint))
+        authenticated_user_id="u1",
+        resource_owner_id="u1",
+        original_user_instruction="Book",
+        authorization_scope=("final_booking",),
+        wore_run_id="r",
+        execution_step_id="s",
+        action="final_booking",
+        target="airline.example",
+        parameters=params,
+        session_state="ACTIVE",
+        now_epoch=1000.0,
+        approval=ApprovalEvidence(
+            approved_by_user_id="u1",
+            approved_at_epoch=900.0,
+            expires_at_epoch=1100.0,
+            parameter_fingerprint=fingerprint,
+        ),
+    )
     return authorize(AuthorizationRequest(**{**values, **changes})).status
 
 
-@pytest.mark.parametrize("change", [
-    {"parameters": {"amount": 200}}, {"target": "other.example"}, {"now_epoch": 2000.0}])
+@pytest.mark.parametrize(
+    "change", [{"parameters": {"amount": 200}}, {"target": "other.example"}, {"now_epoch": 2000.0}]
+)
 def test_approval_must_match_action_and_be_fresh(change):
     assert booking() is DecisionStatus.PERMIT
     assert booking(**change) is DecisionStatus.REQUIRE_HUMAN_APPROVAL
@@ -206,24 +274,50 @@ def test_schema_contracts():
     jsonschema.validate({**base, "outcome": "unknown"}, schema)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({**base, "outcome": "externally_verified"}, schema)
-    jsonschema.validate({**base, "outcome": "externally_verified", "provider_reference": "p",
-                         "evidence_refs": ["e"]}, schema)
+    jsonschema.validate(
+        {
+            **base,
+            "outcome": "externally_verified",
+            "provider_reference": "p",
+            "evidence_refs": ["e"],
+        },
+        schema,
+    )
     execution = json.loads((SCHEMAS / "execution_contract.schema.json").read_text())
     sample = dict(
-        task_id="t", run_id="r", owner_user_id="u", state_owner="WORE", storage_owner="UMCS",
-        current_state="x", completed_steps=[], pending_steps=[], failed_steps=[],
-        retry_count=0, checkpoints=[], external_actions=[], approval_status="pending",
-        recovery_status="pending", updated_at=NOW.isoformat(), state_version=1,
-        verification_evidence=[], error_details=None)
+        task_id="t",
+        run_id="r",
+        owner_user_id="u",
+        state_owner="WORE",
+        storage_owner="UMCS",
+        current_state="x",
+        completed_steps=[],
+        pending_steps=[],
+        failed_steps=[],
+        retry_count=0,
+        checkpoints=[],
+        external_actions=[],
+        approval_status="pending",
+        recovery_status="pending",
+        updated_at=NOW.isoformat(),
+        state_version=1,
+        verification_evidence=[],
+        error_details=None,
+    )
     jsonschema.validate(sample, execution)
 
 
 def test_retry_assessment_sample_matches_schema():
     state = uncertain()
     sample = dict(
-        task_id=state.task_id, action_id="a", failure_class=F.OUTCOME_UNCERTAIN.value,
-        retry_count=state.retry_count, max_retries=state.max_retries,
-        status=state.status.value, idempotency_key=state.idempotency_key,
-        manual_retry_requested=True)
+        task_id=state.task_id,
+        action_id="a",
+        failure_class=F.OUTCOME_UNCERTAIN.value,
+        retry_count=state.retry_count,
+        max_retries=state.max_retries,
+        status=state.status.value,
+        idempotency_key=state.idempotency_key,
+        manual_retry_requested=True,
+    )
     schema = json.loads((SCHEMAS / "retry_assessment.schema.json").read_text())
     jsonschema.validate(sample, schema)

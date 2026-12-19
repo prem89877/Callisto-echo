@@ -33,9 +33,13 @@ class Store:
 
 
 def opportunity(**extra):
-    base = {"basis": Basis.PENDING_WORK, "flow": "flight_hotel_train",
-            "action": "final_cancellation", "record_id": "BKG98765",
-            "parameters": {"booking_ref": "BKG98765"}}
+    base = {
+        "basis": Basis.PENDING_WORK,
+        "flow": "flight_hotel_train",
+        "action": "final_cancellation",
+        "record_id": "BKG98765",
+        "parameters": {"booking_ref": "BKG98765"},
+    }
     return Opportunity(**(base | extra))
 
 
@@ -49,8 +53,14 @@ def sre(iare):
 
 
 def confirm(iare, task, utterance, fingerprint=None):
-    return run(iare.confirm(owner_user_id=USER, task_id=task.task_id, utterance=utterance,
-                            fingerprint=fingerprint or task.confirmation.fingerprint))
+    return run(
+        iare.confirm(
+            owner_user_id=USER,
+            task_id=task.task_id,
+            utterance=utterance,
+            fingerprint=fingerprint or task.confirmation.fingerprint,
+        )
+    )
 
 
 def test_accept_is_not_authorization():
@@ -76,8 +86,11 @@ def test_confirm_then_handoff_then_unverified():
     assert task.status is TaskStatus.SUBMITTED and len(deps.submitted) == 1
     from app.verification.authority import Domain
 
-    task = run(iare.verify_outcome(domain=Domain.CANCELLATION, record_id="BKG98765",
-                                   expected_status="cancelled", **kw))
+    task = run(
+        iare.verify_outcome(
+            domain=Domain.CANCELLATION, record_id="BKG98765", expected_status="cancelled", **kw
+        )
+    )
     assert task.status is TaskStatus.OUTCOME_UNVERIFIED
 
 
@@ -112,7 +125,8 @@ def test_tool_call_must_belong_to_task():
     assert binding_violation(task, action="bill_payment", **args) == "action_not_in_task"
     args["arguments"] = {"booking_ref": "OTHER1"}
     assert binding_violation(task, action="final_cancellation", **args) == (
-        "critical_argument_mismatch")
+        "critical_argument_mismatch"
+    )
 
 
 def test_suggestion_lifecycle():
@@ -140,8 +154,9 @@ def test_suggestions_reject_free_text_and_uncleared_sources():
 
 def test_sre_has_no_execution_or_authorization_imports():
     source = Path(__file__).parents[1] / "app" / "sre" / "engine.py"
-    modules = {n.module for n in ast.walk(ast.parse(source.read_text()))
-               if isinstance(n, ast.ImportFrom)}
+    modules = {
+        n.module for n in ast.walk(ast.parse(source.read_text())) if isinstance(n, ast.ImportFrom)
+    }
     banned = ("app.iare", "app.aasf.pdp", "app.aasf.integrations", "app.aisl.tool_security")
     assert not [m for m in modules if m and m.startswith(banned)]
 
@@ -159,8 +174,11 @@ def test_suggestion_follow_up_keeps_scope_and_record_check():
     from app.verification.authority import Domain
 
     try:
-        run(iare.verify_outcome(domain=Domain.CANCELLATION, record_id="OTHER1",
-                                expected_status="cancelled", **kw))
+        run(
+            iare.verify_outcome(
+                domain=Domain.CANCELLATION, record_id="OTHER1", expected_status="cancelled", **kw
+            )
+        )
     except ValueError:
         return
     raise AssertionError("another record was accepted as proof")

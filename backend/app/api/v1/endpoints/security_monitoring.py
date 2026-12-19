@@ -20,9 +20,9 @@ from app.aisl.security_monitoring import (
     open_incident,
     record_detection_review,
 )
+from app.api.admin_gate import require_admin_operation
 from app.api.deps import CurrentUserDep, DbSessionDep
 from app.db.models.aisl_security_monitoring import AislSecurityAlert, AislSecurityIncident
-from app.security.admin_access import AdminAccessDenied, validate_admin_grant
 
 router = APIRouter(prefix="/security-monitoring", tags=["security-monitoring"])
 
@@ -55,26 +55,10 @@ class DetectionReviewBody(BaseModel):
 
 
 async def _require_admin(request: Request, user: Any, operation: str) -> None:
-    """Require a trusted, short-lived, MFA-backed admin grant; never trust user metadata."""
-    provider = getattr(request.app.state, "aasf_admin_policy_provider", None)
-    if provider is None:
-        raise HTTPException(503, detail={"code": "trusted_admin_policy_unavailable"})
-    try:
-        grant = await provider.grant_for(
-            actor_user_id=user.id, operation=operation, subject_user_id=None
-        )
-    except Exception:
-        raise HTTPException(503, detail={"code": "trusted_admin_policy_unavailable"}) from None
-    try:
-        validate_admin_grant(
-            grant,
-            actor_user_id=user.id,
-            operation=operation,
-            subject_user_id=None,
-            authentication_level=user.authentication_level,
-        )
-    except AdminAccessDenied:
-        raise HTTPException(403, detail={"code": "security_monitoring_admin_required"}) from None
+    """Trusted, short-lived, MFA-backed admin grant; every attempt is audited ALLOWED/DENIED."""
+    await require_admin_operation(
+        request, user, operation, denied_code="security_monitoring_admin_required"
+    )
 
 
 @router.get("/dashboard")

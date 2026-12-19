@@ -20,6 +20,7 @@ default numeric threshold; an operator supplies thresholds in deployment configu
 ``outage``, ``rate_limit``, ``latency``, ``schema_failure``, ``privacy_rejection``,
 ``retry_amplification``, ``missing_usage_metadata``, ``cost_anomaly``.
 """
+
 from __future__ import annotations
 
 import math
@@ -48,8 +49,22 @@ ALERT_CATEGORIES: Final = (
 )
 
 _BODY_KEYS: Final = frozenset(
-    {"prompt", "response", "completion", "messages", "content", "body", "text", "output",
-     "input", "transcript", "utterance", "authorization", "cookie", "credentials"}
+    {
+        "prompt",
+        "response",
+        "completion",
+        "messages",
+        "content",
+        "body",
+        "text",
+        "output",
+        "input",
+        "transcript",
+        "utterance",
+        "authorization",
+        "cookie",
+        "credentials",
+    }
 )
 
 
@@ -77,11 +92,7 @@ class UsageRecord:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise UsageRecordRejected(f"USAGE_RECORD_MISSING:{name}")
-        if (
-            isinstance(self.attempt, bool)
-            or not isinstance(self.attempt, int)
-            or self.attempt < 1
-        ):
+        if isinstance(self.attempt, bool) or not isinstance(self.attempt, int) or self.attempt < 1:
             raise UsageRecordRejected("USAGE_RECORD_ATTEMPT_INVALID")
         if not isinstance(self.is_retry, bool):
             raise UsageRecordRejected("USAGE_RECORD_IS_RETRY_INVALID")
@@ -116,8 +127,16 @@ def make_usage_record(
 ) -> UsageRecord:
     """Validated constructor. ``extras`` exist only so an unsafe record is rejected loudly."""
     return UsageRecord(
-        metadata, task_id, execution_id, attempt, task_class, privacy_tier, is_retry,
-        outcome, token_source, dict(extras or {}),
+        metadata,
+        task_id,
+        execution_id,
+        attempt,
+        task_class,
+        privacy_tier,
+        is_retry,
+        outcome,
+        token_source,
+        dict(extras or {}),
     )
 
 

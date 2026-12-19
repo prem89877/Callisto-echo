@@ -36,8 +36,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # pip security advisory PYSEC-2026-3721: pip must be >=26.2.
+      - run: python -m pip install --upgrade "pip>=26.2,<27"
       - run: pip install -r requirements-dev.txt "mypy==1.20.2"
       - run: ruff check .
+      # ruff format --check is not enforced yet: older files are still unformatted.
       - run: mypy app
       - name: Run pytest -q
         run: |
@@ -47,7 +50,36 @@ jobs:
             exit 1
           }
         env:
+          # Throw-away CI database only; no real secrets or providers in CI.
+          APP_ENV: test
           TEST_POSTGRES_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/rls_test
+          UMCS_TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/rls_test
+
+      # The pytest step above skips the two migration round-trip tests (they need a fresh, empty
+      # database in MIGRATION_ROUNDTRIP_URL). Run them here, each on its own throw-away DB, because
+      # the 0030 test ends at 0030 and the 0031 test ends at head.
+      - name: Migration round-trip (0029-0030-0031)
+        run: |
+          set -o pipefail
+          export PGPASSWORD=postgres
+          rt() {
+            name="$1"; url="$2"; node="$3"
+            psql -h localhost -U postgres -d rls_test -v ON_ERROR_STOP=1 -c "CREATE DATABASE $name"
+            MIGRATION_ROUNDTRIP_URL="$url" pytest -q -rfEs "$node" 2>&1 | tee "$name.log" || {
+              grep -E "^(FAILED|ERROR) " "$name.log" | head -9 | sed "s/^/::error::/"
+              return 1
+            }
+            grep -qE "(^| )1 passed" "$name.log" || { echo "::error::$name did not run (skipped?)"; return 1; }
+          }
+          rt rt_roundtrip_0030 postgresql+asyncpg://postgres:postgres@localhost:5432/rt_roundtrip_0030 \
+            tests/test_security_audit_purge_postgres.py::test_migration_0030_upgrade_downgrade_upgrade_on_fresh_db
+          rt rt_roundtrip_0031 postgresql+asyncpg://postgres:postgres@localhost:5432/rt_roundtrip_0031 \
+            tests/test_aisl_retention_marker_postgres.py::test_migration_0031_upgrade_downgrade_upgrade_on_fresh_db
+        env:
+          # Throw-away CI database only; no real secrets or providers in CI.
+          APP_ENV: test
+          TEST_POSTGRES_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/rls_test
+          UMCS_TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/rls_test
 
   frontend:
     runs-on: ubuntu-latest

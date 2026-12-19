@@ -175,5 +175,5 @@ No mechanism here gives absolute protection.
 - [x] Uncertain voice is not a confirmation.
 - [x] Quarantined content never reaches the planner command.
 - [x] Submitted is not reported as completed.
-- [ ] Full backend suite, ruff, mypy in CI.
+- [x] Full backend suite, ruff, mypy in CI. **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 - [ ] Real STT, stores, WORE and API wiring, end-to-end.

@@ -1,4 +1,5 @@
 """Pure, read-only recovery planner over app.ledger states. Transitions nothing."""
+
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -25,7 +26,10 @@ class RecoveryPlan:
 
 def plan_recovery(steps: Iterable[StepSnapshot]) -> RecoveryPlan:
     buckets: dict[str, list[str]] = {
-        "completed": [], "reconcile": [], "blocked": [], "eligible": []
+        "completed": [],
+        "reconcile": [],
+        "blocked": [],
+        "eligible": [],
     }
     for step in steps:
         state = step.ledger_state

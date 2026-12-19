@@ -3,6 +3,7 @@
 Revision ID: 0003
 Revises: 0002
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -51,10 +52,12 @@ def upgrade() -> None:
         sa.Column("approved_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True)),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(),
-                  nullable=False),
-        sa.CheckConstraint("expires_at > approved_at",
-                           name="ck_aasf_human_approvals_approval_expiry_after_issue"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "expires_at > approved_at", name="ck_aasf_human_approvals_approval_expiry_after_issue"
+        ),
     )
     op.create_index("ix_aasf_human_approvals_user_id", "aasf_human_approvals", ["user_id"])
 
@@ -72,11 +75,13 @@ def upgrade() -> None:
         sa.Column("issued_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("revoked_at", sa.DateTime(timezone=True)),
-        sa.CheckConstraint("expires_at > issued_at",
-                           name="ck_aasf_authorization_grants_grant_expiry_after_issue"),
+        sa.CheckConstraint(
+            "expires_at > issued_at", name="ck_aasf_authorization_grants_grant_expiry_after_issue"
+        ),
     )
-    op.create_index("ix_aasf_authorization_grants_user_id", "aasf_authorization_grants",
-                    ["user_id"])
+    op.create_index(
+        "ix_aasf_authorization_grants_user_id", "aasf_authorization_grants", ["user_id"]
+    )
 
     op.create_table(
         "aasf_action_intents",
@@ -89,12 +94,15 @@ def upgrade() -> None:
         sa.Column("decision", sa.String(40)),
         sa.Column("side_effects", sa.JSON(), nullable=False),
         sa.Column("recovery_options", sa.JSON(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(),
-                  nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(),
-                  nullable=False),
-        sa.UniqueConstraint("user_id", "run_id", "step_id", "parameter_fingerprint",
-                            name="uq_aasf_intent_scope"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.UniqueConstraint(
+            "user_id", "run_id", "step_id", "parameter_fingerprint", name="uq_aasf_intent_scope"
+        ),
         sa.CheckConstraint(
             "status IN ('NEW','AUTHORIZED','EXECUTING','COMPLETED','FAILED','UNKNOWN_OUTCOME',"
             "'CANCELLED')",

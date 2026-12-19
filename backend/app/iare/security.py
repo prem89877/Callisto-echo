@@ -71,7 +71,10 @@ class CCTDEScreen:
 
     async def is_allowed(self, *, owner_user_id: str, text: str) -> bool:
         decision = await consult(
-            self._aisl, content=text, source_id="cctde-command", source_kind="user",
+            self._aisl,
+            content=text,
+            source_id="cctde-command",
+            source_kind="user",
             owner=owner_user_id,
         )
         return decision.gate in (Gate.PROCEED, Gate.PROCEED_CONFIRM)

@@ -22,6 +22,7 @@ Downgrading from 0022 to 0021 collapses multiple ``source_version_number`` rows 
 ``(memory_id, embedding_model, embedding_version)`` down to the latest row so
 ``uq_umcs_embedding_model_version`` can be recreated cleanly.
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -108,7 +109,9 @@ def upgrade() -> None:
         sa.Column("previous_active_version", sa.String(80)),
         sa.Column("previous_active_dimensions", sa.Integer()),
         sa.Column("previous_active_migration_id", sa.Uuid()),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("started_at", sa.DateTime(timezone=True)),
         sa.Column("finished_at", sa.DateTime(timezone=True)),
         sa.Column("activated_at", sa.DateTime(timezone=True)),
@@ -123,8 +126,12 @@ def upgrade() -> None:
             name="ck_umcs_embedding_migrations_dimensions_positive",
         ),
     )
-    op.create_index("ix_umcs_embedding_migrations_user_id", "umcs_embedding_migrations", ["user_id"])
-    op.create_index("ix_umcs_embedding_migrations_tenant_id", "umcs_embedding_migrations", ["tenant_id"])
+    op.create_index(
+        "ix_umcs_embedding_migrations_user_id", "umcs_embedding_migrations", ["user_id"]
+    )
+    op.create_index(
+        "ix_umcs_embedding_migrations_tenant_id", "umcs_embedding_migrations", ["tenant_id"]
+    )
     op.create_index(
         "ix_umcs_embedding_migrations_owner_status",
         "umcs_embedding_migrations",
@@ -150,7 +157,9 @@ def upgrade() -> None:
         sa.Column("previous_embedding_status", sa.String(16)),
         sa.Column("error_code", sa.String(80)),
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.ForeignKeyConstraint(
             ["migration_id", "user_id", "tenant_id"],
             [
@@ -172,8 +181,14 @@ def upgrade() -> None:
             name="ck_umcs_embedding_migration_items_status_valid",
         ),
     )
-    op.create_index("ix_umcs_embedding_migration_items_user_id", "umcs_embedding_migration_items", ["user_id"])
-    op.create_index("ix_umcs_embedding_migration_items_tenant_id", "umcs_embedding_migration_items", ["tenant_id"])
+    op.create_index(
+        "ix_umcs_embedding_migration_items_user_id", "umcs_embedding_migration_items", ["user_id"]
+    )
+    op.create_index(
+        "ix_umcs_embedding_migration_items_tenant_id",
+        "umcs_embedding_migration_items",
+        ["tenant_id"],
+    )
     _secure("umcs_embedding_migration_items")
 
     op.create_table(
@@ -185,7 +200,9 @@ def upgrade() -> None:
         sa.Column("active_version", sa.String(80), nullable=False),
         sa.Column("active_dimensions", sa.Integer(), nullable=False, server_default="1536"),
         sa.Column("migration_id", sa.Uuid()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.UniqueConstraint("user_id", "tenant_id", name="uq_umcs_active_embedding_space_owner"),
         sa.ForeignKeyConstraint(
             ["migration_id"],
@@ -202,8 +219,12 @@ def upgrade() -> None:
             name="ck_umcs_active_embedding_spaces_model_version_nonempty",
         ),
     )
-    op.create_index("ix_umcs_active_embedding_spaces_user_id", "umcs_active_embedding_spaces", ["user_id"])
-    op.create_index("ix_umcs_active_embedding_spaces_tenant_id", "umcs_active_embedding_spaces", ["tenant_id"])
+    op.create_index(
+        "ix_umcs_active_embedding_spaces_user_id", "umcs_active_embedding_spaces", ["user_id"]
+    )
+    op.create_index(
+        "ix_umcs_active_embedding_spaces_tenant_id", "umcs_active_embedding_spaces", ["tenant_id"]
+    )
     _secure("umcs_active_embedding_spaces")
 
     op.execute(
@@ -357,7 +378,9 @@ def downgrade() -> None:
     with op.batch_alter_table("umcs_memory_embeddings") as batch:
         batch.drop_constraint("fk_umcs_embedding_memory_version", type_="foreignkey")
         batch.drop_constraint("fk_umcs_embedding_migration_id", type_="foreignkey")
-        batch.drop_constraint("ck_umcs_memory_embeddings_embedding_dimension_matches", type_="check")
+        batch.drop_constraint(
+            "ck_umcs_memory_embeddings_embedding_dimension_matches", type_="check"
+        )
         batch.drop_constraint("ck_umcs_memory_embeddings_status_valid", type_="check")
         batch.drop_constraint("uq_umcs_embedding_memory_model_version", type_="unique")
         batch.create_unique_constraint(
@@ -370,15 +393,25 @@ def downgrade() -> None:
         batch.drop_column("status")
         batch.drop_column("embedding_dimension")
 
-    op.drop_index("ix_umcs_active_embedding_spaces_tenant_id", table_name="umcs_active_embedding_spaces")
-    op.drop_index("ix_umcs_active_embedding_spaces_user_id", table_name="umcs_active_embedding_spaces")
+    op.drop_index(
+        "ix_umcs_active_embedding_spaces_tenant_id", table_name="umcs_active_embedding_spaces"
+    )
+    op.drop_index(
+        "ix_umcs_active_embedding_spaces_user_id", table_name="umcs_active_embedding_spaces"
+    )
     op.drop_table("umcs_active_embedding_spaces")
 
-    op.drop_index("ix_umcs_embedding_migration_items_tenant_id", table_name="umcs_embedding_migration_items")
-    op.drop_index("ix_umcs_embedding_migration_items_user_id", table_name="umcs_embedding_migration_items")
+    op.drop_index(
+        "ix_umcs_embedding_migration_items_tenant_id", table_name="umcs_embedding_migration_items"
+    )
+    op.drop_index(
+        "ix_umcs_embedding_migration_items_user_id", table_name="umcs_embedding_migration_items"
+    )
     op.drop_table("umcs_embedding_migration_items")
 
-    op.drop_index("ix_umcs_embedding_migrations_owner_status", table_name="umcs_embedding_migrations")
+    op.drop_index(
+        "ix_umcs_embedding_migrations_owner_status", table_name="umcs_embedding_migrations"
+    )
     op.drop_index("ix_umcs_embedding_migrations_tenant_id", table_name="umcs_embedding_migrations")
     op.drop_index("ix_umcs_embedding_migrations_user_id", table_name="umcs_embedding_migrations")
     op.drop_table("umcs_embedding_migrations")

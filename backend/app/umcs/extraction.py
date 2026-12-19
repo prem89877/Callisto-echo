@@ -258,6 +258,7 @@ class UMCSExtractionPipeline:
         aasf_authorize: AsyncCallback | None,
         verify_ownership: AsyncCallback | None = None,
         verify_provenance: AsyncCallback | None = None,
+        require_provenance: bool = False,
         conflict_detector: ConflictDetector | None = None,
         aisl_gate: MemorySecurityGate | None = None,
         max_memories: int = DEFAULT_MAX_MEMORIES_PER_OWNER,
@@ -272,6 +273,9 @@ class UMCSExtractionPipeline:
         self.embedding_generator = self.cims_embedding_port
         self.aasf_authorize = aasf_authorize
         self.verify_ownership = verify_ownership
+        if require_provenance and verify_provenance is None:
+            # Production wiring must pass the verifier (app.state.aisl_provenance_verifier).
+            raise ValueError("verify_provenance is required when require_provenance is set")
         self.verify_provenance = verify_provenance
         self.conflict_detector = conflict_detector
         self.aisl_gate = aisl_gate or MemorySecurityGate()

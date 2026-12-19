@@ -15,8 +15,12 @@ RUN = "neia:5b0c8c1e-0d54-4c1b-9d7e-3f6a1b2c4d01"
 ORIGIN = "https://shop.test"
 FP = "f" * 64
 REQUEST = {
-    "requestId": "r1", "action": "click", "origin": ORIGIN, "risk": "high",
-    "targetFingerprint": FP, "summary": "Pay now",
+    "requestId": "r1",
+    "action": "click",
+    "origin": ORIGIN,
+    "risk": "high",
+    "targetFingerprint": FP,
+    "summary": "Pay now",
 }
 
 
@@ -56,11 +60,19 @@ class MemoryBackend:
         await self._gate()
         now = int(datetime.now(UTC).timestamp())
         row = {
-            "id": str(uuid.uuid4()), "user_id": self.user_id, "run_id": run_id,
-            "step_id": step_id, "action": action, "target": target, "parameters": parameters,
+            "id": str(uuid.uuid4()),
+            "user_id": self.user_id,
+            "run_id": run_id,
+            "step_id": step_id,
+            "action": action,
+            "target": target,
+            "parameters": parameters,
             "parameter_fingerprint": parameter_fingerprint(action, target, parameters),
-            "nonce": "n" * 64, "issued_at": now, "expires_at": now + ttl_seconds,
-            "status": "PENDING", "signature": None,
+            "nonce": "n" * 64,
+            "issued_at": now,
+            "expires_at": now + ttl_seconds,
+            "status": "PENDING",
+            "signature": None,
         }
         self.rows[row["id"]] = row
         self.created += 1
@@ -128,8 +140,11 @@ class RequestApproval(unittest.TestCase):
 
     def test_not_approved_states_never_give_an_approved_receipt(self):
         for status, expected in (
-            ("REJECTED", "denied"), ("REVOKED", "denied"), ("CONSUMED", "denied"),
-            ("SUPERSEDED", "denied"), ("WHATEVER", "denied"),
+            ("REJECTED", "denied"),
+            ("REVOKED", "denied"),
+            ("CONSUMED", "denied"),
+            ("SUPERSEDED", "denied"),
+            ("WHATEVER", "denied"),
         ):
             backend = MemoryBackend()
             h = handler(backend)
@@ -161,8 +176,11 @@ class RequestApproval(unittest.TestCase):
         h = handler(backend)
         run(h.request_approval(REQUEST))
         for changes in (
-            {"summary": "Pay 10x"}, {"targetFingerprint": "0" * 64},
-            {"origin": "https://evil.test"}, {"action": "type"}, {"risk": "low"},
+            {"summary": "Pay 10x"},
+            {"targetFingerprint": "0" * 64},
+            {"origin": "https://evil.test"},
+            {"action": "type"},
+            {"risk": "low"},
         ):
             with self.assertRaises(NEIASecurityError) as caught:
                 run(h.request_approval({**REQUEST, **changes}))
@@ -180,9 +198,15 @@ class RequestApproval(unittest.TestCase):
     def test_malformed_requests_are_refused(self):
         h = handler(MemoryBackend())
         for changes in (
-            {"requestId": ""}, {"requestId": None}, {"action": " "}, {"action": "x" * 200},
-            {"origin": "javascript:alert(1)"}, {"origin": None}, {"risk": ""},
-            {"targetFingerprint": ""}, {"summary": 5},
+            {"requestId": ""},
+            {"requestId": None},
+            {"action": " "},
+            {"action": "x" * 200},
+            {"origin": "javascript:alert(1)"},
+            {"origin": None},
+            {"risk": ""},
+            {"targetFingerprint": ""},
+            {"summary": 5},
         ):
             with self.assertRaises(NEIASecurityError, msg=str(changes)):
                 run(h.request_approval({**REQUEST, **changes}))
@@ -232,20 +256,32 @@ class VerifyReceipt(unittest.TestCase):
 
     def test_receipt_is_bound_to_request_id_target_and_content(self):
         for changes in (
-            {"requestId": "r2"}, {"targetFingerprint": "0" * 64}, {"origin": "https://evil.test"},
-            {"summary": "other"}, {"action": "type"}, {"risk": "low"},
+            {"requestId": "r2"},
+            {"targetFingerprint": "0" * 64},
+            {"origin": "https://evil.test"},
+            {"summary": "other"},
+            {"action": "type"},
+            {"risk": "low"},
         ):
             self.assertFalse(self.verify(request={**REQUEST, **changes}), changes)
         self.assertEqual(self.backend.consumed, [])
 
     def test_tampered_receipts_are_denied(self):
         for changes in (
-            {"decision": "pending"}, {"decision": "denied"}, {"requestId": "r2"},
-            {"targetFingerprint": "0" * 64}, {"authorizationRef": "aasf:approval:other"},
-            {"authorizationRef": ""}, {"expiresAt": "2099-01-01T00:00:00Z"},
-            {"expiresAt": "garbage"}, {"expiresAt": "2026-12-15T00:00:00"}, {"expiresAt": None},
-            {"approvalId": str(uuid.uuid4())}, {"approvalId": "not-a-uuid"},
-            {"approvalId": f"standing:{uuid.uuid4()}"}, {"approvalId": None},
+            {"decision": "pending"},
+            {"decision": "denied"},
+            {"requestId": "r2"},
+            {"targetFingerprint": "0" * 64},
+            {"authorizationRef": "aasf:approval:other"},
+            {"authorizationRef": ""},
+            {"expiresAt": "2099-01-01T00:00:00Z"},
+            {"expiresAt": "garbage"},
+            {"expiresAt": "2026-12-15T00:00:00"},
+            {"expiresAt": None},
+            {"approvalId": str(uuid.uuid4())},
+            {"approvalId": "not-a-uuid"},
+            {"approvalId": f"standing:{uuid.uuid4()}"},
+            {"approvalId": None},
             {"approvalId": self.receipt["approvalId"].upper()},
         ):
             self.assertFalse(self.verify(receipt={**self.receipt, **changes}), changes)
@@ -254,8 +290,12 @@ class VerifyReceipt(unittest.TestCase):
     def test_unapproved_or_badly_signed_rows_are_denied(self):
         row = self.backend.rows[self.receipt["approvalId"]]
         for status, signature in (
-            ("PENDING", None), ("REJECTED", None), ("REVOKED", None), ("SUPERSEDED", None),
-            ("APPROVED", "0" * 64), ("APPROVED", None),
+            ("PENDING", None),
+            ("REJECTED", None),
+            ("REVOKED", None),
+            ("SUPERSEDED", None),
+            ("APPROVED", "0" * 64),
+            ("APPROVED", None),
         ):
             row["status"], row["signature"] = status, signature
             self.assertFalse(self.verify(), (status, signature))
@@ -265,8 +305,10 @@ class VerifyReceipt(unittest.TestCase):
         row = self.backend.rows[self.receipt["approvalId"]]
         row["expires_at"] = row["issued_at"] - 1
         row["signature"] = sign(row, KEY)
-        receipt = {**self.receipt, "expiresAt": datetime.fromtimestamp(
-            row["expires_at"], UTC).isoformat()}
+        receipt = {
+            **self.receipt,
+            "expiresAt": datetime.fromtimestamp(row["expires_at"], UTC).isoformat(),
+        }
         self.assertFalse(self.verify(receipt=receipt))
 
     def test_a_row_edited_after_signing_is_denied(self):
@@ -278,9 +320,7 @@ class VerifyReceipt(unittest.TestCase):
         other_user = str(uuid.uuid4())
         other_backend = MemoryBackend(user_id=other_user)
         other_backend.rows = self.backend.rows  # same table; each backend is bound to one user
-        other = NEIAApprovalHandler(
-            other_backend, user_id=other_user, run_id=RUN, signing_key=KEY
-        )
+        other = NEIAApprovalHandler(other_backend, user_id=other_user, run_id=RUN, signing_key=KEY)
         self.assertFalse(self.verify(h=other))
         self.assertEqual(self.backend.consumed, [])
 

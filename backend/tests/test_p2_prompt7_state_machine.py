@@ -22,12 +22,15 @@ def test_happy_path():
     assert (step.state, step.version) == (S.EXTERNALLY_VERIFIED, 3)
 
 
-@pytest.mark.parametrize(("target", "kwargs", "code"), [
-    (S.AUTHORIZED, {"actor": "IARE"}, "not_state_owner"),
-    (S.AUTHORIZED, {"expected_version": 9}, "stale_version"),
-    (S.DISPATCHED, {}, "transition_not_allowed"),
-    (S.AUTHORIZED, {}, "authorization_reference_required"),
-])
+@pytest.mark.parametrize(
+    ("target", "kwargs", "code"),
+    [
+        (S.AUTHORIZED, {"actor": "IARE"}, "not_state_owner"),
+        (S.AUTHORIZED, {"expected_version": 9}, "stale_version"),
+        (S.DISPATCHED, {}, "transition_not_allowed"),
+        (S.AUTHORIZED, {}, "authorization_reference_required"),
+    ],
+)
 def test_rejections(target, kwargs, code):
     with pytest.raises(TransitionRejected) as error:
         move(StepState("t", "r", "s"), target, **kwargs)

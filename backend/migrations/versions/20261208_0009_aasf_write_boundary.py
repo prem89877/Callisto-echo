@@ -7,6 +7,7 @@ A user JWT may read only its own AASF records. INSERT/UPDATE operations on grant
 approvals, standing approvals and action intents must pass through the backend, which
 sets app.aasf_internal_write transaction-locally after binding the verified user.
 """
+
 from alembic import op
 
 revision = "0009"
@@ -47,8 +48,7 @@ def upgrade() -> None:
     op.execute("DROP POLICY IF EXISTS aasf_human_approvals_insert_own ON aasf_human_approvals")
     op.execute(
         "CREATE POLICY aasf_human_approvals_insert_internal ON aasf_human_approvals "
-        "FOR INSERT TO authenticated WITH CHECK (user_id = (SELECT auth.uid()) AND "
-        + marker + ")"
+        "FOR INSERT TO authenticated WITH CHECK (user_id = (SELECT auth.uid()) AND " + marker + ")"
     )
 
 

@@ -15,6 +15,7 @@ import logging
 import uuid
 from typing import TYPE_CHECKING, Any, Final, Literal
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.user_data import AuditLog
@@ -155,3 +156,18 @@ async def stage_security_event(
     )
     session.add(row)
     return row
+
+
+async def purge_expired_security_audit_events(session: AsyncSession) -> int:
+    """Delete expired ``security_audit_events`` rows via the DB-owned purge function.
+
+    PostgreSQL only. Rows with ``retention_until IS NULL`` are never purged. The caller's DB role
+    must be ``service_role`` (EXECUTE is granted to nobody else). Run externally/manually: there
+    is no scheduler. Returns the number of deleted rows; commits the session.
+    """
+    if session.get_bind().dialect.name != "postgresql":
+        raise RuntimeError("audit_purge_requires_postgresql")
+    result = await session.execute(text("SELECT public.security_audit_events_purge_expired()"))
+    deleted = int(result.scalar_one())
+    await session.commit()
+    return deleted

@@ -86,9 +86,7 @@ class TaskContract(_Record):
                 raise ContractError("unknown_dependency")
         done: set[str] = set()
         while len(done) < len(known):
-            ready = {
-                n for n in known - done if set(self.dependencies.get(n, ())) <= done
-            }
+            ready = {n for n in known - done if set(self.dependencies.get(n, ())) <= done}
             if not ready:
                 raise ContractError("dependency_cycle")
             done |= ready
@@ -208,9 +206,7 @@ class ProviderContract(_Record):
     error: ProviderErrorCode | None = None
 
     def __post_init__(self) -> None:
-        _require(
-            provider_id=self.provider_id, model_id=self.model_id, request_id=self.request_id
-        )
+        _require(provider_id=self.provider_id, model_id=self.model_id, request_id=self.request_id)
         if self.latency_ms < 0:
             raise ContractError("negative_latency")
         if (self.error is None) == (self.response_ref is None):

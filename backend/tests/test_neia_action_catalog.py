@@ -36,8 +36,15 @@ class NeiaActionCatalog(unittest.TestCase):
         self.assertFalse(standing_eligible("payment_execution"))
 
     def test_unknown_and_unsupported_neia_actions_stay_critical(self):
-        for name in ("neia.download", "neia.upload", "neia.evaluate", "neia.", "neia.click2",
-                     "click", "neia"):
+        for name in (
+            "neia.download",
+            "neia.upload",
+            "neia.evaluate",
+            "neia.",
+            "neia.click2",
+            "click",
+            "neia",
+        ):
             result = classify_action(name)
             self.assertEqual(result.level, RiskLevel.CRITICAL, name)
             self.assertEqual(result.factors, ("unknown_action",), name)

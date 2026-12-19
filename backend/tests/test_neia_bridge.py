@@ -13,6 +13,7 @@ import pytest
 
 from app.neia.actions import build_request, parse_result, succeeded
 from app.neia.bridge import NEIABridge, NEIABridgeError
+from tests.helpers import allow_permit
 
 FAKE = """
 import json, sys
@@ -41,7 +42,9 @@ async def _broken(_: str) -> bool:
 )
 def test_approval_is_denied_unless_explicit(handler: object, decision: str) -> None:
     async def run() -> None:
-        async with NEIABridge(approve=handler, command=[sys.executable, "-c", FAKE]) as bridge:  # type: ignore[arg-type]
+        async with NEIABridge(
+            permit_check=allow_permit, approve=handler, command=[sys.executable, "-c", FAKE]
+        ) as bridge:  # type: ignore[arg-type]
             assert json.loads(await bridge.execute("{}")) == {"decision": decision}
 
     asyncio.run(run())
@@ -49,7 +52,9 @@ def test_approval_is_denied_unless_explicit(handler: object, decision: str) -> N
 
 def test_process_exit_fails_pending_calls() -> None:
     async def run() -> None:
-        async with NEIABridge(command=[sys.executable, "-c", FAKE]) as bridge:
+        async with NEIABridge(
+            permit_check=allow_permit, command=[sys.executable, "-c", FAKE]
+        ) as bridge:
             with pytest.raises(NEIABridgeError) as caught:
                 await bridge.new_tab()
             assert caught.value.code == "BRIDGE_CLOSED"
@@ -83,10 +88,16 @@ class _Page(BaseHTTPRequestHandler):
 
 async def cims(origin: str, operation: str) -> dict[str, object]:
     return {
-        "providerRef": "test", "origin": origin, "automation": "allowed",
-        "allowedOperations": [operation], "restrictedOperations": [],
-        "requiredAuthentication": [], "route": "browser", "humanSteps": [],
-        "limitations": [], "reviewStatus": "reviewed",
+        "providerRef": "test",
+        "origin": origin,
+        "automation": "allowed",
+        "allowedOperations": [operation],
+        "restrictedOperations": [],
+        "requiredAuthentication": [],
+        "route": "browser",
+        "humanSteps": [],
+        "limitations": [],
+        "reviewStatus": "reviewed",
     }
 
 
@@ -97,10 +108,13 @@ class _Approver:
     async def request_approval(self, request):
         ok = await self._approve(request["summary"])
         return {
-            "decision": "approved" if ok else "denied", "approvalId": "a1",
-            "requestId": request["requestId"], "policyVersion": "test",
+            "decision": "approved" if ok else "denied",
+            "approvalId": "a1",
+            "requestId": request["requestId"],
+            "policyVersion": "test",
             "targetFingerprint": request["targetFingerprint"],
-            "expiresAt": "2099-01-01T00:00:00Z", "authorizationRef": "test-ref",
+            "expiresAt": "2099-01-01T00:00:00Z",
+            "authorizationRef": "test-ref",
         }
 
     async def verify_receipt(self, receipt, request):
@@ -121,7 +135,10 @@ def test_python_drives_the_real_browser(tmp_path: Path) -> None:
     async def run() -> None:
         env = {"NEIA_ALLOW_PRIVATE_HOSTS": "1", "NEIA_PROFILE_ROOT": str(tmp_path)}
         async with NEIABridge(
-            env=env, capability_handler=cims, aasf_handler=_Approver(approve)
+            permit_check=allow_permit,
+            env=env,
+            capability_handler=cims,
+            aasf_handler=_Approver(approve),
         ) as bridge:
             await bridge.start_session("tester", "bridge", headless=True)
             tab = await bridge.new_tab()

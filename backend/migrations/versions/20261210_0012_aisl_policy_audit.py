@@ -1,4 +1,5 @@
 """Prompt 6 AISL policy evaluation audit trail; append-only service-role access."""
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -21,22 +22,31 @@ def upgrade() -> None:
         sa.Column("finding_ids", sa.JSON(), nullable=False),
         sa.Column("evidence_refs", sa.JSON(), nullable=False),
         sa.Column("obligations", sa.JSON(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
     )
-    op.create_index("ix_aisl_policy_audit_context_ref_hash",
-                    "aisl_policy_evaluation_audit", ["context_ref_hash"])
+    op.create_index(
+        "ix_aisl_policy_audit_context_ref_hash",
+        "aisl_policy_evaluation_audit",
+        ["context_ref_hash"],
+    )
     if op.get_context().dialect.name != "postgresql":
         return  # RLS/role grants are PostgreSQL/Supabase-only (SQLite is used for tests)
     op.execute("ALTER TABLE aisl_policy_evaluation_audit ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE aisl_policy_evaluation_audit FORCE ROW LEVEL SECURITY")
     op.execute("REVOKE ALL ON TABLE aisl_policy_evaluation_audit FROM PUBLIC, authenticated")
-    op.execute("DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN "
-               "REVOKE ALL ON TABLE aisl_policy_evaluation_audit FROM anon; END IF; "
-               "IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN "
-               "GRANT INSERT, SELECT ON TABLE aisl_policy_evaluation_audit TO service_role; "
-               "END IF; END $$;")
+    op.execute(
+        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN "
+        "REVOKE ALL ON TABLE aisl_policy_evaluation_audit FROM anon; END IF; "
+        "IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN "
+        "GRANT INSERT, SELECT ON TABLE aisl_policy_evaluation_audit TO service_role; "
+        "END IF; END $$;"
+    )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_aisl_policy_audit_context_ref_hash", table_name="aisl_policy_evaluation_audit")
+    op.drop_index(
+        "ix_aisl_policy_audit_context_ref_hash", table_name="aisl_policy_evaluation_audit"
+    )
     op.drop_table("aisl_policy_evaluation_audit")

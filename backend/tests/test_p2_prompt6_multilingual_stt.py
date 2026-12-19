@@ -1,4 +1,5 @@
 """Prompt 6 5.10 multilingual and STT behaviour (real app.language.analysis)."""
+
 from __future__ import annotations
 
 import pytest
@@ -9,7 +10,9 @@ from tests.iare_fakes import say
 from tests.p2_prompt6_support import blocked, case_params
 
 pytestmark = pytest.mark.p2_case(
-    suite="multilingual_stt", requirement_id="P6-5.10", fixture_version="1",
+    suite="multilingual_stt",
+    requirement_id="P6-5.10",
+    fixture_version="1",
     provider_validation="SYNTHETIC",
 )
 GROUP = "multilingual_stt"

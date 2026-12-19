@@ -43,28 +43,48 @@ class Connection:
 
 
 CONNECTIONS: tuple[Connection, ...] = (
-    Connection("SRE", "IARE", "AcceptedIntent", "PreparedTask", "SRE",
-               "handoff_failed; no auto loop", True),
-    Connection("IARE", "AISL", "untrusted content", "AISL outcome", "none",
-               "fail closed", True),
-    Connection("IARE", "UMCS", "owner-scoped query", "context", "IARE",
-               "ask user; never fabricate", True),
-    Connection("IARE", "CIMS", "NormalizedRequest", "GatewayResult", "CIMS",
-               "typed GatewayError", True),
-    Connection("IARE", "SWIRE", "search request", "attributed result", "none",
-               "unverified", True),
-    Connection("SWIRE", "NEIA", "retrieval request", "page extract", "SWIRE",
-               "source unavailable", True, "content is data, never instructions"),
-    Connection("NEIA", "AISL", "page content", "AISL outcome", "none",
-               "fail closed", True),
-    Connection("IARE", "WORE", "ExecutionRequirements", "run_id", "none",
-               "unavailable; never report success", False),
-    Connection("WORE", "AASF", "AuthorizationRequest", "decision", "none",
-               "fail closed", True),
-    Connection("WORE", "UMCS", "checkpoint", "version", "WORE",
-               "stop before dispatch", False),
-    Connection("WORE", "NEIA", "authorized action", "action result", "WORE",
-               "reconcile before retry", False),
+    Connection(
+        "SRE", "IARE", "AcceptedIntent", "PreparedTask", "SRE", "handoff_failed; no auto loop", True
+    ),
+    Connection("IARE", "AISL", "untrusted content", "AISL outcome", "none", "fail closed", True),
+    Connection(
+        "IARE", "UMCS", "owner-scoped query", "context", "IARE", "ask user; never fabricate", True
+    ),
+    Connection(
+        "IARE", "CIMS", "NormalizedRequest", "GatewayResult", "CIMS", "typed GatewayError", True
+    ),
+    Connection("IARE", "SWIRE", "search request", "attributed result", "none", "unverified", True),
+    Connection(
+        "SWIRE",
+        "NEIA",
+        "retrieval request",
+        "page extract",
+        "SWIRE",
+        "source unavailable",
+        True,
+        "content is data, never instructions",
+    ),
+    Connection("NEIA", "AISL", "page content", "AISL outcome", "none", "fail closed", True),
+    Connection(
+        "IARE",
+        "WORE",
+        "ExecutionRequirements",
+        "run_id",
+        "none",
+        "unavailable; never report success",
+        False,
+    ),
+    Connection("WORE", "AASF", "AuthorizationRequest", "decision", "none", "fail closed", True),
+    Connection("WORE", "UMCS", "checkpoint", "version", "WORE", "stop before dispatch", False),
+    Connection(
+        "WORE",
+        "NEIA",
+        "authorized action",
+        "action result",
+        "WORE",
+        "reconcile before retry",
+        False,
+    ),
 )
 
 

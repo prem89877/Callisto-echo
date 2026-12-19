@@ -1,4 +1,5 @@
 """Prompt 6 5.2 intent understanding (real app.language.analysis and IARE harness)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +12,9 @@ from tests.iare_fakes import build, say
 from tests.p2_prompt6_support import blocked, case_params, load_group
 
 pytestmark = pytest.mark.p2_case(
-    suite="intent_understanding", requirement_id="P6-5.2", fixture_version="1",
+    suite="intent_understanding",
+    requirement_id="P6-5.2",
+    fixture_version="1",
     provider_validation="SYNTHETIC",
 )
 GROUP = "intent_understanding"

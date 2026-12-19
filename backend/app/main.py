@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.aisl.aasf_adapter import AISLAASFProvider
-from app.aisl.runtime import build_aisl_gate, build_aisl_ingress
+from app.aisl.provenance_verifier import InMemoryProvenanceStore
+from app.aisl.runtime import build_aisl_gate, build_aisl_ingress, build_provenance_verifier
 from app.api.v1.router import api_router
 from app.auth.service import build_token_verifier
 from app.core.config import Settings, load_settings
@@ -70,7 +71,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.aisl_ingress = build_aisl_ingress()
     app.state.aasf_aisl_provider = AISLAASFProvider(app.state.aisl_ingress)
     # Prompt 3: jailbreak-aware ingress for external content + user-turn chat gate.
-    app.state.aisl_external_ingress = build_aisl_ingress(jailbreak_aware=True)
+    # Provenance is signed at ingress (key ring from AISL_PROVENANCE_SIGNING_KEY[_PREVIOUS],
+    # required in production) and verified downstream through app.state.aisl_provenance_verifier.
+    keyring = settings.provenance_keyring
+    provenance_store = InMemoryProvenanceStore()
+    app.state.aisl_provenance_store = provenance_store
+    app.state.aisl_provenance_verifier = build_provenance_verifier(keyring, provenance_store)
+    app.state.aisl_external_ingress = build_aisl_ingress(
+        jailbreak_aware=True, keyring=keyring, provenance_store=provenance_store
+    )
     app.state.aisl_gate = build_aisl_gate()
 
     register_exception_handlers(app)

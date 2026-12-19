@@ -44,6 +44,8 @@ jobs:
           node-version: "22"
       - name: Allow Chrome sandbox on runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # pip security advisory PYSEC-2026-3721: pip must be >=26.2.
+      - run: python -m pip install --upgrade "pip>=26.2,<27"
       - run: pip install -r backend/requirements-dev.txt
       - name: Real browser tests (bridge + AISL)
         working-directory: backend

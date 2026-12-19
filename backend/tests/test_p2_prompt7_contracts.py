@@ -31,50 +31,71 @@ def _rejects(code: str, build: Callable[[], Any]) -> None:
 
 
 def test_task_dependencies_are_checked() -> None:
-    _rejects("dependency_cycle", lambda: TaskContract(
-        "t1", "x", subtasks=("a", "b"), dependencies={"a": ("b",), "b": ("a",)}))
-    _rejects("unknown_dependency", lambda: TaskContract(
-        "t1", "x", subtasks=("a",), dependencies={"a": ("z",)}))
+    _rejects(
+        "dependency_cycle",
+        lambda: TaskContract(
+            "t1", "x", subtasks=("a", "b"), dependencies={"a": ("b",), "b": ("a",)}
+        ),
+    )
+    _rejects(
+        "unknown_dependency",
+        lambda: TaskContract("t1", "x", subtasks=("a",), dependencies={"a": ("z",)}),
+    )
 
 
 def test_verified_evidence_needs_fresh_trusted_proof() -> None:
     def build(authority: str, fresh: bool, result: VerificationStatus) -> EvidenceContract:
-        return EvidenceContract("e1", "c1", "s1", authority, datetime.now(UTC), "ref", fresh,
-                                "booking:1", result, EvidenceClass.VERIFIED)
+        return EvidenceContract(
+            "e1",
+            "c1",
+            "s1",
+            authority,
+            datetime.now(UTC),
+            "ref",
+            fresh,
+            "booking:1",
+            result,
+            EvidenceClass.VERIFIED,
+        )
 
     ok = VerificationStatus.VERIFIED
     assert build("AUTHORITATIVE", True, ok).to_dict()["classification"] == "VERIFIED"
     _rejects("verified_without_proof", lambda: build("UNTRUSTED", True, ok))
     _rejects("verified_without_proof", lambda: build("AUTHORITATIVE", False, ok))
-    _rejects("verified_without_proof",
-             lambda: build("AUTHORITATIVE", True, VerificationStatus.UNKNOWN))
+    _rejects(
+        "verified_without_proof", lambda: build("AUTHORITATIVE", True, VerificationStatus.UNKNOWN)
+    )
 
 
 def test_approval_must_be_bound() -> None:
     assert "approved" in APPROVAL_STATES
-    _rejects("approval_not_bound", lambda: AuthorizationContract(
-        "t", "a", "pay", RiskLevel.HIGH, True, "approved", "ref"))
-    _rejects("approval_requirement_mismatch", lambda: AuthorizationContract(
-        "t", "a", "pay", RiskLevel.HIGH, True, "not_required"))
+    _rejects(
+        "approval_not_bound",
+        lambda: AuthorizationContract("t", "a", "pay", RiskLevel.HIGH, True, "approved", "ref"),
+    )
+    _rejects(
+        "approval_requirement_mismatch",
+        lambda: AuthorizationContract("t", "a", "pay", RiskLevel.HIGH, True, "not_required"),
+    )
 
 
 def test_execution_success_needs_external_reference() -> None:
-    _rejects("verified_without_external_reference",
-             lambda: ExecutionContract("t", "r", "s", "externally_verified"))
+    _rejects(
+        "verified_without_external_reference",
+        lambda: ExecutionContract("t", "r", "s", "externally_verified"),
+    )
     _rejects("unknown_execution_state", lambda: ExecutionContract("t", "r", "s", "done"))
 
 
 def test_provider_has_one_result_and_no_credentials() -> None:
-    _rejects("exactly_one_of_response_or_error",
-             lambda: ProviderContract("p", "m", (), "q", 1))
+    _rejects("exactly_one_of_response_or_error", lambda: ProviderContract("p", "m", (), "q", 1))
     assert not any("credential" in n for n in ProviderContract.__dataclass_fields__)
 
 
 def test_suggestion_acceptance_is_not_authorization() -> None:
     names = SuggestionContract.__dataclass_fields__
     assert not any("approv" in n or "authori" in n for n in names)
-    _rejects("acceptance_missing",
-             lambda: SuggestionContract("s", "i", (), "accepted", False))
+    _rejects("acceptance_missing", lambda: SuggestionContract("s", "i", (), "accepted", False))
 
 
 def test_schema_version_compatibility() -> None:

@@ -80,10 +80,14 @@ STUBS = [
     "CREATE TABLE auth.users (id uuid PRIMARY KEY)",
     "CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS "
     "$$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$",
-    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') "
-    "THEN CREATE ROLE authenticated NOLOGIN; END IF; END $$",
-    "GRANT USAGE ON SCHEMA public, auth TO authenticated",
-    "GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated",
+    # Supabase roles: migrations revoke from ``anon`` and grant to ``service_role``, so a
+    # plain PostgreSQL needs all three to exist before ``alembic upgrade head``.
+    "DO $$ DECLARE r text; BEGIN FOREACH r IN ARRAY "
+    "ARRAY['anon', 'authenticated', 'service_role'] LOOP "
+    "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) "
+    "THEN EXECUTE format('CREATE ROLE %I NOLOGIN', r); END IF; END LOOP; END $$",
+    "GRANT USAGE ON SCHEMA public, auth TO anon, authenticated, service_role",
+    "GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role",
     f"INSERT INTO auth.users VALUES ('{USER_A}'), ('{USER_B}')",
 ]
 

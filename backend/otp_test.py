@@ -32,8 +32,12 @@ def chk(name, ok, extra=""):
 
 email = input("Test user email: ")
 pw = getpass.getpass("Password (hidden): ")
-r = httpx.post(env["SUPABASE_URL"] + "/auth/v1/token?grant_type=password", headers=H,
-               json={"email": email, "password": pw}, timeout=30)
+r = httpx.post(
+    env["SUPABASE_URL"] + "/auth/v1/token?grant_type=password",
+    headers=H,
+    json={"email": email, "password": pw},
+    timeout=30,
+)
 tok = r.json().get("access_token")
 if not tok:
     sys.exit("login failed")
@@ -61,8 +65,9 @@ def new_challenge():
 
 
 def verify(cid, code):
-    return call("POST", "/aasf/sensitive-verification/verify",
-                {"challenge_id": cid, "code": code})[0]
+    return call("POST", "/aasf/sensitive-verification/verify", {"challenge_id": cid, "code": code})[
+        0
+    ]
 
 
 async def dbstatus():
@@ -71,7 +76,9 @@ async def dbstatus():
     try:
         return await con.fetchval(
             "select status from sensitive_verifications "
-            "where session_id=$1::uuid order by verified_at desc limit 1", sid)
+            "where session_id=$1::uuid order by verified_at desc limit 1",
+            sid,
+        )
     finally:
         await con.close()
 
@@ -102,18 +109,23 @@ chk("C1 new challenge", c == 202 and code3, f"({c})")
 cid3 = j.get("challenge_id")
 c = verify(cid3, "000000" if code3 != "000000" else "111111")
 chk("C2 one wrong code refused", c == 401, f"({c})")
-c, v = call("POST", "/aasf/sensitive-verification/verify",
-            {"challenge_id": cid3, "code": code3})
-chk("C3 correct code accepted, 1800s window",
-    c == 200 and v.get("status") == "ACTIVE" and v.get("window_seconds") == 1800, f"({c})")
+c, v = call("POST", "/aasf/sensitive-verification/verify", {"challenge_id": cid3, "code": code3})
+chk(
+    "C3 correct code accepted, 1800s window",
+    c == 200 and v.get("status") == "ACTIVE" and v.get("window_seconds") == 1800,
+    f"({c})",
+)
 e1 = v.get("expires_at")
 c = verify(cid3, code3)
 chk("C4 replay of used code refused", c == 401, f"({c})")
 for i in range(3):
     time.sleep(5)
     c, j = call("POST", "/aasf/sensitive-verification/request")
-    chk(f"C5.{i+1} repeat use keeps same expires_at",
-        c == 202 and j.get("status") == "ACTIVE" and j.get("expires_at") == e1, f"({c})")
+    chk(
+        f"C5.{i + 1} repeat use keeps same expires_at",
+        c == 202 and j.get("status") == "ACTIVE" and j.get("expires_at") == e1,
+        f"({c})",
+    )
 
 # D: logout revokes
 s0 = asyncio.run(dbstatus())

@@ -5,6 +5,7 @@ They contain fixed fields only: no assertion messages, no failure text, no raw d
 is reduced to its exception CLASS NAME. A skip whose reason starts with ``BLOCKED:`` is recorded
 as BLOCKED; any other skip is NOT_RUN. A test is never recorded as PASS unless it passed.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,9 +23,17 @@ _SAFE = re.compile(r"[^A-Za-z0-9_.\-]+")
 
 
 def build_evidence_record(
-    *, test_id: str, suite: str, case_id: str, requirement_id: str, fixture_version: str,
-    result: str, provider_validation: str, assertions: list[str] | None = None,
-    failure_code: str | None = None, now: datetime | None = None,
+    *,
+    test_id: str,
+    suite: str,
+    case_id: str,
+    requirement_id: str,
+    fixture_version: str,
+    result: str,
+    provider_validation: str,
+    assertions: list[str] | None = None,
+    failure_code: str | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     if result not in SCHEMA_RESULTS:
         raise ValueError("invalid result")
@@ -78,11 +87,15 @@ def pytest_runtest_makereport(item: Any, call: Any) -> Any:
     callspec = getattr(item, "callspec", None)
     case_id = str(callspec.id) if callspec is not None else item.name
     record = build_evidence_record(
-        test_id=item.nodeid, suite=str(meta.get("suite", "unknown")), case_id=case_id,
+        test_id=item.nodeid,
+        suite=str(meta.get("suite", "unknown")),
+        case_id=case_id,
         requirement_id=str(meta.get("requirement_id", "unknown")),
-        fixture_version=str(meta.get("fixture_version", "unknown")), result=result,
+        fixture_version=str(meta.get("fixture_version", "unknown")),
+        result=result,
         provider_validation=str(meta.get("provider_validation", "SYNTHETIC")),
-        assertions=list(meta.get("assertions", [])), failure_code=code,
+        assertions=list(meta.get("assertions", [])),
+        failure_code=code,
     )
     target = Path(os.environ.get("P2_PROMPT6_EVIDENCE_DIR", str(_DEFAULT_DIR)))
     try:

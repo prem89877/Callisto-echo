@@ -17,6 +17,7 @@ key is never released, so a blind second payment is refused by step 4.
 
 Nothing here persists data. No partner endpoint, limit or capability is assumed.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -88,8 +89,9 @@ def payment_action_fingerprint(request: PaymentRequest) -> str:
 
 
 class ApprovalVerifier(Protocol):
-    async def verify(self, *, approval_reference: str, action_fingerprint: str,
-                     request: PaymentRequest) -> bool: ...
+    async def verify(
+        self, *, approval_reference: str, action_fingerprint: str, request: PaymentRequest
+    ) -> bool: ...
 
 
 class DuplicatePaymentGuard(Protocol):
@@ -185,9 +187,7 @@ class AuthorizedBBPSClient:
 
     async def initiate_payment(self, request: PaymentRequest) -> PaymentDispatchResult:
         # 1) active partner + capability
-        require_partner_capability(
-            self._partner.authorization, BBPSCapability.PAYMENT_INITIATION
-        )
+        require_partner_capability(self._partner.authorization, BBPSCapability.PAYMENT_INITIATION)
         # 2) request validation (the maximum comes from configuration, never a constant)
         if self._max_amount_minor is None:
             raise BBPSConfigurationError("BBPS_MAX_AMOUNT_NOT_CONFIGURED")
@@ -210,7 +210,9 @@ class AuthorizedBBPSClient:
             status: TransactionStatus = await self._call(self._partner.initiate_payment(request))
         except PartnerRejectedError:
             return PaymentDispatchResult(
-                ActionOutcome.FAILED, None, reconcile_first=False,
+                ActionOutcome.FAILED,
+                None,
+                reconcile_first=False,
                 error_code="BBPS_PARTNER_REJECTED",
             )
         except Exception as error:
@@ -253,7 +255,9 @@ class AuthorizedBBPSClient:
             )
         except Exception:
             return PaymentDispatchResult(
-                ActionOutcome.UNKNOWN, None, reconcile_first=True,
+                ActionOutcome.UNKNOWN,
+                None,
+                reconcile_first=True,
                 error_code="BBPS_STATUS_UNAVAILABLE",
             )
         outcome = bbps_state_to_action_outcome(
@@ -267,9 +271,8 @@ class AuthorizedBBPSClient:
         return PaymentDispatchResult(
             outcome,
             status,
-            reconcile_first=outcome not in {
-                ActionOutcome.EXTERNALLY_VERIFIED, ActionOutcome.FAILED
-            },
+            reconcile_first=outcome
+            not in {ActionOutcome.EXTERNALLY_VERIFIED, ActionOutcome.FAILED},
         )
 
 
@@ -299,7 +302,8 @@ async def fetch_bill_or_fallback(
         )
     except Exception:
         decision = decide_bbps_fallback(
-            partner=client.authorization, operation=BBPSOperation.BILL_FETCH,
+            partner=client.authorization,
+            operation=BBPSOperation.BILL_FETCH,
             bill_fetch_failed=True,
         )
     return BillTaskResult(None, decision)

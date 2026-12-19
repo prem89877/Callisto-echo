@@ -24,12 +24,28 @@ def say(text, mode=InputMode.TEXT, confidence=None, alternatives=(), uid="u1", o
 
 
 def plan(action="final_cancellation", flow="flight_hotel_train", entities=()):
-    step = {"key": "s1", "description": "do it", "flow": flow, "action": action,
-            "required_inputs": [], "produces": [], "depends_on": [], "condition": None,
-            "expected_output": "result"}
-    return json.dumps({"language": "hi-Latn", "intent": action, "entities": list(entities),
-                       "unknown_fields": [], "subtasks": [step], "risk_signals": [],
-                       "ambiguities": []})
+    step = {
+        "key": "s1",
+        "description": "do it",
+        "flow": flow,
+        "action": action,
+        "required_inputs": [],
+        "produces": [],
+        "depends_on": [],
+        "condition": None,
+        "expected_output": "result",
+    }
+    return json.dumps(
+        {
+            "language": "hi-Latn",
+            "intent": action,
+            "entities": list(entities),
+            "unknown_fields": [],
+            "subtasks": [step],
+            "risk_signals": [],
+            "ambiguities": [],
+        }
+    )
 
 
 class RealAISL:
@@ -37,8 +53,9 @@ class RealAISL:
         self.orchestrator = AISLSecurityOrchestrator(detector=AISLPromptInjectionDetector())
 
     async def inspect(self, *, content, source_id, source_kind, owner):
-        return await self.orchestrator.inspect(AISLInspectionRequest(
-            content=content, content_ref=source_id, source_kind=source_kind))
+        return await self.orchestrator.inspect(
+            AISLInspectionRequest(content=content, content_ref=source_id, source_kind=source_kind)
+        )
 
 
 class Deps:
@@ -67,14 +84,24 @@ class Deps:
         return task if task and task.owner_user_id == owner_user_id else None
 
     async def latest_open(self, *, owner_user_id, conversation_ref):
-        found = [t for t in self.tasks.values()
-                 if t.owner_user_id == owner_user_id and t.conversation_ref == conversation_ref
-                 and t.status.value in ("needs_clarification", "awaiting_confirmation")]
+        found = [
+            t
+            for t in self.tasks.values()
+            if t.owner_user_id == owner_user_id
+            and t.conversation_ref == conversation_ref
+            and t.status.value in ("needs_clarification", "awaiting_confirmation")
+        ]
         return found[-1] if found else None
 
     async def by_suggestion(self, *, owner_user_id, suggestion_id):
-        return next((t for t in self.tasks.values() if t.owner_user_id == owner_user_id
-                     and t.suggestion_id == suggestion_id), None)
+        return next(
+            (
+                t
+                for t in self.tasks.values()
+                if t.owner_user_id == owner_user_id and t.suggestion_id == suggestion_id
+            ),
+            None,
+        )
 
     async def save(self, task):
         self.tasks[task.task_id] = task
@@ -89,8 +116,16 @@ class Deps:
 
 def build(raw=None):
     deps, aisl = Deps(raw or plan()), RealAISL()
-    planner = CCTDEngine(screen=CCTDEScreen(aisl), context=deps, llm=deps, bookings=deps,
-                         clock=lambda: NOW)
-    engine = IAREEngine(planner=planner, aisl=aisl, tasks=deps, transcripts=deps,
-                        events=deps, verifier=deps, clock=lambda: NOW)
+    planner = CCTDEngine(
+        screen=CCTDEScreen(aisl), context=deps, llm=deps, bookings=deps, clock=lambda: NOW
+    )
+    engine = IAREEngine(
+        planner=planner,
+        aisl=aisl,
+        tasks=deps,
+        transcripts=deps,
+        events=deps,
+        verifier=deps,
+        clock=lambda: NOW,
+    )
     return engine, deps

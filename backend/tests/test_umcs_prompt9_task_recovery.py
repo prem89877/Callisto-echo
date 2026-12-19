@@ -431,7 +431,9 @@ async def test_backing_service_failures_block_safely() -> None:
     for kwargs, reason in cases:
         kwargs.setdefault("wore", FakeWore(cp=cp))
         result = await recover(**kwargs)
-        assert result.status is ContextRecoveryStatus.BLOCKED and result.blocked_reasons == (reason,)  # noqa: E501
+        assert result.status is ContextRecoveryStatus.BLOCKED and result.blocked_reasons == (
+            reason,
+        )  # noqa: E501
 
 
 @pytest.mark.asyncio

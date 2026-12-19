@@ -90,8 +90,11 @@ class AuditSink(unittest.TestCase):
 
     def test_outcome_mapping(self):
         expected = {
-            "allowed": "success", "resumed": "success", "blocked": "denied",
-            "pending": "pending", "failed": "error",
+            "allowed": "success",
+            "resumed": "success",
+            "blocked": "denied",
+            "pending": "pending",
+            "failed": "error",
         }
         for neia, stored in expected.items():
             _, writer = send({**EVENT, "outcome": neia})
@@ -130,8 +133,12 @@ class AuditSink(unittest.TestCase):
 
     def test_unknown_category_or_outcome_is_an_error_row_without_raw_values(self):
         for event in (
-            {**EVENT, "category": "password=hunter2"}, {**EVENT, "outcome": "otp=123456"},
-            {**EVENT, "category": None}, "not an object", None, [],
+            {**EVENT, "category": "password=hunter2"},
+            {**EVENT, "outcome": "otp=123456"},
+            {**EVENT, "category": None},
+            "not an object",
+            None,
+            [],
         ):
             _, writer = send(event)
             (call,) = writer.calls
@@ -167,10 +174,18 @@ class AuditSink(unittest.TestCase):
         self.assertIsNone(call["resource_id"])
 
     def test_detail_keys_are_dropped_unless_allowed_and_short_and_clean(self):
-        event = {**EVENT, "details": {
-            "count": 3, "flag": True, "step": "captcha", "note": "free text here",
-            "long": "x" * 80, "nested": {"a": 1}, "bad key": 1,
-        }}
+        event = {
+            **EVENT,
+            "details": {
+                "count": 3,
+                "flag": True,
+                "step": "captcha",
+                "note": "free text here",
+                "long": "x" * 80,
+                "nested": {"a": 1},
+                "bad key": 1,
+            },
+        }
         _, writer = send(event)
         self.assertFalse([k for k in writer.calls[0]["details"] if k.startswith("detail_")])
         _, writer = send({**EVENT, "details": {"targetType": "page", "text": "typed"}})

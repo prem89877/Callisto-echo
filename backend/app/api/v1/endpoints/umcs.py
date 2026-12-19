@@ -544,9 +544,7 @@ async def context_assemble(
             security_decisions=payload.security_decisions,
             model_id=model.model_id,
             model_verified=model.is_verified,
-            budget_tokens=(
-                payload.budget_tokens or model.context_window_tokens
-            ),
+            budget_tokens=(payload.budget_tokens or model.context_window_tokens),
             reserved_system_tokens=payload.reserved_system_tokens,
             reserved_user_tokens=payload.reserved_user_tokens,
             limit=payload.limit,

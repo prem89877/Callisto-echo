@@ -1,4 +1,5 @@
 """Fix 5: usage aggregation and privacy of cost telemetry."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -13,7 +14,9 @@ from app.cims.usage_aggregation import (
 )
 
 pytestmark = pytest.mark.p2_case(
-    suite="cost_usage", requirement_id="P6-FIX5", fixture_version="1",
+    suite="cost_usage",
+    requirement_id="P6-FIX5",
+    fixture_version="1",
     provider_validation="SYNTHETIC",
 )
 
@@ -21,18 +24,29 @@ pytestmark = pytest.mark.p2_case(
 def meta(cost, tin=10, tout=5, latency=100, error=None, provider="prov-a", model="m1"):
     fields = {f.name for f in dataclasses.fields(gw.UsageMetadata)}
     values = {
-        "request_id": "r", "provider_id": provider, "model_id": model,
-        "estimated_cost_usd": cost, "latency_ms": latency, "error_code": error,
-        "usage": gw.Usage(input_tokens=tin, output_tokens=tout,
-                          total_tokens=None if tin is None else tin + tout),
+        "request_id": "r",
+        "provider_id": provider,
+        "model_id": model,
+        "estimated_cost_usd": cost,
+        "latency_ms": latency,
+        "error_code": error,
+        "usage": gw.Usage(
+            input_tokens=tin, output_tokens=tout, total_tokens=None if tin is None else tin + tout
+        ),
     }
     return gw.UsageMetadata(**{k: v for k, v in values.items() if k in fields})
 
 
 def rec(cost, attempt=1, retry=False, outcome="success", source="provider_measured", **kw):
     return make_usage_record(
-        meta(cost, **kw), task_id="t1", execution_id="e1", attempt=attempt,
-        task_class="simple_extraction", privacy_tier="standard", is_retry=retry, outcome=outcome,
+        meta(cost, **kw),
+        task_id="t1",
+        execution_id="e1",
+        attempt=attempt,
+        task_class="simple_extraction",
+        privacy_tier="standard",
+        is_retry=retry,
+        outcome=outcome,
         token_source=source,
     )
 
@@ -88,9 +102,16 @@ def test_latency_nearest_rank_p95():
 def test_record_with_body_or_credential_keys_is_rejected(key):
     with pytest.raises(UsageRecordRejected):
         make_usage_record(
-            meta(0.1), task_id="t", execution_id="e", attempt=1, task_class="simple_extraction",
-            privacy_tier="standard", is_retry=False, outcome="success",
-            token_source="provider_measured", extras={key: "x"},
+            meta(0.1),
+            task_id="t",
+            execution_id="e",
+            attempt=1,
+            task_class="simple_extraction",
+            privacy_tier="standard",
+            is_retry=False,
+            outcome="success",
+            token_source="provider_measured",
+            extras={key: "x"},
         )
 
 

@@ -1,4 +1,5 @@
 """Fix 4: complexity classifier, model requirements, immutable flags, manifest, helpers."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -21,14 +22,22 @@ from app.reliability.token_policy import (
 )
 
 pytestmark = pytest.mark.p2_case(
-    suite="token_policy", requirement_id="P6-FIX4", fixture_version="1",
+    suite="token_policy",
+    requirement_id="P6-FIX4",
+    fixture_version="1",
     provider_validation="NOT_APPLICABLE",
 )
 
 BENIGN = dict(
-    is_financial=False, is_irreversible=False, needs_approval=False,
-    has_missing_identifier=False, has_conflicting_evidence=False, step_count=1,
-    uses_prior_context=False, is_voice_input=False, ambiguity_markers=0,
+    is_financial=False,
+    is_irreversible=False,
+    needs_approval=False,
+    has_missing_identifier=False,
+    has_conflicting_evidence=False,
+    step_count=1,
+    uses_prior_context=False,
+    is_voice_input=False,
+    ambiguity_markers=0,
 )
 
 
@@ -54,10 +63,11 @@ def test_all_unknown_signals_escalate_to_high_impact():
         ({"needs_approval": True}, TaskComplexity.HIGH_IMPACT),
         # precedence: HIGH_IMPACT > AMBIGUOUS > CONFLICTING_EVIDENCE > MULTI_STEP > CONTEXTUAL
         ({"is_financial": True, "ambiguity_markers": 2}, TaskComplexity.HIGH_IMPACT),
-        ({"has_missing_identifier": True, "has_conflicting_evidence": True},
-         TaskComplexity.AMBIGUOUS),
-        ({"has_conflicting_evidence": True, "step_count": 4},
-         TaskComplexity.CONFLICTING_EVIDENCE),
+        (
+            {"has_missing_identifier": True, "has_conflicting_evidence": True},
+            TaskComplexity.AMBIGUOUS,
+        ),
+        ({"has_conflicting_evidence": True, "step_count": 4}, TaskComplexity.CONFLICTING_EVIDENCE),
         # unknown / invalid values are treated as the higher-risk value
         ({"ambiguity_markers": None}, TaskComplexity.AMBIGUOUS),
         ({"ambiguity_markers": -1}, TaskComplexity.AMBIGUOUS),
@@ -77,7 +87,8 @@ def test_model_requirements_never_pick_provider_and_force_critical():
             profile, TaskClass.COMPLEX_REASONING, PrivacyTier.STANDARD, False
         )
         critical_expected = complexity in {
-            TaskComplexity.HIGH_IMPACT, TaskComplexity.AMBIGUOUS,
+            TaskComplexity.HIGH_IMPACT,
+            TaskComplexity.AMBIGUOUS,
             TaskComplexity.CONFLICTING_EVIDENCE,
         }
         assert req.critical is critical_expected
@@ -130,6 +141,10 @@ def test_cache_eligibility():
     assert cache_eligibility("versioned_reference_data", version="v3", ttl_seconds=60) is True
     assert cache_eligibility("versioned_reference_data") is False
     assert cache_eligibility("versioned_reference_data", version="v3", ttl_seconds=0) is False
-    for kind in ("authorization_decision", "account_specific_sensitive",
-                 "dynamic_payment_status", "something_new"):
+    for kind in (
+        "authorization_decision",
+        "account_specific_sensitive",
+        "dynamic_payment_status",
+        "something_new",
+    ):
         assert cache_eligibility(kind, version="v1", ttl_seconds=60) is False

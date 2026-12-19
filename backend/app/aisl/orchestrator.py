@@ -194,5 +194,11 @@ class AISLSecurityOrchestrator:
                 run_id=request.run_id,
                 step_id=request.step_id,
                 reason_code=result.reason_code,
+                user_id=request.provenance.owner,
+                tenant_id=(
+                    str(request.metadata["tenant_id"])
+                    if request.metadata.get("tenant_id")
+                    else None
+                ),
             )
         )

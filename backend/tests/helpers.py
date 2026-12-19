@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import Any
 
 from fastapi import FastAPI
 
@@ -28,3 +29,8 @@ def add_test_routes(app: FastAPI) -> None:
     @app.get("/_test/boom")
     async def boom() -> None:
         raise RuntimeError("super-secret-token-123")
+
+
+async def allow_permit(request: dict[str, Any]) -> bool:
+    """Test-only AASF permit that always allows (bridge tests that exercise transport)."""
+    return True

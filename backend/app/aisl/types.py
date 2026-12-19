@@ -51,9 +51,12 @@ class ProvenanceMetadata:
     instruction_authority: str = "DATA_ONLY"
     sensitivity: str = "UNKNOWN"
     content_sha256: str | None = None
+    # HMAC over the other fields (see app.aisl.provenance_signing); None = unsigned.
+    signature: str | None = None
 
     def __post_init__(self) -> None:
         for name in (
+            "signature",
             "source_id",
             "source_uri",
             "captured_at",
@@ -197,3 +200,12 @@ class AISLSecurityEvent:
     step_id: str | None = None
     reason_code: str = "unspecified"
     metadata: dict[str, Any] = field(default_factory=dict)
+    # Owner/tenant of the inspected content (from verified provenance/request), so a blocked
+    # signal can be audited per user. None only when the caller supplied no owner.
+    user_id: str | None = None
+    tenant_id: str | None = None
+
+    @property
+    def owner_user_id(self) -> str | None:
+        """Raw owner of the inspected turn (same value as ``user_id``; DB column ``user_id``)."""
+        return self.user_id

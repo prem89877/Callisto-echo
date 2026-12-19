@@ -4,6 +4,7 @@ Revision ID: 0018
 Revises: 0017
 PostgreSQL enables pgvector and Supabase RLS. SQLite remains a test-only analogue.
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -165,14 +166,18 @@ def upgrade() -> None:
 
     # Reuse the pre-existing memory_records ownership anchor (0002 already enabled RLS).
     op.add_column("memory_records", sa.Column("tenant_id", sa.String(128), nullable=True))
-    op.execute("UPDATE memory_records SET tenant_id = CAST(user_id AS VARCHAR) WHERE tenant_id IS NULL")
+    op.execute(
+        "UPDATE memory_records SET tenant_id = CAST(user_id AS VARCHAR) WHERE tenant_id IS NULL"
+    )
     with op.batch_alter_table("memory_records") as batch:
         batch.alter_column("tenant_id", existing_type=sa.String(128), nullable=False)
         batch.add_column(sa.Column("content_sha256", sa.String(64), nullable=True))
         batch.add_column(
             sa.Column("version_number", sa.Integer(), nullable=False, server_default="1")
         )
-        batch.add_column(sa.Column("status", sa.String(16), nullable=False, server_default="ACTIVE"))
+        batch.add_column(
+            sa.Column("status", sa.String(16), nullable=False, server_default="ACTIVE")
+        )
         batch.add_column(sa.Column("sensitivity", sa.String(16), nullable=True))
         batch.add_column(
             sa.Column("trust_status", sa.String(16), nullable=False, server_default="UNVERIFIED")
@@ -189,10 +194,17 @@ def upgrade() -> None:
         )
         batch.add_column(sa.Column("retention_until", sa.DateTime(timezone=True), nullable=True))
         batch.add_column(
-            sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now())
+            sa.Column(
+                "updated_at",
+                sa.DateTime(timezone=True),
+                nullable=False,
+                server_default=sa.func.now(),
+            )
         )
         batch.add_column(sa.Column("deleted_at", sa.DateTime(timezone=True), nullable=True))
-        batch.create_unique_constraint("uq_memory_records_id_user_tenant", ["id", "user_id", "tenant_id"])
+        batch.create_unique_constraint(
+            "uq_memory_records_id_user_tenant", ["id", "user_id", "tenant_id"]
+        )
         batch.create_foreign_key(
             "fk_memory_records_vault_owner",
             "umcs_sensitive_vault_records",
@@ -329,16 +341,24 @@ def upgrade() -> None:
             name="ck_umcs_conversation_context_context_type_valid",
         ),
     )
-    op.create_index("ix_umcs_conversation_context_user_id", "umcs_conversation_context", ["user_id"])
-    op.create_index("ix_umcs_conversation_context_tenant_id", "umcs_conversation_context", ["tenant_id"])
+    op.create_index(
+        "ix_umcs_conversation_context_user_id", "umcs_conversation_context", ["user_id"]
+    )
+    op.create_index(
+        "ix_umcs_conversation_context_tenant_id", "umcs_conversation_context", ["tenant_id"]
+    )
     op.create_index(
         "ix_umcs_context_owner_conversation",
         "umcs_conversation_context",
         ["user_id", "conversation_ref", "created_at"],
     )
     op.create_index("ix_umcs_context_expiry", "umcs_conversation_context", ["expires_at"])
-    op.create_index("ix_umcs_context_user_task_ref", "umcs_conversation_context", ["user_id", "task_ref"])
-    op.create_index("ix_umcs_context_user_run_ref", "umcs_conversation_context", ["user_id", "run_ref"])
+    op.create_index(
+        "ix_umcs_context_user_task_ref", "umcs_conversation_context", ["user_id", "task_ref"]
+    )
+    op.create_index(
+        "ix_umcs_context_user_run_ref", "umcs_conversation_context", ["user_id", "run_ref"]
+    )
 
     op.create_table(
         "umcs_memory_conflicts",

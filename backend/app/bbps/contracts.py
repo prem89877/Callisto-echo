@@ -27,6 +27,7 @@ other       (none)                           UNKNOWN                     never s
 ``ActionOutcome`` and ``classify_action_outcome`` in ``app.reliability.outcomes`` are the only
 definition of "verified".
 """
+
 from __future__ import annotations
 
 import re
@@ -201,7 +202,11 @@ class TransactionStatus:
         if not isinstance(self.partner_reference, str) or not self.partner_reference.strip():
             raise ValueError("partner_reference is required")
         if not isinstance(self.state, str) or self.state not in {
-            "initiated", "pending", "success", "failed", "unknown"
+            "initiated",
+            "pending",
+            "success",
+            "failed",
+            "unknown",
         }:
             raise ValueError("unsupported transaction state")
         if self.provider_status_reference is not None and (
@@ -229,10 +234,7 @@ def require_partner_capability(
         raise TypeError("capability must be a BBPSCapability")
     if not isinstance(authorization, PartnerAuthorization):
         raise TypeError("authorization must be a PartnerAuthorization")
-    if (
-        not authorization.active
-        or capability not in authorization.permitted_capabilities
-    ):
+    if not authorization.active or capability not in authorization.permitted_capabilities:
         raise PartnerCapabilityError("authorized BBPS partner capability is unavailable")
 
 

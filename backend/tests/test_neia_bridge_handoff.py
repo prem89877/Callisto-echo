@@ -5,6 +5,7 @@ import sys
 import unittest
 
 from app.neia.bridge import NEIABridge
+from tests.helpers import allow_permit
 
 FAKE = r"""
 import json, sys
@@ -25,7 +26,9 @@ class HandoffBridge(unittest.TestCase):
 
         async def run():
             async with NEIABridge(
-                command=[sys.executable, "-c", FAKE], handoff_handler=handler
+                permit_check=allow_permit,
+                command=[sys.executable, "-c", FAKE],
+                handoff_handler=handler,
             ) as bridge:
                 await bridge.handoff_begin("otp", "r1")
                 await bridge.handoff_complete()

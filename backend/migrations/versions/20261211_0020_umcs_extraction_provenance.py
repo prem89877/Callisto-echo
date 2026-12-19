@@ -22,6 +22,7 @@ Only columns that already exist in revision 0019 are referenced. Constraint name
 0019 pattern (short names; the metadata naming convention expands them to ``ck_<table>_<name>``).
 The downgrade is lossy by design (WEB/EMAIL both return to ``external_reference``).
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -76,9 +77,7 @@ def upgrade() -> None:
             server_default="USER",
         )
         batch.add_column(
-            sa.Column(
-                "source_trust", sa.String(16), nullable=False, server_default="UNVERIFIED"
-            )
+            sa.Column("source_trust", sa.String(16), nullable=False, server_default="UNVERIFIED")
         )
         batch.create_check_constraint("source_trust_valid", _SOURCE_TRUST_CHECK)
     _map_origin("memory_records", _UPGRADE_MAP)

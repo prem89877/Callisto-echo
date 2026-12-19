@@ -19,6 +19,7 @@ from app.neia.wiring import (
     construct_bridge,
     neia_user_session,
 )
+from tests.helpers import allow_permit
 
 USER_A = str(uuid.uuid4())
 USER_B = str(uuid.uuid4())
@@ -65,7 +66,7 @@ async def _audit(event: dict) -> None:
 
 
 def _handlers() -> NEIAHandlers:
-    return NEIAHandlers(capability=_cims, aasf=_Aasf(), audit=_audit)
+    return NEIAHandlers(capability=_cims, aasf=_Aasf(), audit=_audit, permit=allow_permit)
 
 
 class _Store:
@@ -341,8 +342,12 @@ class DbHandlers(unittest.TestCase):
     def test_missing_signing_key_denies_approvals(self) -> None:
         handlers = self.build(key=None)
         request = {
-            "requestId": "r1", "action": "click", "origin": "https://shop.test",
-            "risk": "high", "targetFingerprint": "f" * 64, "summary": "Pay",
+            "requestId": "r1",
+            "action": "click",
+            "origin": "https://shop.test",
+            "risk": "high",
+            "targetFingerprint": "f" * 64,
+            "summary": "Pay",
         }
         with self.assertRaises(NEIASecurityError) as caught:
             asyncio.run(handlers.aasf.request_approval(request))

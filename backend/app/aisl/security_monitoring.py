@@ -1126,6 +1126,11 @@ class PostgresAISLEventSink:
                 "trace_id",
             )
         }
+        # The typed owner fields win over free-form metadata, so a caller cannot relabel a row.
+        for key in ("user_id", "tenant_id"):
+            typed = _clean_id(getattr(event, key, None))
+            if typed is not None:
+                safe_ids[key] = typed
         safe_ids = {k: v for k, v in safe_ids.items() if v is not None}
         return SecurityEventInput(
             source_component="AISL",

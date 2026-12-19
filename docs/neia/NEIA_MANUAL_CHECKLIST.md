@@ -112,7 +112,7 @@ Sandbox `unittest` (Claude sandbox, Python 3.12) mein CHALE: capabilities 21, au
         - `mypy app`: 1 error (`app/api/v1/endpoints/neia.py:250` unused `type: ignore`), 194 files
       - Alag test copy mein `neia-fixes.patch` ke saath: 255 passed/skipped me se 253 passed, 2 skipped, 0 failed; ruff aur mypy clean. Us waqt patch laga nahi tha.
       - 16 Dec 2026, Termux MCP, fix ke baad (`callisto-echo.zip` + `callisto-neia-fixes-delta.zip`, naya throw-away PostgreSQL): pytest **253 passed, 2 skipped, 0 failed**, 20 subtests passed; `ruff check .` All checks passed; `mypy app` no issues (194 files). Skips browser tests hain.
-- [ ] Changes push karke GitHub CI green dekhna
+- [x] Changes push karke GitHub CI green dekhna **[18 Dec 2026: GitHub CI and NEIA browser workflows green on commit 23e8a45]**
 
 ## Baad mein karna hai (ab Termux MCP se python/node tests chal rahe hain; baaki items [ ] hi rahenge)
 15 Dec 2026 ko Termux MCP se jo ho sakta tha woh chal chuka (upar likha hai). Neeche ke kaam baad mein karne hain:

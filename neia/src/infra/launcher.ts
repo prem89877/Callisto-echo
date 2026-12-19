@@ -58,7 +58,7 @@ export function findChrome(explicit = process.env.NEIA_CHROME_PATH): string {
 }
 
 /** CDP command timeout. CI sets NEIA_CDP_TIMEOUT_MS higher for the cold first Chrome start; default unchanged. */
-export function cdpTimeoutMs(raw = process.env.NEIA_CDP_TIMEOUT_MS): number {
+export function cdpTimeoutMs(raw: string | undefined): number {
   const value = Number(raw);
   return Number.isFinite(value) && value >= 1_000 && value <= 300_000 ? value : 15_000;
 }
@@ -80,7 +80,7 @@ export async function launch(profileDir: string, options: LaunchOptions = {}): P
   });
   const connection = new CdpConnection(
     pipeTransport(child.stdio[3] as Writable, child.stdio[4] as Readable),
-    cdpTimeoutMs(),
+    cdpTimeoutMs(process.env.NEIA_CDP_TIMEOUT_MS),
   );
   void exited.then(() => connection.close());
 

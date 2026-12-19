@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     aasf,
     auth,
     browser_profiles,
+    chat,
     health,
     info,
     ledger,
@@ -20,6 +21,7 @@ api_router.include_router(info.router)
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(browser_profiles.router)
+api_router.include_router(chat.router)
 api_router.include_router(aasf.router)
 api_router.include_router(ledger.router)
 api_router.include_router(security_monitoring.router)

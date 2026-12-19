@@ -93,7 +93,28 @@ jobs:
       - run: npm run lint
       - run: npm test
       # Browser tests use the runner's stock Chrome; they skip if none is found.
-      - run: npm run test:neia
+      # Same sandbox setup as neia-browser.yml: newer runner images restrict unprivileged
+      # user namespaces, which can stall the sandboxed Chrome start (LAUNCH_FAILED,
+      # "Browser.getVersion timed out"). The sandbox stays ON; only the AppArmor limit is lifted.
+      - name: Allow Chrome sandbox on runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Chrome version
+        run: google-chrome --version
+      # Cold first Chrome start on a fresh runner can exceed the 15s CDP default.
+      - name: Warm up Chrome
+        run: timeout 60 google-chrome --headless=new --no-first-run --user-data-dir="$(mktemp -d)" --dump-dom about:blank > /dev/null
+      - name: NEIA tests
+        env:
+          NEIA_CDP_TIMEOUT_MS: "60000"
+        run: |
+          set -o pipefail
+          npm run test:neia 2>&1 | tee neia.log
+      - name: Upload NEIA test log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neia-test-log
+          path: neia.log
       - run: npm run build
       - run: npm run typecheck
 

@@ -118,6 +118,15 @@ class Settings(BaseSettings):
     # AISL_PROVENANCE_MAX_PER_OWNER). Keep the previous signing key at least TTL after a rotation.
     aisl_provenance_ttl_seconds: int = Field(default=86_400, ge=60, le=604_800)
     aisl_provenance_max_per_owner: int = Field(default=10_000, ge=1, le=1_000_000)
+    # Production agent transport (mTLS, G6). Disabled by default; when enabled the three file paths
+    # are required (fail closed, every environment). Paths only: no secret is read into settings.
+    aisl_agent_transport_enabled: bool = False
+    aisl_agent_mtls_ca_file: str | None = None
+    aisl_agent_mtls_cert_file: str | None = None
+    aisl_agent_mtls_key_file: str | None = None
+    aisl_agent_mtls_host: str = "127.0.0.1"
+    aisl_agent_mtls_port: int = Field(default=8443, ge=1, le=65535)
+    aisl_agent_mtls_cert_expiry_warn_days: int = Field(default=14, ge=1, le=365)
     # Razorpay webhook signing secret (env RAZORPAY_WEBHOOK_SECRET). Unset -> the webhook route
     # answers 503 and accepts nothing (fail closed).
     razorpay_webhook_secret: SecretStr | None = None
@@ -348,6 +357,15 @@ class Settings(BaseSettings):
             if self.aisl_provenance_signing_key is None:
                 raise ValueError("AISL_PROVENANCE_SIGNING_KEY is required when APP_ENV=production.")
         self._validate_auth_rules()
+        if self.aisl_agent_transport_enabled and not (
+            self.aisl_agent_mtls_ca_file
+            and self.aisl_agent_mtls_cert_file
+            and self.aisl_agent_mtls_key_file
+        ):
+            raise ValueError(
+                "AISL_AGENT_MTLS_CA_FILE, _CERT_FILE and _KEY_FILE are required when "
+                "AISL_AGENT_TRANSPORT_ENABLED=true."
+            )
         if (
             self.database_url_obj is not None
             and self.database_url_obj.drivername == SQLITE_DRIVER

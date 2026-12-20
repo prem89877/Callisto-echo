@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
+from app.aisl.agent_transport import build_agent_transport
 from app.aisl.provenance_store_pg import PostgresProvenanceStore
 from app.aisl.runtime import build_aisl_ingress, build_provenance_verifier
 from app.aisl.security_monitoring import PostgresAISLEventSink
@@ -30,6 +31,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # NEIA dev flags (no capability gate, legacy approvals, no sandbox, private hosts) must never
     # reach production: refuse to start, before anything is opened.
     assert_safe_neia_flags(production=settings.is_production)
+
+    # mTLS agent transport (G6): disabled by default. When enabled, every problem (missing/expired
+    # certificate material, no injected agent identities or AASF verifier) stops startup here.
+    agent_transport = None
+    if settings.aisl_agent_transport_enabled:
+        state = app.state
+        agent_transport = build_agent_transport(
+            settings,
+            identities=getattr(state, "aisl_agent_identities", None),
+            capability_verifier=getattr(state, "aisl_agent_capability_verifier", None),
+            handler=getattr(state, "aisl_agent_handler", None),
+            replay_store=getattr(state, "aisl_agent_replay_store", None),
+        )
+    app.state.aisl_agent_transport = None
 
     engine = None
     # Placeholders from create_app, restored on shutdown (None in production, in-memory otherwise).
@@ -93,8 +108,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.warning("Supabase JWT verification is not configured; protected routes return 503.")
 
     try:
+        if agent_transport is not None:
+            await agent_transport.start()
+            app.state.aisl_agent_transport = agent_transport
+            logger.info("Agent mTLS transport listening on port %d", agent_transport.port)
         yield
     finally:
+        if agent_transport is not None:
+            await agent_transport.stop()
+            app.state.aisl_agent_transport = None
         if auth_client is not None:
             await auth_client.aclose()
             app.state.supabase_auth = None

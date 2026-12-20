@@ -162,3 +162,11 @@ No deployment is performed by this phase. A successful image build or local runt
 - Env: `AISL_PROVENANCE_TTL_SECONDS` (default 86400, 60..604800), `AISL_PROVENANCE_MAX_PER_OWNER` (default 10000).
 - Purge expired rows manually or from an external scheduler (no built-in scheduler): `SELECT public.aisl_provenance_purge_expired();`
 - Key rotation: keep `AISL_PROVENANCE_SIGNING_KEY_PREVIOUS` for at least `AISL_PROVENANCE_TTL_SECONDS` after switching the signing key.
+
+## AISL agent transport (mTLS, G6)
+
+- Off by default. `AISL_AGENT_TRANSPORT_ENABLED=true` needs `AISL_AGENT_MTLS_CA_FILE`, `AISL_AGENT_MTLS_CERT_FILE` and `AISL_AGENT_MTLS_KEY_FILE` (paths from your secret manager; never commit them). Optional: `AISL_AGENT_MTLS_HOST` (default 127.0.0.1), `AISL_AGENT_MTLS_PORT` (default 8443, separate from the API port), `AISL_AGENT_MTLS_CERT_EXPIRY_WARN_DAYS` (default 14).
+- Agent client certificates must carry the SAN `URI:spiffe://callisto/agent/<agent-id>`; the CA must sign both server and agent certificates. TLS 1.2+ only.
+- The app refuses to start when enabled and a file is missing/unreadable/invalid/expired, or when the integration has not injected `app.state.aisl_agent_identities` and `app.state.aisl_agent_capability_verifier`. Without `app.state.aisl_agent_handler` valid messages get a `no_handler` error.
+- Run one worker per listener (the port is bound per process). Replay protection is in-memory (per process); shared Redis replay is an open item.
+- Rotation: replace the files and restart; during a CA change trust both CAs until every agent has a new certificate.

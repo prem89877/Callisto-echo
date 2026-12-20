@@ -78,6 +78,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # workers): the store stays unavailable (None -> 503 provenance_unavailable) until the lifespan
     # attaches the shared PostgreSQL store. Non-production keeps the in-memory default.
     provenance_store = None if settings.is_production else InMemoryProvenanceStore()
+    # Explicit injection points for the mTLS agent transport (G6). None until the real integration
+    # provides them; with AISL_AGENT_TRANSPORT_ENABLED=true the app then refuses to start.
+    app.state.aisl_agent_identities = None
+    app.state.aisl_agent_capability_verifier = None
+    app.state.aisl_agent_handler = None
+    app.state.aisl_agent_replay_store = None
     app.state.aisl_provenance_store = provenance_store
     app.state.aisl_provenance_verifier = (
         build_provenance_verifier(keyring, provenance_store)

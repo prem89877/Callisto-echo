@@ -154,3 +154,11 @@ python -m compileall -q app run.py
 ## Deployment status
 
 No deployment is performed by this phase. A successful image build or local runtime check is not evidence of deployment to a hosting provider.
+
+## AISL shared provenance store (migration 0032)
+
+- Production keeps provenance records in PostgreSQL (`public.aisl_provenance_records`), never in process memory. Without a PostgreSQL `DATABASE_URL`, memory writes answer 503 `provenance_unavailable` (fail closed).
+- Apply migration `0032` (`alembic upgrade head`) before deploying this version. On Supabase apply it manually, only after approval.
+- Env: `AISL_PROVENANCE_TTL_SECONDS` (default 86400, 60..604800), `AISL_PROVENANCE_MAX_PER_OWNER` (default 10000).
+- Purge expired rows manually or from an external scheduler (no built-in scheduler): `SELECT public.aisl_provenance_purge_expired();`
+- Key rotation: keep `AISL_PROVENANCE_SIGNING_KEY_PREVIOUS` for at least `AISL_PROVENANCE_TTL_SECONDS` after switching the signing key.

@@ -147,7 +147,7 @@ async def screen_direct_memory(request: Request, user: AuthenticatedUser, conten
     return bool(ids)
 
 
-def build_user_provenance(
+async def build_user_provenance(
     request: Request, user: AuthenticatedUser, content: str, *, instruction_like: bool
 ) -> MemorySecurityAttributes:
     """Server-assigned USER-source provenance; trust stays UNVERIFIED (user-asserted)."""
@@ -173,7 +173,12 @@ def build_user_provenance(
     if keyring is not None:
         record = keyring.sign(record)
         if store is not None:
-            store.put(record)
+            try:
+                await store.put(record)
+            except Exception:
+                # Fail closed in every environment: never claim "signed" for an unregistered record.
+                logger.error("UMCS provenance registration failed")
+                _fail(503, "provenance_unavailable")
     provenance: dict[str, Any] = {
         "source_id": record.source_id,
         "source_kind": "user",
@@ -194,7 +199,9 @@ async def guard_direct_write(
     assert_user_may_write(user)
     assert_client_origin(payload)
     instruction_like = await screen_direct_memory(request, user, payload.content)
-    return build_user_provenance(request, user, payload.content, instruction_like=instruction_like)
+    return await build_user_provenance(
+        request, user, payload.content, instruction_like=instruction_like
+    )
 
 
 async def guard_update(
@@ -203,7 +210,7 @@ async def guard_update(
     """PATCH: screen the new text and give it fresh server-side provenance."""
     assert_user_may_write(user)
     instruction_like = await screen_direct_memory(request, user, content)
-    return build_user_provenance(request, user, content, instruction_like=instruction_like)
+    return await build_user_provenance(request, user, content, instruction_like=instruction_like)
 
 
 def rollback_security_provider(
@@ -214,7 +221,9 @@ def rollback_security_provider(
 
     async def provide(content: str) -> MemorySecurityAttributes:
         instruction_like = await screen_direct_memory(request, user, content)
-        return build_user_provenance(request, user, content, instruction_like=instruction_like)
+        return await build_user_provenance(
+            request, user, content, instruction_like=instruction_like
+        )
 
     return provide
 

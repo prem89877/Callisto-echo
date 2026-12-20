@@ -24,7 +24,7 @@ URL = os.environ.get("TEST_POSTGRES_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_POSTGRES_URL not set (needs real PostgreSQL)")
 
 APPEND_ONLY_MARKERS = ("append", "immutab", "no_update", "deny")
-# Tables service_role may reach, with the exact privileges (reviewed 18 Dec 2026).
+# Tables service_role may reach, with the exact privileges (reviewed 18 Dec 2026, 0032 added).
 EXPECTED_SERVICE_ROLE = {
     "aisl_classifier_evaluations": {"SELECT", "INSERT", "UPDATE"},
     "aisl_contract_migration_records": {"SELECT", "INSERT", "UPDATE"},
@@ -36,6 +36,8 @@ EXPECTED_SERVICE_ROLE = {
     "aisl_jailbreak_signatures": {"SELECT", "INSERT", "UPDATE"},
     "aisl_model_security_registry": {"SELECT", "INSERT", "UPDATE"},
     "aisl_policy_evaluation_audit": {"SELECT", "INSERT"},
+    # 0032 (G5): SELECT only; every write goes through the SECURITY DEFINER put function.
+    "aisl_provenance_records": {"SELECT"},
     "aisl_quarantine_objects": {"SELECT", "INSERT", "UPDATE", "DELETE"},
     "aisl_security_alerts": {"SELECT", "INSERT", "UPDATE"},
     "aisl_security_events": {"SELECT", "INSERT"},

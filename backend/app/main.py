@@ -74,9 +74,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Provenance is signed at ingress (key ring from AISL_PROVENANCE_SIGNING_KEY[_PREVIOUS],
     # required in production) and verified downstream through app.state.aisl_provenance_verifier.
     keyring = settings.provenance_keyring
-    provenance_store = InMemoryProvenanceStore()
+    # Production never uses the per-process in-memory store (records vanish on restart/other
+    # workers): the store stays unavailable (None -> 503 provenance_unavailable) until the lifespan
+    # attaches the shared PostgreSQL store. Non-production keeps the in-memory default.
+    provenance_store = None if settings.is_production else InMemoryProvenanceStore()
     app.state.aisl_provenance_store = provenance_store
-    app.state.aisl_provenance_verifier = build_provenance_verifier(keyring, provenance_store)
+    app.state.aisl_provenance_verifier = (
+        build_provenance_verifier(keyring, provenance_store)
+        if provenance_store is not None
+        else None
+    )
     app.state.aisl_external_ingress = build_aisl_ingress(
         jailbreak_aware=True, keyring=keyring, provenance_store=provenance_store
     )

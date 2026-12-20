@@ -198,9 +198,9 @@ def test_migration_0031_upgrade_downgrade_upgrade_on_fresh_db(
 
     asyncio.run(run(prepare))
     cfg = make_config()
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0031")  # pinned: later revisions have their own round-trip tests
     assert asyncio.run(run(_revision)) == "0031" and asyncio.run(run(_tied)) is True
     command.downgrade(cfg, "-1")
     assert asyncio.run(run(_revision)) == "0030" and asyncio.run(run(_tied)) is False
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0031")
     assert asyncio.run(run(_revision)) == "0031" and asyncio.run(run(_tied)) is True

@@ -159,7 +159,12 @@ class AISLIngress:
         if self._provenance_key is not None:
             provenance = sign_provenance(provenance, self._provenance_key)
             if self._provenance_store is not None:
-                self._provenance_store.put(provenance)
+                try:
+                    await self._provenance_store.put(provenance)
+                except Exception:
+                    # Fail closed (D7): never hand on an unregistered record; content-free log.
+                    logger.error("AISL provenance registration failed; inspection aborted")
+                    raise
         request = AISLInspectionRequest(
             content=content,
             content_ref=content_ref or source_id,

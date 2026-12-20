@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
+from app.aisl.provenance_store_pg import PostgresProvenanceStore
+from app.aisl.runtime import build_aisl_ingress, build_provenance_verifier
 from app.aisl.security_monitoring import PostgresAISLEventSink
 from app.auth.supabase_client import SupabaseAuthClient
 from app.db.engine import create_engine
@@ -30,6 +32,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     assert_safe_neia_flags(production=settings.is_production)
 
     engine = None
+    # Placeholders from create_app, restored on shutdown (None in production, in-memory otherwise).
+    prior_provenance = (
+        getattr(app.state, "aisl_provenance_store", None),
+        getattr(app.state, "aisl_provenance_verifier", None),
+        getattr(app.state, "aisl_external_ingress", None),
+    )
     if settings.database_configured:
         engine = create_engine(settings)
         app.state.db_engine = engine
@@ -43,6 +51,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         gate = getattr(app.state, "aisl_gate", None)
         if gate is not None:
             gate.event_sink = event_sink
+        # Shared provenance store (G5): same on every worker and across restarts. Needs the
+        # PostgreSQL function; on another dialect (SQLite tests) the create_app placeholder stays
+        # (None in production, so memory writes answer 503 provenance_unavailable).
+        if engine.dialect.name == "postgresql":
+            keyring = settings.provenance_keyring
+            provenance_store = PostgresProvenanceStore(
+                app.state.db_session_factory,
+                ttl_seconds=settings.aisl_provenance_ttl_seconds,
+                max_per_owner=settings.aisl_provenance_max_per_owner,
+            )
+            app.state.aisl_provenance_store = provenance_store
+            app.state.aisl_provenance_verifier = build_provenance_verifier(
+                keyring, provenance_store
+            )
+            external = build_aisl_ingress(
+                jailbreak_aware=True, keyring=keyring, provenance_store=provenance_store
+            )
+            external.orchestrator.event_sink = event_sink
+            app.state.aisl_external_ingress = external
+
         logger.info("Database engine ready: %s", settings.database_url_safe)
     else:
         logger.warning("DATABASE_URL is not set; database features are unavailable.")
@@ -75,5 +103,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.db_engine = None
             app.state.db_session_factory = None
             app.state.aisl_security_event_sink = None
+            (
+                app.state.aisl_provenance_store,
+                app.state.aisl_provenance_verifier,
+                app.state.aisl_external_ingress,
+            ) = prior_provenance
             logger.info("Database engine disposed")
         logger.info("Shutting down %s", settings.app_name)

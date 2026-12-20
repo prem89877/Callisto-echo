@@ -272,7 +272,9 @@ def test_provenance_is_signed_and_registered_when_a_key_exists(make_env: Any) ->
     assert env.client.post(MEM, json=body(), headers=auth()).status_code == 201
     provenance = json.loads(env.rows()[0]["provenance"])
     assert provenance["signed"] is True
-    stored = env.app.state.aisl_provenance_store.get(provenance["source_id"])
+    stored = asyncio.run(
+        env.app.state.aisl_provenance_store.get(provenance["source_id"], owner=USER_A)
+    )
     assert stored is not None and stored.owner == USER_A
 
 

@@ -57,8 +57,8 @@ jobs:
 
       # The pytest step above skips the two migration round-trip tests (they need a fresh, empty
       # database in MIGRATION_ROUNDTRIP_URL). Run them here, each on its own throw-away DB, because
-      # the 0030 test ends at 0030 and the 0031 test ends at head.
-      - name: Migration round-trip (0029-0030-0031)
+      # the 0030 test ends at 0030, the 0031 test at 0031 and the 0032 test at head.
+      - name: Migration round-trip (0029-0030-0031-0032)
         run: |
           set -o pipefail
           export PGPASSWORD=postgres
@@ -75,6 +75,8 @@ jobs:
             tests/test_security_audit_purge_postgres.py::test_migration_0030_upgrade_downgrade_upgrade_on_fresh_db
           rt rt_roundtrip_0031 postgresql+asyncpg://postgres:postgres@localhost:5432/rt_roundtrip_0031 \
             tests/test_aisl_retention_marker_postgres.py::test_migration_0031_upgrade_downgrade_upgrade_on_fresh_db
+          rt rt_roundtrip_0032 postgresql+asyncpg://postgres:postgres@localhost:5432/rt_roundtrip_0032 \
+            tests/test_aisl_provenance_store_postgres.py::test_migration_0032_upgrade_downgrade_upgrade_on_fresh_db
         env:
           # Throw-away CI database only; no real secrets or providers in CI.
           APP_ENV: test

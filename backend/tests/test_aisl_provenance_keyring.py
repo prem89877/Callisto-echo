@@ -97,9 +97,9 @@ def test_verifier_is_fail_closed() -> None:
     assert ok(source_id="unknown") is False
     assert ok(tenant_id="other-user") is False
     assert ok(content_sha256="0" * 64) is False
-    store.put(dataclasses.replace(provenance, trust_status="VERIFIED"))  # modified after signing
+    asyncio.run(store.put(dataclasses.replace(provenance, trust_status="VERIFIED")))  # tampered
     assert ok() is False
-    store.put(sign_provenance(provenance, b"9" * 32))  # signed with an unknown key
+    asyncio.run(store.put(sign_provenance(provenance, b"9" * 32)))  # unknown key
     assert ok() is False
 
 

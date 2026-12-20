@@ -114,6 +114,10 @@ class Settings(BaseSettings):
     # production. ``previous`` stays verify-only so a rotation never invalidates live records.
     aisl_provenance_signing_key: SecretStr | None = None
     aisl_provenance_signing_key_previous: SecretStr | None = None
+    # Shared PostgreSQL provenance store (env AISL_PROVENANCE_TTL_SECONDS /
+    # AISL_PROVENANCE_MAX_PER_OWNER). Keep the previous signing key at least TTL after a rotation.
+    aisl_provenance_ttl_seconds: int = Field(default=86_400, ge=60, le=604_800)
+    aisl_provenance_max_per_owner: int = Field(default=10_000, ge=1, le=1_000_000)
     # Razorpay webhook signing secret (env RAZORPAY_WEBHOOK_SECRET). Unset -> the webhook route
     # answers 503 and accepts nothing (fail closed).
     razorpay_webhook_secret: SecretStr | None = None

@@ -72,6 +72,8 @@ class SaveRequest:
     content_sha256: str
     payload: Any  # opaque to this module; handed to the persist port
     memory_type: str = "FACT"
+    # Server-side security attributes (provenance); never taken from the client body.
+    security: Any = None
 
 
 @dataclass(frozen=True)

@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import dataclasses
 import uuid
 from typing import Any, NoReturn
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
-from app.api.deps import SensitiveUserDep, UserDbSessionDep
+from app.api.deps import (
+    AISLGateDep,
+    SensitiveUserDep,
+    UserDbSessionDep,
+    require_aisl_event_sink,
+)
+from app.api.v1.endpoints.chat import turn_is_allowed
 from app.cims.model_context_config import get_model_config
 from app.core.config import Settings
 from app.core.exceptions import AppError
 from app.db.models.user_data import MemoryRecord
+from app.security.tenancy import derive_tenant_id
 from app.umcs.context_assembly import ContextAssemblyInput
 from app.umcs.context_assembly import assemble_full_context as _assemble_full_context
 from app.umcs.embedding_engine import (
@@ -22,6 +30,7 @@ from app.umcs.embedding_engine import (
     generate_query_vector,
     get_active_embedding_space,
 )
+from app.umcs.extraction import UMCSExtractionPipeline
 from app.umcs.lifecycle import (
     DEFAULT_MAX_CONTEXT_TTL_SECONDS,
     DEFAULT_MAX_CONTEXTS_PER_OWNER,
@@ -35,6 +44,14 @@ from app.umcs.lifecycle import (
     restore_memory,
     run_retention_sweep,
     store_context,
+)
+from app.umcs.memory_guard import (
+    assert_user_may_write,
+    guard_direct_write,
+    guard_update,
+    provenance_required,
+    restore_content_guard,
+    rollback_security_provider,
 )
 from app.umcs.recovery_adapters import (
     UMCSDbContextPort,
@@ -71,6 +88,7 @@ from app.umcs.schemas import (
     ContextAssemblyResponse,
     ContextCreate,
     MemoryCreate,
+    MemoryExtractRequest,
     MemoryRead,
     MemoryRestore,
     MemoryRollback,
@@ -159,7 +177,11 @@ async def list_all(
         _raise(exc)
 
 
-@router.post("/memories", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/memories",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_aisl_event_sink)],
+)
 async def create(
     payload: MemoryCreate,
     user: SensitiveUserDep,
@@ -168,11 +190,13 @@ async def create(
 ) -> dict[str, Any]:
     cfg = _settings(request)
     max_memories = cfg.umcs_max_memories_per_owner if cfg else DEFAULT_MAX_MEMORIES_PER_OWNER
+    security = await guard_direct_write(request, user, payload)
     try:
         record = await create_memory(
             session,
             owner_user_id=user.id,
             payload=payload,
+            security=security,
             max_memories=max_memories,
         )
         # The duplicate hint is advisory: the memory is already committed, so a lookup failure
@@ -208,7 +232,11 @@ def _save_coordinator(request: Request, max_memories: int) -> MemorySaveCoordina
     return coordinator
 
 
-@router.post("/memories/save", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/memories/save",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_aisl_event_sink)],
+)
 async def save_with_recovery(
     payload: MemoryCreate,
     user: SensitiveUserDep,
@@ -217,8 +245,10 @@ async def save_with_recovery(
     """Verified, idempotent, bounded-retry save. Success is reported only once persisted."""
     cfg = _settings(request)
     max_memories = cfg.umcs_max_memories_per_owner if cfg else DEFAULT_MAX_MEMORIES_PER_OWNER
+    security = await guard_direct_write(request, user, payload)
     coordinator = _save_coordinator(request, max_memories)
-    outcome = await coordinator.save(build_save_request(user.id, payload))
+    save_request = dataclasses.replace(build_save_request(user.id, payload), security=security)
+    outcome = await coordinator.save(save_request)
     if outcome.ok:
         return {
             "status": "saved",
@@ -241,6 +271,78 @@ async def save_with_recovery(
             "retryable": outcome.preserved,
         },
     )
+
+
+def _extraction_pipeline(request: Request, cfg: Settings | None) -> UMCSExtractionPipeline:
+    """Build the pipeline from server-side wiring only; anything missing fails closed (503)."""
+    state = request.app.state
+    extractor = getattr(state, "umcs_extractor", None)
+    aasf_authorize = getattr(state, "umcs_aasf_authorize", None)
+    verify_ownership = getattr(state, "umcs_verify_ownership", None)
+    conflict_detector = getattr(state, "umcs_conflict_detector", None)
+    if (
+        extractor is None
+        or aasf_authorize is None
+        or verify_ownership is None
+        or conflict_detector is None
+    ):
+        raise AppError(
+            "Memory extraction is unavailable.", status_code=503, code="extraction_unavailable"
+        )
+    verifier = getattr(state, "aisl_provenance_verifier", None)
+    require = provenance_required(cfg)
+    if require and verifier is None:
+        raise AppError(
+            "Memory provenance is unavailable.", status_code=503, code="provenance_unavailable"
+        )
+    return UMCSExtractionPipeline(
+        extractor=extractor,
+        cims_embedding_port=_cims_embedding_port(request),
+        aasf_authorize=aasf_authorize,
+        verify_ownership=verify_ownership,
+        verify_provenance=verifier,
+        require_provenance=require,
+        conflict_detector=conflict_detector,
+        max_memories=cfg.umcs_max_memories_per_owner if cfg else DEFAULT_MAX_MEMORIES_PER_OWNER,
+    )
+
+
+@router.post("/memories/extract")
+async def extract_memories(
+    body: MemoryExtractRequest,
+    user: SensitiveUserDep,
+    gate: AISLGateDep,
+    session: UserDbSessionDep,
+    request: Request,
+    response: Response,
+) -> dict[str, Any]:
+    """Screen a user turn (G3 gate), then extract memories from it. No fake model reply."""
+    response.headers["Cache-Control"] = "no-store"
+    assert_user_may_write(user)
+    pipeline = _extraction_pipeline(request, _settings(request))
+    decision = await gate.screen_user_turn(
+        body.text,
+        conversation_id=f"extract:{uuid.uuid4()}",
+        run_id=getattr(request.state, "request_id", None),
+        allowed_tools=frozenset(),
+        requested_tools=(),
+        tenant_id=derive_tenant_id(user),
+        user_id=str(user.id),
+    )
+    if not turn_is_allowed(decision):
+        # Blocked, quarantined or unaudited input never reaches extraction or storage.
+        raise AppError("This input cannot be processed.", status_code=422, code="turn_not_allowed")
+    results = await pipeline.run(session=session, owner=user.id, user_input=body.text, context={})
+    return {
+        "results": [
+            {
+                "status": str(result.status.value),
+                "memory_id": str(result.memory_id) if result.memory_id else None,
+                "reason": result.reason,
+            }
+            for result in results
+        ]
+    }
 
 
 @router.get("/memories/save-status/{idempotency_key}")
@@ -305,13 +407,15 @@ async def read(
         _raise(exc)
 
 
-@router.patch("/memories/{memory_id}")
+@router.patch("/memories/{memory_id}", dependencies=[Depends(require_aisl_event_sink)])
 async def update(
     memory_id: uuid.UUID,
     payload: MemoryUpdate,
     user: SensitiveUserDep,
     session: UserDbSessionDep,
+    request: Request,
 ) -> dict[str, Any]:
+    security = await guard_update(request, user, payload.content)
     try:
         return _public(
             await update_memory(
@@ -319,6 +423,7 @@ async def update(
                 owner_user_id=user.id,
                 memory_id=memory_id,
                 payload=payload,
+                security=security,
             )
         )
     except (ValueError, UMCSNotFoundError, UMCSRepositoryError, UMCSOwnershipError) as exc:
@@ -379,13 +484,15 @@ async def versions(
         _raise(exc)
 
 
-@router.post("/memories/{memory_id}/rollback")
+@router.post("/memories/{memory_id}/rollback", dependencies=[Depends(require_aisl_event_sink)])
 async def rollback(
     memory_id: uuid.UUID,
     payload: MemoryRollback,
     user: SensitiveUserDep,
     session: UserDbSessionDep,
+    request: Request,
 ) -> dict[str, Any]:
+    provider = rollback_security_provider(request, user)
     try:
         return _public(
             await rollback_memory(
@@ -393,19 +500,22 @@ async def rollback(
                 owner_user_id=user.id,
                 memory_id=memory_id,
                 payload=payload,
+                security_for_content=provider,
             )
         )
     except (ValueError, UMCSNotFoundError, UMCSRepositoryError, UMCSOwnershipError) as exc:
         _raise(exc)
 
 
-@router.post("/memories/{memory_id}/restore")
+@router.post("/memories/{memory_id}/restore", dependencies=[Depends(require_aisl_event_sink)])
 async def restore(
     memory_id: uuid.UUID,
     payload: MemoryRestore,
     user: SensitiveUserDep,
     session: UserDbSessionDep,
+    request: Request,
 ) -> dict[str, Any]:
+    guard = restore_content_guard(request, user)
     try:
         return _public(
             await restore_memory(
@@ -413,6 +523,7 @@ async def restore(
                 owner_user_id=user.id,
                 memory_id=memory_id,
                 payload=payload,
+                content_guard=guard,
             )
         )
     except (ValueError, UMCSNotFoundError, UMCSRepositoryError, UMCSOwnershipError) as exc:

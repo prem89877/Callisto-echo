@@ -148,6 +148,7 @@ class DbMemoryPersistPort:
                     session,
                     owner_user_id=owner,
                     payload=payload,
+                    security=request.security,
                     max_memories=self._max_memories,
                 )
                 memory_id = getattr(record, "memory_id", None)

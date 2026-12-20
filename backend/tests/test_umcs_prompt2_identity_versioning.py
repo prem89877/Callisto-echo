@@ -1109,7 +1109,7 @@ async def test_create_endpoint_duplicate_hint_failure_does_not_fail_committed_cr
     request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=None)))
     response = await endpoint.create(
         MemoryCreate(memory_type="FACT", content="hello", idempotency_key="replay-key"),
-        SimpleNamespace(id=uuid.uuid4()),
+        SimpleNamespace(id=uuid.uuid4(), is_anonymous=False),
         SimpleNamespace(),
         request,
     )

@@ -494,3 +494,17 @@ class ContextAssemblyResponse(BaseModel):
     truncated_sections: list[str]
     model_id: str
     model_verified: bool
+
+
+class MemoryExtractRequest(BaseModel):
+    """Free text to extract memories from. Identity, provenance and trust are server-side."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=20000)
+
+    @field_validator("text")
+    @classmethod
+    def non_blank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Text cannot be blank.")
+        return value  # unchanged: the gate must see exactly what the user sent

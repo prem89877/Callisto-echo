@@ -44,6 +44,15 @@ _PASSING_OUTCOMES: Final = frozenset({AISLOutcome.ALLOW, AISLOutcome.ALLOW_WITH_
 _PASSING_KINDS: Final = frozenset({ResponseKind.PASS_THROUGH, ResponseKind.SAFE_COMPLETION})
 
 
+def turn_is_allowed(decision: Any) -> bool:
+    """True only when screening passed AND the audit event was recorded."""
+    return (
+        not decision.audit_failed
+        and decision.assessment.outcome in _PASSING_OUTCOMES
+        and decision.response.kind in _PASSING_KINDS
+    )
+
+
 @router.post(
     "/turns",
     response_model=ChatTurnDecision,
@@ -100,7 +109,7 @@ async def screen_turn(
     outcome = decision.assessment.outcome
     kind = decision.response.kind
     audit_failed = decision.audit_failed
-    allowed = (not audit_failed) and outcome in _PASSING_OUTCOMES and kind in _PASSING_KINDS
+    allowed = turn_is_allowed(decision)
     # A failed audit write always holds the turn, whatever the assessment said.
     if audit_failed:
         kind = ResponseKind.HOLD

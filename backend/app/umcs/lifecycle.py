@@ -355,6 +355,7 @@ async def restore_memory(
     owner_user_id: uuid.UUID | None,
     memory_id: uuid.UUID,
     payload: MemoryRestore,
+    content_guard: Callable[[str], Awaitable[Any]] | None = None,
 ) -> MemoryRecord:
     """Restore an ARCHIVED or OUTDATED memory back to ACTIVE as a new version."""
     owner = await _bind_write_owner(session, owner_user_id)
@@ -386,6 +387,9 @@ async def restore_memory(
                 code="memory_version_conflict",
             )
 
+        if content_guard is not None:
+            # Text that is about to become active again is screened first (raises to refuse).
+            await content_guard(record.content)
         previous_status = record.status
         previous_version = record.version_number
         now = datetime.now(UTC)

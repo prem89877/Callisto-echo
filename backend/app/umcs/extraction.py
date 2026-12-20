@@ -277,6 +277,7 @@ class UMCSExtractionPipeline:
             # Production wiring must pass the verifier (app.state.aisl_provenance_verifier).
             raise ValueError("verify_provenance is required when require_provenance is set")
         self.verify_provenance = verify_provenance
+        self.require_provenance = require_provenance
         self.conflict_detector = conflict_detector
         self.aisl_gate = aisl_gate or MemorySecurityGate()
         self.max_memories = max_memories
@@ -505,7 +506,11 @@ class UMCSExtractionPipeline:
             raise ExtractionRejected(
                 "provenance_verification_error", ExtractionStatus.FAILED
             ) from None
-        return SourceTrust.VERIFIED if verified is True else SourceTrust.UNVERIFIED
+        trust = SourceTrust.VERIFIED if verified is True else SourceTrust.UNVERIFIED
+        if self.require_provenance and trust is not SourceTrust.VERIFIED:
+            # Production: missing or invalid provenance is refused, never stored as UNVERIFIED.
+            raise ExtractionRejected("provenance_unverified")
+        return trust
 
     # ------------------------------------------------------- stage: conflict detection
     async def detect_conflict(

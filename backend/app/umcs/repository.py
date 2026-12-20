@@ -6,6 +6,7 @@ import hashlib
 import logging
 import math
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TypeVar
@@ -263,6 +264,18 @@ def _invalidate_assessment_on_content_change(record: MemoryRecord) -> None:
     record.is_instruction_like = False
 
 
+def _apply_server_provenance(
+    record: MemoryRecord, security: MemorySecurityAttributes | None
+) -> None:
+    """Content changed: the old provenance no longer describes it, so replace or drop it."""
+    if security is None:
+        record.provenance = None
+        return
+    security.validate()
+    record.provenance = security.provenance
+    record.is_instruction_like = security.is_instruction_like
+
+
 def _initial_retention_until(payload: MemoryCreate, now: datetime) -> datetime | None:
     """TEMPORARY is capped at 30 days but honours a shorter caller deadline."""
     if payload.retention_class != "TEMPORARY":
@@ -307,13 +320,14 @@ async def create_memory(
     *,
     owner_user_id: uuid.UUID | None,
     payload: MemoryCreate,
+    security: MemorySecurityAttributes | None = None,
     max_memories: int = DEFAULT_MAX_MEMORIES_PER_OWNER,
 ) -> MemoryRecord:
     return await create_memory_with_security(
         session,
         owner_user_id=owner_user_id,
         payload=payload,
-        security=None,
+        security=security,
         max_memories=max_memories,
     )
 
@@ -336,7 +350,6 @@ async def create_memory_with_security(
         or sec.source_trust != "UNVERIFIED"
         or sec.sensitivity is not None
         or sec.taint is not None
-        or sec.provenance is not None
         or sec.is_instruction_like
     )
 
@@ -529,6 +542,7 @@ async def update_memory(
     owner_user_id: uuid.UUID | None,
     memory_id: uuid.UUID,
     payload: MemoryUpdate,
+    security: MemorySecurityAttributes | None = None,
 ) -> MemoryRecord:
     owner = await _bind_write_owner(session, owner_user_id)
     reject_authentication_secrets(text=payload.content)
@@ -585,6 +599,7 @@ async def update_memory(
         record.updated_at = now
         _clear_embedding_fields(record)
         _invalidate_assessment_on_content_change(record)
+        _apply_server_provenance(record, security)
 
         _append_version(
             session,
@@ -626,6 +641,7 @@ async def rollback_memory(
     owner_user_id: uuid.UUID | None,
     memory_id: uuid.UUID,
     payload: MemoryRollback,
+    security_for_content: Callable[[str], Awaitable[MemorySecurityAttributes]] | None = None,
 ) -> MemoryRecord:
     owner = await _bind_write_owner(session, owner_user_id)
     try:
@@ -681,12 +697,17 @@ async def rollback_memory(
             .values(status="STALE")
         )
 
+        # The restored text is screened again and gets fresh server-side provenance.
+        rollback_security = (
+            await security_for_content(target.content) if security_for_content else None
+        )
         record.content = target.content
         record.content_sha256 = compute_content_sha256(target.content)
         record.version_number = next_version
         record.updated_at = now
         _clear_embedding_fields(record)
         _invalidate_assessment_on_content_change(record)
+        _apply_server_provenance(record, rollback_security)
 
         _append_version(
             session,

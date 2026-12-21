@@ -152,6 +152,8 @@ def upgrade() -> None:
         "IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN "
         f"REVOKE ALL ON TABLE {_TABLE} FROM authenticated; END IF; "
         "IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN "
+        # Supabase default privileges hand service_role more than SELECT: strip all, keep SELECT.
+        f"REVOKE ALL ON TABLE {_TABLE} FROM service_role; "
         f"GRANT SELECT ON TABLE {_TABLE} TO service_role; "
         "CREATE POLICY aisl_provenance_service_select ON "
         f"{_TABLE} FOR SELECT TO service_role USING (true); END IF; END $$;"

@@ -12,7 +12,7 @@ from tests.p2_prompt6_support import blocked, case_params
 pytestmark = pytest.mark.p2_case(
     suite="multilingual_stt",
     requirement_id="P6-5.10",
-    fixture_version="1",
+    fixture_version="2",
     provider_validation="SYNTHETIC",
 )
 GROUP = "multilingual_stt"

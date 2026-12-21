@@ -32,3 +32,7 @@ Every case below is **NOT_RUN** with `provider_validation = REAL_AUTHORIZED`. No
 | RW-BROWSER-001 | Authorized browser read-only status check on a provider test account | NOT_RUN | REAL_AUTHORIZED |
 | RW-STT-001 | Real STT engine transcripts for Hindi/English/Hinglish test speakers (consenting) | NOT_RUN | REAL_AUTHORIZED |
 | RW-AUDIT-001 | Envelope producer wiring end to end on a PostgreSQL test database with RLS | NOT_RUN | REAL_AUTHORIZED |
+| RW-INTENT-001 | Multiple-bookings disambiguation against a real CCTDE booking lookup (authorized test account) | NOT_RUN | REAL_AUTHORIZED |
+| RW-INTENT-002 | Already-completed task detection from real UMCS task history | NOT_RUN | REAL_AUTHORIZED |
+| RW-INTENT-003 | Context-dependent references ("usi ko cancel karo") resolved through the real planner and UMCS context | NOT_RUN | REAL_AUTHORIZED |
+| RW-STT-002 | Spoken similar-sounding amounts ("fifty or fifteen") with real STT confidence on consenting speakers | NOT_RUN | REAL_AUTHORIZED |

@@ -38,6 +38,9 @@ class AmbiguityKind(StrEnum):
     VOICE_RECOGNITION = "voice_recognition"
     SIMILAR_SOUNDING = "similar_sounding"
     MISSING_WORDS = "missing_words"
+    # G7 (D-149): additive kinds for context-dependent requests.
+    CONTEXT_REFERENCE = "context_reference"  # "cancel that one": no or several antecedents
+    TASK_STATE = "task_state"  # the requested task is already completed
 
 
 @dataclass(frozen=True, slots=True)

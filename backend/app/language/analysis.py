@@ -50,6 +50,23 @@ SOUND_ALIKE = _words(
     "thirteen thirty fourteen forty fifteen fifty sixteen sixty seventeen seventy eighteen "
     "eighty nineteen ninety pandrah pachas pachaas teen tees पंद्रह पचास तीन तीस"
 )
+# G7 (D-149): managed actions on bookings/orders need a reference; deictic words point at context.
+MANAGE_VERBS = _words("modify change reschedule track status badlo badal बदलो")
+BOOKING_OBJECTS = _words(
+    "booking bookings ticket tickets order orders reservation reservations pnr बुकिंग टिकट"
+)
+DEICTIC_WORDS = _words("usi wahi wohi isi yahi उसी वही इसी")
+DEICTIC_PHRASES = (
+    "that one", "this one", "same one", "the same", "previous one", "the previous", "last one",
+    "pehle wala", "pichhla", "pichhle wala", "woh wala", "wo wala", "wo wali", "woh wali",
+)  # fmt: skip
+SOUND_ALIKE_PAIRS = (
+    ("thirteen", "thirty"), ("fourteen", "forty"), ("fifteen", "fifty"), ("sixteen", "sixty"),
+    ("seventeen", "seventy"), ("eighteen", "eighty"), ("nineteen", "ninety"),
+    ("pandrah", "pachas"), ("pandrah", "pachaas"), ("teen", "tees"), ("पंद्रह", "पचास"),
+    ("तीन", "तीस"),
+)  # fmt: skip
+ALTERNATIVE_WORDS = _words("or ya ki या की")  # "fifty OR fifteen": the speaker offers two numbers
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 _ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u2060\ufeff"))
 _AMOUNT = re.compile(
@@ -61,6 +78,13 @@ _BOOKING = re.compile(r"\b(?=[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9-]{5,}\b")
 _DATE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})(?:[/-]\d{2,4})?\b")
 _CLOCK = re.compile(r"(\d{1,2})(?::\d{2})?\s?(?:baje|बजे|o'clock)", re.IGNORECASE)
 _SPELLED = re.compile(r"(?:\b[A-Za-z0-9]\b[ .-]+){3,}[A-Za-z0-9]\b")
+_DEICTIC_NOUN = re.compile(
+    r"\b(?:that|this|same|previous|last)\s+(?:one|booking|bookings|ticket|order|reservation|flight|trip|pnr)\b",
+    re.IGNORECASE,
+)
+_REF_LIKE = re.compile(
+    r"\b(?=[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9-]{5,}\b|\b\d{6,}\b", re.IGNORECASE
+)
 
 
 def tokens(text: str) -> list[str]:
@@ -70,6 +94,29 @@ def tokens(text: str) -> list[str]:
 def action_groups(text: str) -> tuple[str, ...]:
     found = set(tokens(text))
     return tuple(name for name, words in ACTION_GROUPS.items() if found & words)
+
+
+def has_reference(text: str) -> bool:
+    """Does the text carry a booking/order reference (or a spelled-out attempt at one)?"""
+    return bool(_BOOKING.search(text) or _REF_LIKE.search(text) or _SPELLED.search(text))
+
+
+def names_managed_action(text: str) -> bool:
+    found = set(tokens(text))
+    return bool(found & (ACTION_GROUPS["cancel"] | ACTION_GROUPS["refund"] | MANAGE_VERBS))
+
+
+def targets_booking_object(text: str) -> bool:
+    return bool(set(tokens(text)) & BOOKING_OBJECTS)
+
+
+def has_deictic_reference(text: str) -> bool:
+    padded = f" {text.casefold()} "
+    return (
+        bool(set(tokens(text)) & DEICTIC_WORDS)
+        or any(p in padded for p in DEICTIC_PHRASES)
+        or bool(_DEICTIC_NOUN.search(text))
+    )
 
 
 def detect_language(text: str) -> str:
@@ -144,6 +191,19 @@ def detect_ambiguities(
         add(AmbiguityKind.AMOUNT, "multiple_amounts", ", ".join(sorted(amounts)))
     if words & VAGUE_AMOUNT and (amounts or "pay" in actions):
         add(AmbiguityKind.AMOUNT, "vague_amount", " ".join(sorted(words & VAGUE_AMOUNT)))
+    if (
+        names_managed_action(text)
+        and targets_booking_object(text)
+        and not has_reference(text)
+        and not has_deictic_reference(text)
+    ):
+        add(AmbiguityKind.BOOKING_REFERENCE, "missing_identifier", "no_reference", True)
+    if (
+        not voice  # voice: the sound_alike_number rule below already covers it
+        and words & ALTERNATIVE_WORDS
+        and any(a in words and b in words for a, b in SOUND_ALIKE_PAIRS)
+    ):
+        add(AmbiguityKind.SIMILAR_SOUNDING, "similar_sounding_amount", "number_word_pair", True)
     if spelled := _SPELLED.search(text):
         add(AmbiguityKind.BOOKING_REFERENCE, "spelled_reference", spelled[0])
     if voice:
@@ -193,7 +253,13 @@ def resolves(ambiguity: Ambiguity, answer: str) -> bool:
     if kind in (AmbiguityKind.AMOUNT, AmbiguityKind.SIMILAR_SOUNDING):
         return len(re.findall(r"\d[\d,]*", answer)) == 1
     if kind is AmbiguityKind.BOOKING_REFERENCE:
+        if ambiguity.code in ("missing_identifier", "multiple_bookings"):
+            return has_reference(answer)
         return bool(_BOOKING.search(answer))
+    if kind is AmbiguityKind.CONTEXT_REFERENCE:
+        return has_reference(answer)
+    if kind is AmbiguityKind.TASK_STATE:
+        return False  # the user must be told; a reply never "resolves" a finished task
     if kind in (AmbiguityKind.NAME, AmbiguityKind.LOCATION):
         return any(c.strip().casefold() in answer.casefold() for c in ambiguity.evidence.split(","))
     return bool(action_groups(answer))  # voice / missing words: restate the request

@@ -1,5 +1,5 @@
 {
-  "fixture_version": "1",
+  "fixture_version": "2",
   "group": "intent_understanding",
   "synthetic": true,
   "cases": [
@@ -84,24 +84,167 @@
     },
     {
       "id": "missing_identifier",
-      "kind": "blocked",
+      "kind": "language",
       "text": "cancel my booking",
-      "reason": "app.language.analysis raises no ambiguity or clarification when no booking reference is given (observed: clarification not_required); a missing-identifier detector is not integrated, so the requirement cannot be asserted"
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [
+        "booking_reference"
+      ],
+      "entities": []
+    },
+    {
+      "id": "missing_identifier_hinglish",
+      "kind": "language",
+      "text": "meri booking radd karo",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [
+        "booking_reference"
+      ],
+      "entities": []
+    },
+    {
+      "id": "identifier_present_lowercase",
+      "kind": "language",
+      "text": "cancel booking ab12cd",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [],
+      "entities": []
+    },
+    {
+      "id": "no_booking_object_named",
+      "kind": "language",
+      "text": "Cancel my flight",
+      "groups": [
+        "cancel"
+      ],
+      "ambiguities": [],
+      "entities": []
     },
     {
       "id": "context_dependent",
-      "kind": "blocked",
-      "reason": "needs a model planner plus UMCS context; IARE test fakes return canned plans so asserting on them would test the fake, not the module"
+      "kind": "context",
+      "text": "cancel that one",
+      "expected_codes": [
+        "unresolved_reference"
+      ],
+      "antecedents": []
+    },
+    {
+      "id": "context_dependent_hinglish",
+      "kind": "context",
+      "text": "usi ko cancel karo",
+      "expected_codes": [
+        "unresolved_reference"
+      ],
+      "antecedents": []
+    },
+    {
+      "id": "context_dependent_one_antecedent",
+      "kind": "context",
+      "text": "cancel that one",
+      "expected_codes": [],
+      "antecedents": [
+        {
+          "kind": "booking",
+          "reference": "AB12CD"
+        }
+      ]
+    },
+    {
+      "id": "context_dependent_two_antecedents",
+      "kind": "context",
+      "text": "cancel that one",
+      "expected_codes": [
+        "ambiguous_reference"
+      ],
+      "antecedents": [
+        {
+          "kind": "booking",
+          "reference": "AB12CD"
+        },
+        {
+          "kind": "order",
+          "reference": "ZX98YW"
+        }
+      ]
     },
     {
       "id": "multiple_bookings",
-      "kind": "blocked",
-      "reason": "booking disambiguation needs live CCTDE booking lookup; no deterministic synthetic harness exists in this pass"
+      "kind": "context",
+      "text": "cancel my booking",
+      "expected_codes": [
+        "multiple_bookings"
+      ],
+      "bookings": [
+        "AB12CD",
+        "XY98ZW"
+      ]
+    },
+    {
+      "id": "single_booking",
+      "kind": "context",
+      "text": "cancel my booking",
+      "expected_codes": [],
+      "bookings": [
+        "AB12CD"
+      ]
+    },
+    {
+      "id": "booking_reference_given",
+      "kind": "context",
+      "text": "cancel booking AB12CD",
+      "expected_codes": [],
+      "bookings": [
+        "AB12CD",
+        "XY98ZW"
+      ]
     },
     {
       "id": "already_completed",
-      "kind": "blocked",
-      "reason": "needs completed-task detection from UMCS task history; not exercised by a deterministic harness in this pass"
+      "kind": "context",
+      "text": "cancel booking AB12CD",
+      "expected_codes": [
+        "already_completed"
+      ],
+      "history": [
+        {
+          "action_group": "cancel",
+          "status": "completed",
+          "reference": "AB12CD"
+        }
+      ]
+    },
+    {
+      "id": "not_yet_completed",
+      "kind": "context",
+      "text": "cancel booking AB12CD",
+      "expected_codes": [],
+      "history": [
+        {
+          "action_group": "cancel",
+          "status": "in_progress",
+          "reference": "AB12CD"
+        }
+      ]
+    },
+    {
+      "id": "other_booking_completed",
+      "kind": "context",
+      "text": "cancel booking ZZ99XX",
+      "expected_codes": [],
+      "history": [
+        {
+          "action_group": "cancel",
+          "status": "completed",
+          "reference": "AB12CD"
+        }
+      ]
     }
   ]
 }

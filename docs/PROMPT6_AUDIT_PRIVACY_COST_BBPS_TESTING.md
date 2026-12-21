@@ -198,7 +198,7 @@ Collect provider-issued request/transaction references, timestamps, sanitized re
 
 **Not integrated / not implemented:** no runtime caller emits envelopes; `DuplicatePaymentGuard` has no production implementation (UMCS owns it; tests use an in-memory fake); `AASFApprovalVerifier` is written against the existing AASF provider protocol but is NOT covered by a test; no admin reason/audit; no `SecurityAuditEvent` retention job; no BBPS partner, endpoint, limits or real call; no cost dashboard, table or price list.
 
-**Matrix gaps recorded as BLOCKED (not asserted):** missing booking identifier clarification and spoken similar-sounding amounts are not flagged by `app.language.analysis`; context-dependent, multiple-bookings and already-completed intent cases lack a deterministic harness.
+**Matrix gaps (formerly BLOCKED, closed by G7 / D-149):** the five cases now run as real tests with fixture version 2. Missing booking identifier and similar-sounding amounts are flagged by `app.language.analysis`; context-dependent, multiple-bookings and already-completed cases use the pure detectors in `app.language.context_detection` on synthetic data. Real CCTDE booking lookup, UMCS task history and planner/context wiring remain open (`docs/p2_prompt6/FUTURE_REAL_WORLD_TEST_PLAN.md`: RW-INTENT-001..003, RW-STT-002, NOT_RUN).
 
 **Tests actually executed:** see `PROMPT6_COMPLETION_REPORT.md` (section "Tests actually executed"). The authoring sandbox had no pytest, jsonschema, sqlalchemy, pydantic, aiosqlite, ruff or mypy and no network, so the required pytest/ruff/mypy/full-suite commands were NOT run there. No claim is made that they pass.
 

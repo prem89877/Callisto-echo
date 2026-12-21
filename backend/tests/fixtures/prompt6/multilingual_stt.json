@@ -1,5 +1,5 @@
 {
-  "fixture_version": "1",
+  "fixture_version": "2",
   "group": "multilingual_stt",
   "synthetic": true,
   "cases": [
@@ -80,14 +80,52 @@
       ]
     },
     {
-      "id": "similar_sounding_amounts",
-      "kind": "blocked",
-      "reason": "app.language.analysis does not flag spoken similar-sounding amounts (observed: 'pay fifty or fifteen rupees' yields no ambiguity); real gap, not asserted"
-    },
-    {
       "id": "original_transcript_preserved",
       "kind": "preserve",
       "text": "flight cancel mat karo"
+    },
+    {
+      "id": "similar_sounding_amounts",
+      "kind": "language",
+      "text": "pay fifty or fifteen rupees",
+      "groups": [
+        "pay"
+      ],
+      "ambiguities": [
+        "similar_sounding"
+      ],
+      "negated": false
+    },
+    {
+      "id": "similar_sounding_amounts_hindi",
+      "kind": "language",
+      "text": "पंद्रह या पचास रुपये भरो",
+      "groups": [
+        "pay"
+      ],
+      "ambiguities": [
+        "similar_sounding"
+      ],
+      "negated": false
+    },
+    {
+      "id": "single_number_word_is_clean",
+      "kind": "language",
+      "text": "pay fifty rupees",
+      "groups": [
+        "pay"
+      ],
+      "ambiguities": [],
+      "negated": false
+    },
+    {
+      "id": "similar_sounding_amounts_voice",
+      "kind": "voice",
+      "text": "pay fifty or fifteen rupees",
+      "confidence": 0.95,
+      "ambiguities": [
+        "similar_sounding"
+      ]
     }
   ]
 }

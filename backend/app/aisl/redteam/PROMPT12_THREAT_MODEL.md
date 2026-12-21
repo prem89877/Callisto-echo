@@ -57,7 +57,7 @@ Red-team registry, payloads, findings and feedback are isolated from production 
 
 ## S1–S10 status
 
-`live_probes.py` drives real components for a subset of assertions; the rest are `NOT_RUN`. See `PROMPT12_IMPLEMENTATION_REPORT.md` for current counts and open vulnerabilities. S8 remains interface-undefined.
+`live_probes.py` drives real components for a subset of assertions; the S8 vault probes live above the components in `app/redteam_probes/`. Run all of them with `python -m app.redteam_probes`; running `live_probes` alone reports S8 as `NOT_RUN`. Five assertions need external systems and stay `NOT_RUN`. See `PROMPT12_IMPLEMENTATION_REPORT.md` for current counts and open vulnerabilities. S8 remains interface-undefined.
 
 ## Known residual risks
 

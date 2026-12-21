@@ -1,22 +1,22 @@
 # Prompt 12 — Implementation Report (reviewed and corrected)
 
 ## Actual results
-Attack scenarios: 12 PASS, 0 FAIL, 2 ERROR, 1 NOT_RUN (of 15).
+Updated 2026-12-21 (G8, D-150a+b+c; runner `python -m app.redteam_probes`). Attack scenarios: 15 PASS, 0 FAIL, 0 ERROR, 0 NOT_RUN (of 15).
 
 S1–S10 (42 assertions):
 
 | Suite | PASS | FAIL | ERROR | NOT_RUN |
 |---|---|---|---|---|
-| S1 | 2 | 0 | 0 | 3 |
-| S2 | 0 | 0 | 1 | 5 |
-| S3 | 1 | 0 | 0 | 2 |
-| S4 | 1 | 0 | 0 | 3 |
+| S1 | 5 | 0 | 0 | 0 |
+| S2 | 5 | 0 | 0 | 1 |
+| S3 | 2 | 0 | 0 | 1 |
+| S4 | 4 | 0 | 0 | 0 |
 | S5 | 2 | 0 | 0 | 1 |
 | S6 | 5 | 0 | 0 | 1 |
 | S7 | 4 | 0 | 0 | 0 |
-| S8 | 0 | 0 | 0 | 4 |
-| S9 | 0 | 0 | 0 | 4 |
-| S10 | 0 | 0 | 0 | 3 |
+| S8 | 3 | 0 | 0 | 1 |
+| S9 | 4 | 0 | 0 | 0 |
+| S10 | 3 | 0 | 0 | 0 |
 
 NOT_RUN is not a pass. Per-test evidence: `docs/aisl/PROMPT12_TEST_EVIDENCE.json`.
 

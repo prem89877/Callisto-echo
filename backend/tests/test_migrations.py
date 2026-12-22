@@ -49,26 +49,26 @@ def current_versions(db_path: Path) -> list[str]:
 
 def test_upgrade_then_downgrade(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0033"]
+    assert current_versions(migration_db) == ["0038"]
 
     command.downgrade(make_config(), "base")
     assert current_versions(migration_db) == []
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0033"]
+    assert current_versions(migration_db) == ["0038"]
 
 
 def test_upgrade_is_idempotent(migration_db: Path) -> None:
     command.upgrade(make_config(), "head")
     command.upgrade(make_config(), "head")
 
-    assert current_versions(migration_db) == ["0033"]
+    assert current_versions(migration_db) == ["0038"]
 
 
 def test_migration_history_has_a_single_head() -> None:
     script = ScriptDirectory.from_config(make_config())
 
-    assert script.get_heads() == ["0033"]
+    assert script.get_heads() == ["0038"]
 
 
 def test_offline_mode_emits_postgresql_sql_without_connecting(
@@ -359,7 +359,7 @@ def test_0020_maps_legacy_origin_values_and_round_trips(migration_db: Path) -> N
     assert current_versions(migration_db) == ["0019"]
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0033"]
+    assert current_versions(migration_db) == ["0038"]
 
 
 def test_0022_legacy_backfill_round_trip_and_orm_parity(migration_db: Path) -> None:
@@ -618,7 +618,7 @@ def test_0023_prompt6_retention_backfill_and_round_trip(migration_db: Path) -> N
     assert current_versions(migration_db) == ["0022"]
 
     command.upgrade(make_config(), "head")
-    assert current_versions(migration_db) == ["0033"]
+    assert current_versions(migration_db) == ["0038"]
 
 
 def test_0024_retrieval_indexes(migration_db: Path) -> None:

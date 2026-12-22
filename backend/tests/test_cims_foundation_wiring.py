@@ -1,6 +1,8 @@
 """Rate limiter, AASF bridge and Browser-runtime gate. Synthetic providers only."""
 
 import asyncio
+import uuid
+from datetime import date
 from types import SimpleNamespace
 from typing import Any
 
@@ -22,7 +24,9 @@ from app.cims.foundation.registry import (
     ProviderRegistryRepository,
 )
 from app.cims.foundation.service import RoutingService
+from app.cims.metadata.models import BrowserPermissionRecord
 from app.db.base import Base
+from app.db.models.cims_registry import LegalEvidenceRefRow
 
 
 def request(**overrides: Any) -> AuthorizationRequest:
@@ -131,6 +135,23 @@ async def _scenario(url: str) -> None:
         for target in (IntegrationStatus.CONFIGURED, IntegrationStatus.VERIFYING):
             await repo.transition_status("synthetic", target, **who)
         await repo.activate_provider("synthetic", dict.fromkeys(ACTIVATION_GATES, True), **who)
+        evidence = LegalEvidenceRefRow(
+            id=uuid.uuid4(),
+            provider_id="synthetic",
+            drive_file_id="synthetic-evidence-file",
+            evidence_type="test_fixture",
+            actor_id="admin",
+        )
+        session.add(evidence)
+        record = BrowserPermissionRecord(
+            status="allowed",
+            evidence_ref_ids=(evidence.id,),
+            review_status="reviewed",
+            review_date=date(2026, 1, 1),
+        )
+        (await repo.get_provider("synthetic")).legal_metadata = {
+            "browser_permission": {"search": record.model_dump(mode="json")}
+        }
         await session.commit()
 
         assert await limiter.available("synthetic", "search") is False

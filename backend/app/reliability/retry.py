@@ -4,27 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
 
 from app.cims.retry import Reconciliation, RetryState, RetryStatus, backoff_seconds
+from app.shared_types.failures import FailureClass
 
 # NEEDS TECHNICAL VALIDATION: wait before a NOT_APPLIED lookup is acted on,
 # because an in-flight request may still land. Tune per provider.
 NOT_APPLIED_SETTLE_SECONDS = 30.0
 RECONCILED = "reconciled_not_applied"
-
-
-class FailureClass(StrEnum):
-    TRANSIENT = "transient"
-    RATE_LIMIT = "rate_limit"
-    TIMEOUT_BEFORE_DISPATCH = "timeout_before_dispatch"
-    OUTCOME_UNCERTAIN = "outcome_uncertain"
-    INVALID_REQUEST = "invalid_request"
-    AUTHORIZATION = "authorization"
-    POLICY = "policy"
-    INVALID_RESPONSE = "invalid_response"
-    DEPENDENCY_UNAVAILABLE = "dependency_unavailable"
-    PERMANENT = "permanent"
 
 
 RETRYABLE = frozenset(

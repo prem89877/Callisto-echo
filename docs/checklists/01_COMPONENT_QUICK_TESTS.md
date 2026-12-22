@@ -1,6 +1,6 @@
 # CALLISTO ECHO - 01 - Component quick tests (har architecture ke BAAD, agle par jaane se pehle)
 
-**Generated:** 2026-12-18 | **Baseline:** project zip + delta-7 (full pytest 2304 passed) | **Progress:** 16/79 ticked
+**Generated:** 2026-12-18 | **Baseline:** project zip + delta-7 (full pytest 2304 passed) | **Progress:** 18/81 ticked
 
 **Kab:** ek architecture/component implement hone ke turant baad. ~2-5 minute.
 **Maqsad:** bug jaldi pakadna, jab sirf ek cheez badli ho. Fail ho to wahin ruko; agle component par mat jao.
@@ -206,3 +206,10 @@ Status: `[ ]` not run, `[x]` pass with evidence, `[!]` fail, `[N/A]` na (reason 
 ### Round 3 evidence (is chat mein hua / baaki) [new]
 
 - [x] **Q-079** NEIA `build_db_handlers` wiring test: user_instruction se permit set, bina uske None; approval row ke saath HIGH-risk permit. cmd: `python -m pytest -q tests/test_neia_permit.py (naya wiring test)`; covers: `backend/app/neia/wiring.py`; ev: 2026-12-19 tests/test_neia_permit_wiring.py 4 passed _(src: this chat 2026-12-18)_
+
+## CIMS test run (22 December 2026)
+
+Env: Termux `~/cims-test-run` (project zip), local throw-away PostgreSQL port 55432, test run mein Supabase use nahi hua.
+
+- [x] **CIMS-01** CIMS + migration + service-role grant tests (SQLite): 247 passed, 4 skipped (PostgreSQL-only). ev: `cims.log`
+- [x] **CIMS-02** `test_cims_contracts_security.py`, `test_cims_contracts_failure_injection.py`, `test_cims_final_audit.py` (CIMS-01 run ke andar) pass.

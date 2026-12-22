@@ -18,6 +18,7 @@ from app.cims.foundation import (
     RouteType,
     TransportOutcome,
 )
+from app.cims.foundation.rate_limit import Reservation
 from app.cims.foundation.registry import (
     ACTIVATION_GATES,
     ProviderRegistryRepository,
@@ -144,8 +145,14 @@ class Limits:
     async def available(self, *_: str) -> bool:
         return self.ok
 
-    async def acquire(self, *_: str) -> bool:
-        return self.ok
+    async def reserve(self, *_: str) -> Reservation:
+        return Reservation(self.ok, "ok" if self.ok else "window_exhausted")
+
+    async def release(self, *_: str, **__: bool) -> None:
+        return None
+
+    async def penalize(self, *_: Any) -> float:
+        return 0.0
 
 
 def call(gateway: IntegrationGateway, **kwargs: Any) -> GatewayResult:

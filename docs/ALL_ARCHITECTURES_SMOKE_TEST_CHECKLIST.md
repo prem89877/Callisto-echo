@@ -62,7 +62,7 @@ TEST_POSTGRES_URL='postgresql+asyncpg://<test-user>:<test-password>@<test-host>/
 - [ ] Production frontend build passes.
 - [x] Full backend pytest passes; capture passed/failed/skipped counts. **[18 Dec 2026, Termux PostgreSQL 18: full backend pytest 2172 passed, 8 skipped, 2 failed only because schema files were missing from `docs/verification/`; after copying them those two test files gave 18 passed (full suite not re-run)]**
 - [x] Ruff passes. **[18 Dec 2026, Termux PostgreSQL 18: `ruff check .` passed]**
-- [ ] Mypy passes; do not waive errors without a tracked exception.
+- [x] Mypy passes; do not waive errors without a tracked exception. **[22 Dec 2026, Termux: `mypy` no issues in 339 source files]**
 - [x] Python compileall passes. **[17 Dec 2026: `compileall -q app tests` passed. Env: local Termux, PostgreSQL 18, HS256 synthetic tokens, stub Supabase Auth, APP_ENV=development; no git checkout, zip md5 43065a3e]**
 - [x] PostgreSQL RLS tests pass against disposable PostgreSQL (not SQLite-only substitutes). **[18 Dec 2026, Termux PostgreSQL 18: `test_rls_postgres.py` passed with `TEST_POSTGRES_URL`, Supabase-like stub roles]**
 

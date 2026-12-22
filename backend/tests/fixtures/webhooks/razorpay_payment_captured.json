@@ -1,0 +1,15 @@
+{
+  "entity": "event",
+  "event": "payment.captured",
+  "created_at": 1797900000,
+  "payload": {
+    "payment": {
+      "entity": {
+        "id": "pay_SYNTHETIC0001",
+        "status": "captured",
+        "email": "synthetic@example.invalid",
+        "contact": "0000000000"
+      }
+    }
+  }
+}

@@ -18,7 +18,6 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
-    Integer,
     String,
     UniqueConstraint,
     Uuid,
@@ -171,26 +170,6 @@ class ProviderStatusEventRow(Base):
     actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
     correlation_id: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
-
-
-class RateLimitRow(Base):
-    __tablename__ = "cims_rate_limits"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["provider_id", "operation_id"],
-            ["cims_provider_operations.provider_id", "cims_provider_operations.operation_id"],
-            name="fk_cims_rate_limit_operation",
-            ondelete="CASCADE",
-        ),
-        CheckConstraint("max_calls > 0 AND window_seconds > 0 AND used >= 0", name="bounds"),
-    )
-
-    provider_id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    operation_id: Mapped[str] = mapped_column(String(160), primary_key=True)
-    max_calls: Mapped[int] = mapped_column(Integer, nullable=False)
-    window_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
-    window_start: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 _ALLOWED_TRANSITIONS = {

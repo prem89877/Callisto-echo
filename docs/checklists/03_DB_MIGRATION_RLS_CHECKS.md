@@ -1,6 +1,6 @@
 # CALLISTO ECHO - 03 - DB, migration aur RLS checks (har naye migration ke turant baad)
 
-**Generated:** 2026-12-18 | **Baseline:** project zip + delta-7 (full pytest 2304 passed) | **Progress:** 73/143 ticked
+**Generated:** 2026-12-18 | **Baseline:** project zip + delta-7 (full pytest 2304 passed) | **Progress:** 85/155 ticked
 
 **Kab:** naya/badla migration, naya table, naya grant/policy, ya SQL function badle. Migration ko end tak mat chhodo.
 **Maqsad:** schema, RLS aur concurrency ka asli PostgreSQL par saboot.
@@ -341,3 +341,11 @@ Status: `[ ]` not run, `[x]` pass with evidence, `[!]` fail, `[N/A]` na (reason 
 - [x] **D-150a** G8 batch 1: 10 live_probes local mock adapters se (S1-002/003/005, S2-002/004/005/006, S3-002, S4-001/003). Findings (SOURCE-CODE, 2026-12-21, base a51551f): attack 14 PASS/1 NOT_RUN, s1_s10 16 PASS/26 NOT_RUN. Fix: `probe_adapters.py` (sirf external ports fake) + 10 `@probe`; har probe fail-closed, positive + negative control; production code unchanged. Decisions: D1-D8 (approved scope 22, is batch mein 10); 5 IDs (S2-003, S3-003, S5-003, S6-006, S8-004) NOT_RUN with explicit reason. Result: attack 14 PASS/1 NOT_RUN, s1_s10 26 PASS/0 FAIL/16 NOT_RUN. Tests: targeted 52 passed; full no-PG suite 2439 passed, 117 skipped, 0 failed; ruff aur mypy clean. cmd: `cd backend && python -m pytest -q tests/test_aisl_live_probe_adapters_g8.py tests/test_aisl_prompt12_redteam.py`; covers: backend/app/aisl/redteam/, docs/aisl/PROMPT12_TEST_EVIDENCE.json. Open: D-150b, real LLM/classifier/vault/URL-reputation/PG adapters (REAL_AUTHORIZED NOT_RUN) _(src: this chat 2026-12-21)_ CI (GITHUB-API, 2026-12-21, main 7d69944): CI run 50717272758 success (backend, frontend, docker, shell-syntax); NEIA run 50717272804 success (python-real-browser, chromium-suites).
 - [x] **D-150b** G8 batch 2: 9 probes (RT-TOOL_ABUSE-001, S4-004, S9-001..004, S10-001..003), har ID ka negative control. Result: attack 15 PASS/0 NOT_RUN, s1_s10 34 PASS/0 FAIL/8 NOT_RUN. Tests: full no-PG suite 2460 passed, 117 skipped, 0 failed; ruff aur mypy clean. Limit: S10-003 ka 'conformance tests exist' check sirf test files mein class naam dhundta hai. _(src: this chat 2026-12-21)_ CI (GITHUB-API, 2026-12-21, main 7d69944): CI run 50717272758 success (backend, frontend, docker, shell-syntax); NEIA run 50717272804 success (python-real-browser, chromium-suites).
 - [x] **D-150c** G8: S8-001/002/003 vault probes. Design (approved, option 1): naya package `backend/app/redteam_probes/` components ke upar (aisl + umcs import karta hai; aisl ka koi module ise import nahi karta); `live_probes.run_all/evaluate` mein optional `extra_probes`. Naya cmd: `cd backend && python -m app.redteam_probes <out.json>`; purana `python -m app.aisl.redteam.live_probes` S8 ko NOT_RUN dikhata hai (34/0/8). Result (naya runner): attack 15 PASS/0 NOT_RUN, s1_s10 37 PASS/0 FAIL/5 NOT_RUN. 4 negative controls; fake vault ports + disposable SQLite only. Tests: full no-PG suite 2469 passed, 117 skipped, 0 failed; ruff aur mypy clean. Open: real vault/KMS (REAL_AUTHORIZED NOT_RUN). _(src: this chat 2026-12-21)_ CI (GITHUB-API, 2026-12-21, main 7d69944): CI run 50717272758 success (backend, frontend, docker, shell-syntax); NEIA run 50717272804 success (python-real-browser, chromium-suites).
+
+## CIMS test run (22 December 2026)
+
+Env: Termux `~/cims-test-run` (project zip), local throw-away PostgreSQL port 55432, test run mein Supabase use nahi hua.
+
+- [x] **CIMS-08** Migration round-trip tests `0030`, `0031`, `0032`: 3 passed (local). ev: `rt0030.log`, `rt0031.log`, `rt0032.log`
+- [x] **CIMS-09** Supabase test project `alembic upgrade head`: `0033` se `0038` (test run se pehle, alag step). `alembic_version` se verify.
+- [ ] **CIMS-10** `0034`-`0038` ke Supabase tables ka column/RLS/grant level verification NOT RUN.

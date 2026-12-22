@@ -12,7 +12,7 @@ from app.aasf.contracts import AuthorizationRequest, SideEffect
 from app.aasf.integrations import AASFExecutionGateway, IntegrationUnavailable
 from app.cims.foundation.domain import GatewayResult, RouteType
 from app.cims.foundation.gateway import IntegrationGateway, ProviderAdapter
-from app.cims.foundation.ports import RateLimitPort
+from app.cims.foundation.ports import BrowserPolicyPort, RateLimitPort
 
 
 class AuthorizationRequestSource(Protocol):
@@ -73,7 +73,15 @@ class AASFProviderExecutor:
         provider_id: str,
         route_type: RouteType,
         correlation_id: str,
+        browser_policy: BrowserPolicyPort | None = None,
+        approved_target: str | None = None,
     ) -> None:
+        """``approved_target`` is the AASF target (for example a site URL) that trusted wiring
+        has bound to this provider. It defaults to the provider id. Never copy it from the
+        request being executed.
+        """
+        self._approved_target = provider_id if approved_target is None else approved_target
+        self._browser_policy = browser_policy
         self._adapters = adapters
         self._rate_limits = rate_limits
         self._provider_id = provider_id
@@ -85,8 +93,14 @@ class AASFProviderExecutor:
         run, step = request.wore_run_id, request.execution_step_id
         if not (user and run and step):
             raise PermissionError("AASF-trusted user, run and step are required")
+        # An approval is for one target: it must not run against another provider.
+        if not request.target or request.target != self._approved_target:
+            raise PermissionError("AASF-approved target does not match the provider")
         gateway = IntegrationGateway(
-            self._adapters, _GrantedByExecute(user, request.action), self._rate_limits
+            self._adapters,
+            _GrantedByExecute(user, request.action),
+            self._rate_limits,
+            browser_policy=self._browser_policy,
         )
         return await gateway.invoke(
             provider_id=self._provider_id,

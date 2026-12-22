@@ -53,7 +53,33 @@ EXPECTED_SERVICE_ROLE = {
     "cims_provider_status_events": {"SELECT", "INSERT"},
     "cims_providers": {"SELECT", "INSERT", "UPDATE"},
     "cims_route_decisions": {"SELECT", "INSERT"},
-    "cims_rate_limits": {"SELECT", "INSERT", "UPDATE"},
+    # 0034: credential audit is append-only; only limiter windows and leases allow DELETE.
+    "cims_platform_credentials": {"SELECT", "INSERT", "UPDATE"},
+    "cims_user_oauth_grants": {"SELECT", "INSERT", "UPDATE"},
+    "cims_user_browser_sessions": {"SELECT", "INSERT", "UPDATE"},
+    "cims_credential_audit_events": {"SELECT", "INSERT"},
+    "cims_rate_limit_policies": {"SELECT", "INSERT", "UPDATE"},
+    "cims_rate_limit_windows": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "cims_rate_limit_leases": {"SELECT", "INSERT", "DELETE"},
+    # 0035: compatibility events are append-only.
+    "cims_route_compatibility": {"SELECT", "INSERT", "UPDATE"},
+    "cims_compatibility_events": {"SELECT", "INSERT"},
+    # 0036: webhook gateway and append-only usage ledger.
+    "cims_webhook_endpoints": {"SELECT", "INSERT", "UPDATE"},
+    "cims_webhook_receipts": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "cims_webhook_outbox": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+    "cims_price_configs": {"SELECT", "INSERT"},
+    "cims_usage_events": {"SELECT", "INSERT"},
+    "cims_usage_reconciliations": {"SELECT", "INSERT"},
+    "cims_usage_budgets": {"SELECT", "INSERT", "UPDATE"},
+    "cims_budget_alerts": {"SELECT", "INSERT"},
+    # 0037: registries; audit history and evidence references are append-only.
+    "cims_capabilities": {"SELECT", "INSERT", "UPDATE"},
+    "cims_llm_models": {"SELECT", "INSERT", "UPDATE"},
+    "cims_registry_audit_events": {"SELECT", "INSERT"},
+    "cims_legal_evidence_refs": {"SELECT", "INSERT"},
+    # 0038: metadata history is append-only.
+    "cims_provider_metadata_events": {"SELECT", "INSERT"},
 }
 
 

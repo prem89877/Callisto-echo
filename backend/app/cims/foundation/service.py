@@ -5,7 +5,9 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.cims.compat.store import CompatibilityStore
 from app.cims.foundation.domain import (
     IntegrationStatus,
     LegalStatus,
@@ -21,6 +23,7 @@ from app.cims.foundation.registry import (
     RouteRow,
 )
 from app.cims.foundation.routing import OperationRouter
+from app.cims.metadata.store import browser_permitted
 
 
 class RoutingService:
@@ -38,6 +41,10 @@ class RoutingService:
         self._router = router
         self._authorization = authorization
 
+    @property
+    def session(self) -> AsyncSession:
+        return self._repository.session
+
     async def decide_and_record(
         self,
         operation_id: str,
@@ -45,6 +52,7 @@ class RoutingService:
         subject_id: str,
         correlation_id: str | None = None,
         reconciliation_confirmed: bool = False,
+        exclude: frozenset[tuple[str, RouteType]] = frozenset(),
     ) -> RouteDecision:
         correlation_id = correlation_id or str(uuid.uuid4())
         rows = await self._repository.session.execute(
@@ -64,8 +72,14 @@ class RoutingService:
             self._browser_runtime is not None
             and await self._browser_runtime.is_available(correlation_id=correlation_id) is True
         )
-        for route, status, has_side_effect in rows.all():
+        found = rows.all()
+        blocked = await CompatibilityStore(self.session).blocked_routes(
+            operation_id, side_effecting=any(row[2] for row in found)
+        )
+        for route, status, has_side_effect in found:
             side_effecting = side_effecting or has_side_effect
+            if (route.provider_id, RouteType(route.route_type)) in exclude:
+                continue
             authorized = route.authorized and await self._authorized(
                 route.provider_id, operation_id, subject_id, correlation_id
             )
@@ -73,6 +87,14 @@ class RoutingService:
                 within[route.provider_id] = await self._rate_limits.available(
                     route.provider_id, operation_id
                 )
+            browser_permission = LegalStatus(route.browser_permission)
+            # The route column alone is not proof: a reviewed CM12 record must agree.
+            if (
+                route.route_type == RouteType.BROWSER.value
+                and browser_permission == LegalStatus.ALLOWED
+                and not await browser_permitted(self.session, route.provider_id, operation_id)
+            ):
+                browser_permission = LegalStatus.UNKNOWN
             candidates.append(
                 OperationRoute(
                     provider_id=route.provider_id,
@@ -81,13 +103,14 @@ class RoutingService:
                     available=route.available
                     and (route.route_type != RouteType.BROWSER.value or browser_ready),
                     authorized=authorized,
-                    compatible=route.compatible,
+                    compatible=route.compatible
+                    and (route.provider_id, route.route_type) not in blocked,
                     healthy=route.healthy,
                     credentials_ready=route.credentials_ready,
                     approval_satisfied=route.approval_satisfied,
                     provider_status=IntegrationStatus(status),
                     legal_status=LegalStatus(route.legal_status),
-                    browser_permission=LegalStatus(route.browser_permission),
+                    browser_permission=browser_permission,
                     suitability=route.suitability,
                     reliability=route.reliability,
                     cost_score=route.cost_score,

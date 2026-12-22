@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
+from app.cims.foundation.rate_limit import Reservation
+
 
 class AuthorizationPort(Protocol):
     """AASF: final authorization."""
@@ -35,7 +37,19 @@ class BrowserRuntimePort(Protocol):
     async def is_available(self, *, correlation_id: str) -> bool: ...
 
 
+class BrowserPolicyPort(Protocol):
+    """CM12: True only for a reviewed, evidence-backed permission."""
+
+    async def permitted(self, provider_id: str, operation_id: str) -> bool: ...
+
+
 class RateLimitPort(Protocol):
     async def available(self, provider_id: str, operation_id: str) -> bool: ...
 
-    async def acquire(self, provider_id: str, operation_id: str) -> bool: ...
+    async def reserve(self, provider_id: str, operation_id: str) -> Reservation: ...
+
+    async def release(self, lease_id: str, *, succeeded: bool = False) -> None: ...
+
+    async def penalize(
+        self, provider_id: str, operation_id: str, retry_after_seconds: float | None = None
+    ) -> float: ...

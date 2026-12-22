@@ -68,7 +68,7 @@ git add -A && git commit -m "checkpoint: <architecture> done"
 | 2 | IARE | [ ] | [ ] | [ ] | [ ] | |
 | 3 | UMCS | [ ] | [ ] | [ ] | [ ] | |
 | 4 | AASF | [x] | [x] | [x] | [x] | A6 `/sensitive-verification/request` 202 pending (email sender, notification service); 403 fix done |
-| 5 | CIMS | [ ] | [ ] | [ ] | [ ] | |
+| 5 | CIMS | [x] | [x] | [x] | [ ] | 22 Dec 2026: CIMS tests 247 passed, 4 skipped; ruff, mypy pass; smoke NOT RUN |
 | 6 | TOME | [ ] | [ ] | [ ] | [ ] | |
 | 7 | AISL | [ ] | [ ] | [ ] | [ ] | Prompt 1 sirf foundation (`backend/app/aisl/`); poora AISL baaki — `docs/PROMPT_1_AISL_FOUNDATION_REPORT.md` |
 | 8 | SREM | [ ] | [ ] | [ ] | [ ] | |

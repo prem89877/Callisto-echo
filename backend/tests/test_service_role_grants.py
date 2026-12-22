@@ -24,7 +24,7 @@ URL = os.environ.get("TEST_POSTGRES_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="TEST_POSTGRES_URL not set (needs real PostgreSQL)")
 
 APPEND_ONLY_MARKERS = ("append", "immutab", "no_update", "deny")
-# Tables service_role may reach, with the exact privileges (reviewed 18 Dec 2026, 0032 added).
+# Tables service_role may reach, with the exact privileges (reviewed 21 Dec 2026, 0033 added).
 EXPECTED_SERVICE_ROLE = {
     "aisl_classifier_evaluations": {"SELECT", "INSERT", "UPDATE"},
     "aisl_contract_migration_records": {"SELECT", "INSERT", "UPDATE"},
@@ -47,6 +47,13 @@ EXPECTED_SERVICE_ROLE = {
     "aisl_security_reviews": {"SELECT", "INSERT"},
     "aisl_supply_chain_reviews": {"SELECT", "INSERT", "UPDATE"},
     "cims_capability_reviews": {"SELECT", "INSERT", "UPDATE"},
+    # 0033: registry has no DELETE; status and decision audit are SELECT/INSERT only.
+    "cims_operation_routes": {"SELECT", "INSERT", "UPDATE"},
+    "cims_provider_operations": {"SELECT", "INSERT", "UPDATE"},
+    "cims_provider_status_events": {"SELECT", "INSERT"},
+    "cims_providers": {"SELECT", "INSERT", "UPDATE"},
+    "cims_route_decisions": {"SELECT", "INSERT"},
+    "cims_rate_limits": {"SELECT", "INSERT", "UPDATE"},
 }
 
 

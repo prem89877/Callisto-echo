@@ -537,11 +537,11 @@ def test_migration_0032_upgrade_downgrade_upgrade_on_fresh_db(
 
     asyncio.run(run(prepare))
     cfg = make_config()
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0032")
     assert asyncio.run(run(_state)) == ("0032", True)
     command.downgrade(cfg, "-1")
     assert asyncio.run(run(_state)) == ("0031", False)
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "0032")
     assert asyncio.run(run(_state)) == ("0032", True)
 
 

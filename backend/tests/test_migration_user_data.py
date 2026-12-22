@@ -41,6 +41,17 @@ PROMPT8_TABLES = {
 NEIA_TABLES = {"cims_capability_reviews", "webhook_events"}
 
 
+# Global CIMS registry and its audit (0033), service-role only.
+CIMS_TABLES = {
+    "cims_providers",
+    "cims_provider_operations",
+    "cims_operation_routes",
+    "cims_provider_status_events",
+    "cims_route_decisions",
+    "cims_rate_limits",
+}
+
+
 def _tables(path: Path) -> set[str]:
     with closing(sqlite3.connect(path)) as connection:
         rows = connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
@@ -56,7 +67,7 @@ def test_upgrade_creates_every_user_owned_table(migration_db: Path) -> None:  # 
     command.upgrade(make_config(), "head")
     assert _tables(migration_db) == set(
         USER_OWNED_TABLES
-    ) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES | NEIA_TABLES | {
+    ) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES | NEIA_TABLES | CIMS_TABLES | {
         name for name in Base.metadata.tables if name.startswith(("aisl_", "umcs_"))
     }
 

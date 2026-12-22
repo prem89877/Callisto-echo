@@ -13,6 +13,7 @@ from app.db.models import (  # noqa: F401  # noqa: F401
     aisl_security_monitoring,
     aisl_supply_chain,
     aisl_tool_execution,
+    cims_foundation,
     ledger,
     neia_capability_review,
     notification_security,

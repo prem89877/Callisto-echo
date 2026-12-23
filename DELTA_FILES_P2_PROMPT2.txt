@@ -23,3 +23,4 @@ CHANGELOG.md  (new "Problem 2, Prompt 2" section added at top)
 backend/app/cctde/contracts.py  (added SourceType.OFFICIAL_WEB, line 27)
 
 Note: this delta is on top of the Prompt 1 delta (callisto-echo-P2-prompt1-cctde-delta.zip). Apply Prompt 1 first.
+

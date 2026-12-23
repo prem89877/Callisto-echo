@@ -13,14 +13,17 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
 from app.api.deps import CurrentUserDep, SensitiveUserDep, UserDbSessionDep
 from app.core.exceptions import AppError
-from app.tome.models import Category, SavedFilter, Tag
+from app.tome.models import Category, SavedFilter, SyncConflict, SyncState, Tag
 from app.tome.schemas import (
+    ConflictOut,
+    ConflictResolveIn,
     HistoryOut,
     LinkedTaskCreate,
     NamedOut,
     NameIn,
     SavedFilterIn,
     SavedFilterOut,
+    SyncStatusOut,
     TaskCreate,
     TaskFilter,
     TaskListQuery,
@@ -239,3 +242,64 @@ async def delete_filter(filter_id: uuid.UUID, service: Service, request: Request
     await _authorize(request, service.user_id, "task.organize")
     await service.delete_filter(filter_id)
     return Response(status_code=204)
+
+
+# --- Google sync status and conflicts ------------------------------------------------
+
+_SYNC_LABELS = {"gmail": "Gmail", "drive": "Google Drive", "calendar": "Google Calendar"}
+
+
+def _sync_status(row: SyncState) -> SyncStatusOut:
+    if row.error_code in ("scope_missing", "reauth_required", "not_permitted"):
+        state = "reconnect_required"
+    elif row.status in ("blocked", "error", "waiting"):
+        state = "unavailable"
+    elif row.status in ("running", "pending") or row.push_pending:
+        state = "syncing"
+    else:
+        state = "ok" if row.last_success_at else "never_synced"
+    return SyncStatusOut(
+        source_label=_SYNC_LABELS[row.resource],
+        state=state,
+        last_success_at=row.last_success_at,
+    )
+
+
+def _conflict_out(row: SyncConflict) -> ConflictOut:
+    return ConflictOut(
+        id=row.id,
+        task_uid=row.task_id,
+        kind=row.kind,
+        status=row.status,
+        created_at=row.created_at,
+    )
+
+
+@router.get("/sync-status", response_model=list[SyncStatusOut])
+async def sync_status(
+    request: Request, service: Service
+) -> list[SyncStatusOut]:
+    await _authorize(request, service.user_id, "task.read")
+    return [_sync_status(row) for row in await service.list_sync_states()]
+
+
+@router.get("/conflicts", response_model=list[ConflictOut])
+async def list_conflicts(
+    request: Request,
+    service: Service,
+    limit: Limit = 25,
+    offset: Offset = 0,
+) -> list[ConflictOut]:
+    await _authorize(request, service.user_id, "task.read")
+    return [_conflict_out(row) for row in await service.list_conflicts(limit, offset)]
+
+
+@router.post("/conflicts/{conflict_id}/resolve", response_model=ConflictOut)
+async def resolve_conflict(
+    conflict_id: uuid.UUID,
+    body: ConflictResolveIn,
+    request: Request,
+    service: Service,
+) -> ConflictOut:
+    await _authorize(request, service.user_id, "task.update")
+    return _conflict_out(await service.resolve_conflict(conflict_id, body.status))

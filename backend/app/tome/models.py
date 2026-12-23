@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
@@ -28,6 +29,9 @@ TOME_TABLES: tuple[str, ...] = (
     "tome_saved_filters",
     "tome_task_links",
     "tome_task_history",
+    "tome_sync_states",
+    "tome_sync_events",
+    "tome_sync_conflicts",
 )
 
 
@@ -132,6 +136,7 @@ class TaskLink(Base):
     content_hash: Mapped[str | None] = mapped_column(String(64))
     source_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     external_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now()
 
 
@@ -159,3 +164,81 @@ class TaskHistory(Base):
     content_hash: Mapped[str | None] = mapped_column(String(64))
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     occurred_at: Mapped[datetime] = _now()
+
+
+class SyncState(Base):
+    """Durable checkpoint per user, account and Google resource. Holds no credentials."""
+
+    __tablename__ = "tome_sync_states"
+    __table_args__ = (
+        UniqueConstraint("user_id", "account_ref", "resource", name="uq_tome_sync_states_scope"),
+        UniqueConstraint("id", "user_id", name="uq_tome_sync_states_id_user"),
+        UniqueConstraint("channel_ref", name="uq_tome_sync_states_channel"),
+        CheckConstraint("resource IN ('gmail', 'drive', 'calendar')", name="resource_valid"),
+        CheckConstraint(
+            "status IN ('idle', 'running', 'pending', 'waiting', 'error', 'blocked')",
+            name="status_valid",
+        ),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    account_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    resource: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="idle")
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    cursor: Mapped[str | None] = mapped_column(String(2048))  # provider sync token
+    page_token: Mapped[str | None] = mapped_column(String(2048))
+    full_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    push_pending: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    channel_ref: Mapped[str | None] = mapped_column(String(256))
+    channel_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    retry_after_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_token: Mapped[str | None] = mapped_column(String(32))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now()
+
+
+class SyncEvent(Base):
+    """Seen push events: the CIMS-supplied ``(endpoint_id, event_id)`` is the dedup key."""
+
+    __tablename__ = "tome_sync_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["sync_state_id", "user_id"],
+            ["tome_sync_states.id", "tome_sync_states.user_id"],
+            name="fk_tome_sync_events_state_owner",
+        ),
+        UniqueConstraint("endpoint_id", "event_id", name="uq_tome_sync_events_event"),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    sync_state_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    endpoint_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    received_at: Mapped[datetime] = _now()
+
+
+class SyncConflict(Base):
+    __tablename__ = "tome_sync_conflicts"
+    __table_args__ = (
+        _task_fk("tome_sync_conflicts"),
+        UniqueConstraint("task_id", "kind", "marker", name="uq_tome_sync_conflicts_once"),
+        CheckConstraint(
+            "kind IN ('divergent_change', 'source_deleted_open_task', "
+            "'missing_after_full_resync')",
+            name="kind_valid",
+        ),
+        CheckConstraint("status IN ('open', 'acknowledged', 'dismissed')", name="status_valid"),
+        Index("ix_tome_sync_conflicts_user_status", "user_id", "status"),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    marker: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    created_at: Mapped[datetime] = _now()
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

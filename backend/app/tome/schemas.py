@@ -120,6 +120,26 @@ class SavedFilterOut(BaseModel):
     criteria: TaskFilter
 
 
+class SyncStatusOut(BaseModel):
+    """No account references, cursors or channel identifiers."""
+
+    source_label: str
+    state: Literal["ok", "never_synced", "syncing", "unavailable", "reconnect_required"]
+    last_success_at: datetime | None
+
+
+class ConflictOut(BaseModel):
+    id: uuid.UUID
+    task_uid: uuid.UUID
+    kind: str
+    status: str
+    created_at: datetime
+
+
+class ConflictResolveIn(_Input):
+    status: Literal["acknowledged", "dismissed"]
+
+
 class HistoryOut(BaseModel):
     sequence: int
     event_type: str

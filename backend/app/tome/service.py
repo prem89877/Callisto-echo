@@ -17,7 +17,16 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.core.exceptions import AppError
 from app.db.models.user_data import Task
 from app.security.ownership import get_owned, owned_select
-from app.tome.models import Category, SavedFilter, Tag, TaskHistory, TaskLink, TaskTag
+from app.tome.models import (
+    Category,
+    SavedFilter,
+    SyncConflict,
+    SyncState,
+    Tag,
+    TaskHistory,
+    TaskLink,
+    TaskTag,
+)
 from app.tome.schemas import (
     HistoryOut,
     LinkedTaskCreate,
@@ -86,6 +95,35 @@ class TomeService:
     async def _link(self, task_id: uuid.UUID) -> TaskLink | None:
         query = owned_select(TaskLink, self.user_id).where(TaskLink.task_id == task_id)
         return (await self.session.execute(query)).scalar_one_or_none()
+
+    async def get_link(self, task_id: uuid.UUID) -> TaskLink | None:
+        return await self._link(task_id)
+
+    async def list_sync_states(self) -> list[SyncState]:
+        query = owned_select(SyncState, self.user_id).order_by(SyncState.resource, SyncState.id)
+        return list((await self.session.execute(query)).scalars())
+
+    async def list_conflicts(self, limit: int, offset: int) -> list[SyncConflict]:
+        query = (
+            owned_select(SyncConflict, self.user_id)
+            .where(SyncConflict.status == "open")
+            .order_by(SyncConflict.created_at, SyncConflict.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list((await self.session.execute(query)).scalars())
+
+    async def resolve_conflict(
+        self, conflict_id: uuid.UUID, status: Literal["acknowledged", "dismissed"]
+    ) -> SyncConflict:
+        """Records the person's decision only; no data is changed on either side."""
+        row = await get_owned(self.session, SyncConflict, conflict_id, self.user_id)
+        if row is None:
+            raise _not_found("Conflict")
+        if row.status == "open":
+            row.status, row.resolved_at = status, datetime.now(UTC)
+            await self._commit()
+        return row
 
     async def _tag_ids(self, task_id: uuid.UUID) -> list[uuid.UUID]:
         query = (

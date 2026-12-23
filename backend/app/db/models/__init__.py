@@ -23,4 +23,5 @@ from app.db.models import (  # noqa: F401  # noqa: F401
     security,
     user_data,
 )
+from app.tome import models as tome  # noqa: F401  (register TOME tables)
 from app.umcs import models as umcs  # noqa: F401  (register UMCS tables)

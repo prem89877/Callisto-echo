@@ -12,7 +12,7 @@ separate existing ownership anchor.
 """  # noqa: E501
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -20,6 +20,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     ForeignKeyConstraint,
@@ -35,6 +36,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, synonym
 
 from app.db.base import Base
+from app.tome import models as _tome_models  # noqa: F401  (tasks.category_id target)
 from app.umcs.identity import uuid7
 
 USER_OWNED_TABLES: tuple[str, ...] = (
@@ -120,13 +122,58 @@ class ChatMessage(Base):
 
 class Task(Base):
     __tablename__ = "tasks"
-    __table_args__ = (UniqueConstraint("id", "user_id", name="uq_tasks_id_user"),)
-    id: Mapped[uuid.UUID] = _id()
+    """A user-facing TOME task; ``id`` is ``task_uid`` (never a WORE run or SREM occurrence)."""
+
+    __table_args__ = (
+        UniqueConstraint("id", "user_id", name="uq_tasks_id_user"),
+        UniqueConstraint("user_id", "create_key", name="uq_tasks_user_create_key"),
+        ForeignKeyConstraint(
+            ["category_id", "user_id"],
+            ["tome_categories.id", "tome_categories.user_id"],
+            name="fk_tasks_category_owner",
+        ),
+        CheckConstraint("kind IN ('internal', 'google_linked')", name="kind_valid"),
+        CheckConstraint("priority IN ('low', 'normal', 'high', 'urgent')", name="priority_valid"),
+        # Google content is never stored: linked sidecars have no title/description.
+        CheckConstraint(
+            "(kind = 'internal' AND title IS NOT NULL) OR "
+            "(kind = 'google_linked' AND title IS NULL AND description IS NULL)",
+            name="content_by_kind",
+        ),
+        CheckConstraint(
+            "(domain_ref_type IS NULL) = (domain_ref_id IS NULL)", name="domain_ref_pair"
+        ),
+        Index("ix_tasks_user_status", "user_id", "status"),
+        Index("ix_tasks_user_priority", "user_id", "priority"),
+        Index("ix_tasks_user_due_on", "user_id", "due_on"),
+        Index("ix_tasks_user_kind", "user_id", "kind"),
+        Index("ix_tasks_user_category", "user_id", "category_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid7)
     user_id: Mapped[uuid.UUID] = _owner()
-    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    title: Mapped[str | None] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
+    kind: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="internal", server_default="internal"
+    )
+    description: Mapped[str | None] = mapped_column(String(4000))
+    priority: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="normal", server_default="normal"
+    )
+    category_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    due_on: Mapped[date | None] = mapped_column(Date)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    create_key: Mapped[str | None] = mapped_column(String(128))
+    create_fingerprint: Mapped[str | None] = mapped_column(String(64))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    domain_ref_type: Mapped[str | None] = mapped_column(String(50))
+    domain_ref_id: Mapped[str | None] = mapped_column(String(200))
+
+    __mapper_args__ = {"version_id_col": version}
 
 
 class TaskCheckpoint(Base):

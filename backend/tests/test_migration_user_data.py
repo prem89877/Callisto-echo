@@ -89,7 +89,7 @@ def test_upgrade_creates_every_user_owned_table(migration_db: Path) -> None:  # 
     assert _tables(migration_db) == set(
         USER_OWNED_TABLES
     ) | AASF_TABLES | SECURITY_TABLES | PROMPT8_TABLES | NEIA_TABLES | CIMS_TABLES | {
-        name for name in Base.metadata.tables if name.startswith(("aisl_", "umcs_"))
+        name for name in Base.metadata.tables if name.startswith(("aisl_", "umcs_", "tome_"))
     }
 
 

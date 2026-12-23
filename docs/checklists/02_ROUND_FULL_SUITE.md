@@ -1,6 +1,6 @@
 # CALLISTO ECHO - 02 - Round full suite (har 2-3 components ke baad + final release se pehle)
 
-**Generated:** 2026-12-18 | **Baseline:** project zip + delta-7 (full pytest 2304 passed) | **Progress:** 18/29 ticked
+**Generated:** 2026-12-18 | **Baseline:** project zip + delta-7 (full pytest 2304 passed) | **Progress:** 20/29 ticked
 
 **Kab:** har 2-3 components ke baad, har zip/delta se pehle, aur sab 12 ke baad final. Poora suite ~16 min, isliye background mein.
 **Maqsad:** components ke beech ke bug (jaise config change se doosre tests ka tootna).
@@ -101,8 +101,8 @@ Status: `[ ]` not run, `[x]` pass with evidence, `[!]` fail, `[N/A]` na (reason 
 
 Env: Termux `~/cims-test-run` (project zip), local throw-away PostgreSQL port 55432, test run mein Supabase use nahi hua.
 
-- [!] **CIMS-03** Full backend pytest: **FAILED**, 2752 passed, 1 failed, 5 skipped. ev: `full.log`
-- [!] **CIMS-04** `test_aisl_redis_config_local.py::test_auth_required_aof_on_and_nonce_survives_restart`: full run mein fail (restart ke baad replay reject nahi hua), akele 3/3 pass. Root cause confirm nahi; fix nahi kiya.
-- [x] **CIMS-05** `ruff check .` pass.
-- [x] **CIMS-06** `mypy`: no issues in 339 source files.
-- [ ] **CIMS-07** 2 NEIA browser tests NOT RUN (Node 22.6+ aur Chrome chahiye).
+- [x] **CIMS-03** Full backend pytest: 2754 passed, 5 skipped, 0 failed (skips: 3 round-trip, alag se CIMS-08 mein pass; 2 NEIA browser, CIMS-07). ev: 2026-12-23 `full.log` (pehla run: 2752 passed, 1 failed).
+- [x] **CIMS-04** `test_aisl_redis_config_local.py::test_auth_required_aof_on_and_nonce_survives_restart`: ev: 2026-12-23 load ke saath 30/30 pass (`verify.log`), `test_aisl_redis_*.py` 5 passed (`redis.log`), full suite 0 failed (`full.log`). Sirf test harness fix (free port, pid/dir verify). Mumkin wajah: fixed port 6391 par doosra Redis (experiment mein `DID NOT RAISE` reproduce hua); original fail ki root cause SAABIT NAHI.
+- [x] **CIMS-05** `ruff check .` pass. ev: 2026-12-23 `ruff.log`
+- [x] **CIMS-06** `mypy app`: no issues in 339 source files. ev: 2026-12-23 `mypy.log`
+- [ ] **CIMS-07** 2 NEIA browser tests NOT RUN (Chrome aur node_modules nahi mile; Node v24.17.0 hai).

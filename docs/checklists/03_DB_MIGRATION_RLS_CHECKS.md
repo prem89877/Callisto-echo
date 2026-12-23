@@ -346,6 +346,6 @@ Status: `[ ]` not run, `[x]` pass with evidence, `[!]` fail, `[N/A]` na (reason 
 
 Env: Termux `~/cims-test-run` (project zip), local throw-away PostgreSQL port 55432, test run mein Supabase use nahi hua.
 
-- [x] **CIMS-08** Migration round-trip tests `0030`, `0031`, `0032`: 3 passed (local). ev: `rt0030.log`, `rt0031.log`, `rt0032.log`
+- [x] **CIMS-08** Migration round-trip tests `0030`, `0031`, `0032`: 3 passed (local). ev: 2026-12-23 `rt0030.log`, `rt0031.log`, `rt0032.log`
 - [x] **CIMS-09** Supabase test project `alembic upgrade head`: `0033` se `0038` (test run se pehle, alag step). `alembic_version` se verify.
 - [ ] **CIMS-10** `0034`-`0038` ke Supabase tables ka column/RLS/grant level verification NOT RUN.

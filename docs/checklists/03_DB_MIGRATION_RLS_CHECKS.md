@@ -348,4 +348,5 @@ Env: Termux `~/cims-test-run` (project zip), local throw-away PostgreSQL port 55
 
 - [x] **CIMS-08** Migration round-trip tests `0030`, `0031`, `0032`: 3 passed (local). ev: 2026-12-23 `rt0030.log`, `rt0031.log`, `rt0032.log`
 - [x] **CIMS-09** Supabase test project `alembic upgrade head`: `0033` se `0038` (test run se pehle, alag step). `alembic_version` se verify.
-- [ ] **CIMS-10** `0034`-`0038` ke Supabase tables ka column/RLS/grant level verification NOT RUN.
+- [x] **CIMS-10** `0034`-`0038` ke Supabase tables ka column/RLS/grant level verification: 2026-12-23 read-only catalog diff, Supabase (`alembic_version` = `0038`) vs local PostgreSQL (`alembic upgrade 0038`, `auth` schema stub). 28 `cims_*` tables: columns 286/286, RLS+FORCE 28/28, policies 27/27, constraints 95/95, indexes 54/54 match; anon/authenticated/PUBLIC ke table grants nahi. Ek fark: `cims_capability_reviews` par `service_role` ke paas `MAINTAIN`, `REFERENCES`, `TRIGGER`, `TRUNCATE` extra hain (CIMS-11). Column-level grants check nahi hue.
+- [x] **CIMS-11** Supabase test project `alembic upgrade 0039` (`0038` se `0039`): ev: 2026-12-23 `alembic_version` = `0039`; read-only check mein `cims_capability_reviews` par `service_role` ke paas sirf SELECT, INSERT, UPDATE; anon/authenticated/PUBLIC ko koi table grant nahi. CIMS-10 wala grant fark band.

@@ -105,4 +105,4 @@ Env: Termux `~/cims-test-run` (project zip), local throw-away PostgreSQL port 55
 - [x] **CIMS-04** `test_aisl_redis_config_local.py::test_auth_required_aof_on_and_nonce_survives_restart`: ev: 2026-12-23 load ke saath 30/30 pass (`verify.log`), `test_aisl_redis_*.py` 5 passed (`redis.log`), full suite 0 failed (`full.log`). Sirf test harness fix (free port, pid/dir verify). Mumkin wajah: fixed port 6391 par doosra Redis (experiment mein `DID NOT RAISE` reproduce hua); original fail ki root cause SAABIT NAHI.
 - [x] **CIMS-05** `ruff check .` pass. ev: 2026-12-23 `ruff.log`
 - [x] **CIMS-06** `mypy app`: no issues in 339 source files. ev: 2026-12-23 `mypy.log`
-- [ ] **CIMS-07** 2 NEIA browser tests NOT RUN (Chrome aur node_modules nahi mile; Node v24.17.0 hai).
+- [x] **CIMS-07** 2 NEIA browser tests (`test_neia_bridge.py`, `test_neia_real_browser_aisl.py`): local par NOT RUN (Chrome aur node_modules nahi mile), CI mein pass. ev: 2026-12-23 GitHub Actions `NEIA browser tests` run 51247692193 (commit `599eeaf`): `python-real-browser` (SKIPPED hone par job fail hoti hai) aur `chromium-suites` success; `CI` run 51247692187 success.

@@ -32,6 +32,9 @@ TOME_TABLES: tuple[str, ...] = (
     "tome_sync_states",
     "tome_sync_events",
     "tome_sync_conflicts",
+    "tome_search_metadata",
+    "tome_task_refs",
+    "tome_notification_outbox",
 )
 
 
@@ -242,3 +245,66 @@ class SyncConflict(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
     created_at: Mapped[datetime] = _now()
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SearchMetadata(Base):
+    """Consented, AISL-cleared title of a linked Google object. Never full content."""
+
+    __tablename__ = "tome_search_metadata"
+    __table_args__ = (
+        _task_fk("tome_search_metadata"),
+        UniqueConstraint("task_id", name="uq_tome_search_metadata_task"),
+        Index("ix_tome_search_metadata_user", "user_id"),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    indexed_at: Mapped[datetime] = _now()
+
+
+class TaskRef(Base):
+    """Opaque verified WORE ``run_id`` / SREM ``occurrence_id``; lifecycle stays with owners."""
+
+    __tablename__ = "tome_task_refs"
+    __table_args__ = (
+        _task_fk("tome_task_refs"),
+        UniqueConstraint("task_id", "ref_type", "ref_value", name="uq_tome_task_refs_once"),
+        CheckConstraint("ref_type IN ('wore_run', 'srem_occurrence')", name="ref_type_valid"),
+        Index("ix_tome_task_refs_user_task", "user_id", "task_id"),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    ref_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    ref_value: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = _now()
+
+
+class NotificationOutbox(Base):
+    """TOME's notification intent. ``id`` is the event identity, not SREM's notification_id."""
+
+    __tablename__ = "tome_notification_outbox"
+    __table_args__ = (
+        _task_fk("tome_notification_outbox"),
+        UniqueConstraint("idempotency_key", name="uq_tome_notification_outbox_key"),
+        CheckConstraint(
+            "status IN ('pending', 'uncertain', 'accepted', 'rejected', 'quarantined')",
+            name="status_valid",
+        ),
+        Index("ix_tome_notification_outbox_due", "user_id", "status", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = _id()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    consumer: Mapped[str] = mapped_column(String(40), nullable=False)
+    recipient_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error_code: Mapped[str | None] = mapped_column(String(40))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()

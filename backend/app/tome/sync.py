@@ -23,6 +23,7 @@ from app.core.exceptions import AppError
 from app.db.models.user_data import Task
 from app.db.rls import attach_user_context
 from app.security.ownership import owned_select
+from app.tome import outbox
 from app.tome.connector import (
     BLOCKING,
     RESOURCES,
@@ -383,6 +384,10 @@ class SyncEngine:
         )
         if (await session.execute(query)).scalar_one_or_none() is None:
             session.add(SyncConflict(user_id=user_id, task_id=task_id, kind=kind, marker=marker))
+            # Same transaction as the conflict: both are stored or neither.
+            await outbox.enqueue(
+                session, user_id, task_id, "task.sync_conflict", f"{kind}:{marker}"
+            )
             await session.commit()
 
     async def _reconcile(
